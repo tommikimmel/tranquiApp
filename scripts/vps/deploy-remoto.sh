@@ -28,10 +28,12 @@ docker volume inspect app_pgdata >/dev/null 2>&1 || { echo "No existe el volumen
 ANTERIOR="$(cat "$DIR/version-actual" 2>/dev/null || true)"
 echo "=== Deploy $VERSION (versión anterior: ${ANTERIOR:-ninguna registrada}) ==="
 
+# Con && para que un pull fallido corte también cuando se llama dentro de un if (ahí set -e no aplica).
 levantar() {
-  TRANQUI_VERSION="$1" "${COMPOSE[@]}" pull tranqui-backend tranqui-frontend
-  TRANQUI_VERSION="$1" "${COMPOSE[@]}" up -d --remove-orphans
+  TRANQUI_VERSION="$1" "${COMPOSE[@]}" pull tranqui-backend tranqui-frontend gateway notificaciones chat calendario pagos profesionales turnos identidad \
+    && TRANQUI_VERSION="$1" "${COMPOSE[@]}" up -d --remove-orphans
 }
+
 
 verificar() {
   for _ in $(seq 1 36); do
@@ -56,8 +58,12 @@ echo "!!! $VERSION no respondió a tiempo." >&2
 echo "$(date -Iseconds) $VERSION FALLÓ" >> "$DIR/deploys.log"
 if [ -n "$ANTERIOR" ] && [ "$ANTERIOR" != "$VERSION" ]; then
   echo "=== Volviendo a $ANTERIOR ===" >&2
-  levantar "$ANTERIOR"
-  if verificar; then
+  # Una versión anterior a los microservicios (v1.x) no tiene imágenes de los servicios: el pull falla
+  # y quedan corriendo los contenedores de $VERSION, sin bajar nada a medias.
+  if ! levantar "$ANTERIOR"; then
+    echo "!!! No se pudieron bajar las imágenes de $ANTERIOR con este compose (¿versión anterior a los microservicios?)." >&2
+    echo "!!! Sigue $VERSION: revisar a mano (docker compose -p app logs). Para v1.x hace falta su docker-compose.yml." >&2
+  elif verificar; then
     echo "=== Se volvió a $ANTERIOR ===" >&2
   else
     echo "!!! $ANTERIOR tampoco responde: revisar a mano (docker compose -p app logs)." >&2
