@@ -6,6 +6,10 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.0.0] - 2026-12-02
+
+Primera versión con microservicios: notificaciones, chat, calendario, pagos, profesionales y turnos pasan a sus servicios al desplegar (fases 1 a 6); historia clínica, suscripciones e identidad quedan en el monolito hasta su corte (fases 7 a 9, ver `docs/entornos/produccion.md`). Requiere variables nuevas en `/srv/tranqui/.env` y cierra las sesiones abiertas al cargar `JWT_SECRET`.
+
 ### Infraestructura y arquitectura
 
 - **Maven multimódulo:** agregador raíz `tranqui-parent` con gestión centralizada de dependencias (BOM de Spring Boot 3.5.15) y Maven wrapper en la raíz.
