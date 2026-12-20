@@ -246,6 +246,11 @@ export default function App() {
           // mandar a /login rebotaba /login → /panel → /login en loop: cada vuelta gastaba más
           // cupo del rate limit y el profesional no podía entrar nunca.
           if (esErrorDeSesion(err)) {
+            // Sin olvidar el usuario, el guard de rutas lo devolvía de /login a /panel en loop
+            // (p. ej. con una cookie SESSION-TOKEN vieja que el gateway rechaza).
+            setCurrentUser(null)
+            localStorage.removeItem('tranqui_user')
+            showAlert('Tu sesión no es válida. Iniciá sesión de nuevo.', 'warning')
             navigate('/login', { replace: true })
             return
           }
