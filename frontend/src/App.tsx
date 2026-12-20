@@ -2,6 +2,7 @@ import { useState, useEffect, Suspense, lazy } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import './styles/index.css'
 import './styles/dashboard.css'
+import './styles/apple.css'
 // LandingPage stays a static import — it's what almost every first-time visitor (anonymous
 // patients hitting "/") needs immediately, so there's nothing to gain from lazy-loading it.
 // Everything below is only needed by a subset of visitors (professionals, admins, someone

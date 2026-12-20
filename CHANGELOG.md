@@ -6,6 +6,10 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Interfaz
+
+- **Apple design en el front** (`frontend/src/styles/apple.css`): respuesta inmediata al presionar botones, transiciones con curva de resorte, headers y tab bar de mobile translúcidos, modales que se materializan con un atenuado común, tracking tipográfico según el tamaño, foco visible y variantes para menos movimiento, menos transparencia y más contraste. El diseño en reposo no cambia. Spec: `docs/specs/2026-12-20-front-apple-design.md`.
+
 ## [v2.0.0] - 2026-12-02
 
 Primera versión con microservicios: notificaciones, chat, calendario, pagos, profesionales y turnos pasan a sus servicios al desplegar (fases 1 a 6); historia clínica, suscripciones e identidad quedan en el monolito hasta su corte (fases 7 a 9, ver `docs/entornos/produccion.md`). Requiere variables nuevas en `/srv/tranqui/.env` y cierra las sesiones abiertas al cargar `JWT_SECRET`.
