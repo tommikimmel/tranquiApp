@@ -36,7 +36,7 @@ const TermsPage = lazy(() => import('./components/TermsPage'))
 const MiCuentaView = lazy(() => import('./components/MiCuentaView'))
 const MyTicketsView = lazy(() => import('./components/MyTicketsView'))
 const HelpFaqModal = lazy(() => import('./components/HelpFaqModal'))
-import { api, getBackendOrigin, ENDPOINTS_AVISOS_EN_VIVO } from './api/api'
+import { api, getBackendOrigin, ENDPOINTS_AVISOS_EN_VIVO, esErrorDeSesion } from './api/api'
 import { useAlert } from './context/AlertContext'
 import { useDocumentTitle } from './hooks/useDocumentTitle'
 import { Client } from '@stomp/stompjs'
@@ -115,6 +115,8 @@ export default function App() {
   // hace SubscriptionAccessFilter en el backend: status ACTIVE + currentPeriodEnd futuro.
   const [mySubscription, setMySubscription] = useState<any>(null)
   const [subscriptionAccess, setSubscriptionAccess] = useState<'checking' | 'allowed' | 'blocked'>('checking')
+  // Se incrementa para reintentar la carga del panel tras un error que no es de sesión.
+  const [reintentoPanel, setReintentoPanel] = useState(0)
 
   // Recetas Electrónicas: gate espejo del Gate 1 del backend (SubscriptionService.hasFeature).
   // Psicólogos (plan Consultorio) no tienen 'recetas_electronicas' entre sus activeFeatures — la
@@ -240,13 +242,21 @@ export default function App() {
         })
         .catch((err) => {
           console.error("Error al inicializar dashboard:", err)
-          navigate('/login', { replace: true })
+          // Solo una sesión inválida vuelve al login. Ante otro error (429 del gateway, 5xx, red)
+          // mandar a /login rebotaba /login → /panel → /login en loop: cada vuelta gastaba más
+          // cupo del rate limit y el profesional no podía entrar nunca.
+          if (esErrorDeSesion(err)) {
+            navigate('/login', { replace: true })
+            return
+          }
+          showAlert('No pudimos cargar tu panel. Reintentamos en unos segundos.', 'warning')
+          setTimeout(() => setReintentoPanel((n) => n + 1), 5000)
         })
         .finally(() => {
           setLoadingDashboard(false)
         })
     }
-  }, [view, currentUser, loadingSession])
+  }, [view, currentUser, loadingSession, reintentoPanel])
 
   // Re-chequeo periódico de la suscripción mientras el profesional está adentro del panel.
   // Dos casos, con distinta urgencia:

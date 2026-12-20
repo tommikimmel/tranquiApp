@@ -58,6 +58,12 @@ export function sanitizeErrorMessage(errorText: string, status: number): string 
   return message;
 }
 
+// Solo un 401 (apiFetch lo lanza como 'Unauthorized') significa que la sesión ya no sirve y hay que
+// volver al login; ante otro error (429, 5xx, red) mandar a /login rebotaba /login → /panel en loop.
+export function esErrorDeSesion(err: unknown): boolean {
+  return err instanceof Error && err.message === 'Unauthorized'
+}
+
 // Helper for fetch with credentials
 async function apiFetch(endpoint: string, options: RequestInit = {}) {
   const url = `${API_BASE}${endpoint}`;

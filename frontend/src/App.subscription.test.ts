@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getDaysUntilSubscriptionExpiry, isSubscriptionAllowed } from './App'
+import { esErrorDeSesion } from './api/api'
 
 // App.tsx itself is a 1200+ line root component wired to react-router hooks, WebSocket
 // (stomp/sockjs) connections and ~15 API calls fired from nested useEffects — not something a
@@ -48,5 +49,19 @@ describe('getDaysUntilSubscriptionExpiry', () => {
   it('returns a negative number once the period has already ended', () => {
     const yesterday = new Date(Date.now() - 1.5 * 86400000).toISOString()
     expect(getDaysUntilSubscriptionExpiry({ currentPeriodEnd: yesterday })).toBeLessThan(0)
+  })
+})
+
+// Mandar a /login ante cualquier error rebotaba /login → /panel en loop cuando el gateway respondía 429.
+describe('esErrorDeSesion', () => {
+  it('vuelve al login solo con un 401 (Unauthorized)', () => {
+    expect(esErrorDeSesion(new Error('Unauthorized'))).toBe(true)
+  })
+
+  it('no vuelve al login ante un 429, un 5xx o un error de red', () => {
+    expect(esErrorDeSesion(new Error('Too Many Requests'))).toBe(false)
+    expect(esErrorDeSesion(new Error('Ocurrió un inconveniente temporal en el servidor.'))).toBe(false)
+    expect(esErrorDeSesion(new TypeError('Failed to fetch'))).toBe(false)
+    expect(esErrorDeSesion(undefined)).toBe(false)
   })
 })

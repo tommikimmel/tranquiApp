@@ -6,6 +6,10 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Correcciones
+
+- **Login del profesional en loop:** si al entrar al panel fallaba la consulta de la suscripción por algo que no era la sesión (por ejemplo un 429 del gateway), la app mandaba a `/login`, que devolvía a `/panel`, en loop; cada vuelta gastaba más cupo del rate limit y no se podía entrar. Ahora solo un 401 vuelve al login; ante otro error avisa y reintenta a los 5 segundos.
+
 ### Interfaz
 
 - **Apple design en el front** (`frontend/src/styles/apple.css`): respuesta inmediata al presionar botones, transiciones con curva de resorte, headers y tab bar de mobile translúcidos, modales que se materializan con un atenuado común, tracking tipográfico según el tamaño, foco visible y variantes para menos movimiento, menos transparencia y más contraste. El diseño en reposo no cambia. Spec: `docs/specs/2026-12-20-front-apple-design.md`.
