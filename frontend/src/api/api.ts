@@ -64,6 +64,29 @@ export function esErrorDeSesion(err: unknown): boolean {
   return err instanceof Error && err.message === 'Unauthorized'
 }
 
+// Qué hace el panel del profesional cuando falla su carga inicial. Ante un 401 olvida también el
+// usuario cacheado: si no, el guard de rutas lo devolvía de /login a /panel en loop (p. ej. con una
+// cookie SESSION-TOKEN vieja que el gateway rechaza). Ante otro error no reintenta solo, para no
+// seguir gastando el cupo del rate limit.
+export function manejarErrorDelPanel(
+  err: unknown,
+  { setCurrentUser, navigate, showAlert }: {
+    setCurrentUser: (usuario: null) => void
+    navigate: (ruta: string, opciones: { replace: boolean }) => void
+    showAlert: (mensaje: string, tipo: 'warning') => void
+  },
+): void {
+  console.error("Error al inicializar dashboard:", err)
+  if (!esErrorDeSesion(err)) {
+    showAlert('No pudimos cargar tu panel. Recargá la página en unos segundos.', 'warning')
+    return
+  }
+  setCurrentUser(null)
+  localStorage.removeItem('tranqui_user')
+  showAlert('Tu sesión no es válida. Iniciá sesión de nuevo.', 'warning')
+  navigate('/login', { replace: true })
+}
+
 // Helper for fetch with credentials
 async function apiFetch(endpoint: string, options: RequestInit = {}) {
   const url = `${API_BASE}${endpoint}`;

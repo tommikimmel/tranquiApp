@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { getDaysUntilSubscriptionExpiry, isSubscriptionAllowed } from './App'
-import { esErrorDeSesion } from './api/api'
+import { esErrorDeSesion, manejarErrorDelPanel } from './api/api'
 
 // App.tsx itself is a 1200+ line root component wired to react-router hooks, WebSocket
 // (stomp/sockjs) connections and ~15 API calls fired from nested useEffects — not something a
@@ -63,5 +63,29 @@ describe('esErrorDeSesion', () => {
     expect(esErrorDeSesion(new Error('Ocurrió un inconveniente temporal en el servidor.'))).toBe(false)
     expect(esErrorDeSesion(new TypeError('Failed to fetch'))).toBe(false)
     expect(esErrorDeSesion(undefined)).toBe(false)
+  })
+})
+
+describe('manejarErrorDelPanel', () => {
+  const acciones = () => ({ setCurrentUser: vi.fn(), navigate: vi.fn(), showAlert: vi.fn() })
+
+  it('ante un 401 olvida el usuario cacheado y vuelve al login sin dejarlo rebotar al panel', () => {
+    localStorage.setItem('tranqui_user', '{"id":1}')
+    const a = acciones()
+    manejarErrorDelPanel(new Error('Unauthorized'), a)
+    expect(a.setCurrentUser).toHaveBeenCalledWith(null)
+    expect(localStorage.getItem('tranqui_user')).toBeNull()
+    expect(a.navigate).toHaveBeenCalledWith('/login', { replace: true })
+    expect(a.showAlert).toHaveBeenCalledWith('Tu sesión no es válida. Iniciá sesión de nuevo.', 'warning')
+  })
+
+  it('ante un 429 avisa y no toca la sesión ni navega', () => {
+    localStorage.setItem('tranqui_user', '{"id":1}')
+    const a = acciones()
+    manejarErrorDelPanel(new Error('Too Many Requests'), a)
+    expect(a.setCurrentUser).not.toHaveBeenCalled()
+    expect(a.navigate).not.toHaveBeenCalled()
+    expect(localStorage.getItem('tranqui_user')).toBe('{"id":1}')
+    expect(a.showAlert).toHaveBeenCalledTimes(1)
   })
 })

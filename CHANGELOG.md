@@ -8,7 +8,7 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Correcciones
 
-- **Login del profesional en loop:** si al entrar al panel fallaba la consulta de la suscripción por algo que no era la sesión (por ejemplo un 429 del gateway), la app mandaba a `/login`, que devolvía a `/panel`, en loop; cada vuelta gastaba más cupo del rate limit y no se podía entrar. Ahora solo un 401 vuelve al login, y además olvida el usuario cargado (si no, el guard de rutas lo devolvía al panel en loop, por ejemplo con una cookie de sesión vieja); ante otro error avisa y reintenta a los 5 segundos.
+- **Login del profesional en loop:** si al entrar al panel fallaba la consulta de la suscripción por algo que no era la sesión (por ejemplo un 429 del gateway), la app mandaba a `/login`, que devolvía a `/panel`, en loop; cada vuelta gastaba más cupo del rate limit y no se podía entrar. Ahora solo un 401 vuelve al login, y además olvida el usuario cargado (si no, el guard de rutas lo devolvía al panel en loop, por ejemplo con una cookie de sesión vieja); ante otro error avisa que se recargue la página, sin reintentar solo para no seguir gastando cupo.
 
 ### Interfaz
 
