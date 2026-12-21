@@ -6,6 +6,14 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Correcciones
+
+- **Login del profesional en loop:** si al entrar al panel fallaba la consulta de la suscripción por algo que no era la sesión (por ejemplo un 429 del gateway), la app mandaba a `/login`, que devolvía a `/panel`, en loop; cada vuelta gastaba más cupo del rate limit y no se podía entrar. Ahora solo un 401 vuelve al login, y además olvida el usuario cargado (si no, el guard de rutas lo devolvía al panel en loop, por ejemplo con una cookie de sesión vieja); ante otro error avisa que se recargue la página, sin reintentar solo para no seguir gastando cupo.
+
+### Interfaz
+
+- **Apple design en el front** (`frontend/src/styles/apple.css`): respuesta inmediata al presionar botones, transiciones con curva de resorte, headers y tab bar de mobile translúcidos, modales que se materializan con un atenuado común, tracking tipográfico según el tamaño, foco visible y variantes para menos movimiento, menos transparencia y más contraste. El diseño en reposo no cambia. Spec: `docs/specs/2026-12-20-front-apple-design.md`.
+
 ## [v2.0.0] - 2026-12-02
 
 Primera versión con microservicios: notificaciones, chat, calendario, pagos, profesionales y turnos pasan a sus servicios al desplegar (fases 1 a 6); historia clínica, suscripciones e identidad quedan en el monolito hasta su corte (fases 7 a 9, ver `docs/entornos/produccion.md`). Requiere variables nuevas en `/srv/tranqui/.env` y cierra las sesiones abiertas al cargar `JWT_SECRET`.

@@ -1,0 +1,178 @@
+/* ============================================================
+   Capa "Apple design" — solo comportamiento y materiales.
+   No cambia colores, tipografías, layout ni espaciados: se carga
+   después de index.css y dashboard.css. Las hojas que se cargan
+   en lazy (landing, checkout, help, privacy) llegan después, por
+   eso los overrides de esas pantallas van con `:root` delante.
+   ============================================================ */
+
+/* ── Movimiento: resorte críticamente amortiguado (sin rebote) ──
+   Curva de x(t) = 1 − (1 + ωt)·e^(−ωt), muestreada en 21 puntos.
+   Se usa en lugar de duraciones fijas "lineales" para que todo lo
+   que ya se mueve se asiente como un objeto físico. */
+:root {
+  --ease-spring: linear(0, 0.079, 0.236, 0.403, 0.551, 0.671, 0.764, 0.833, 0.883, 0.919,
+    0.944, 0.962, 0.974, 0.983, 0.988, 0.992, 0.995, 0.997, 0.998, 0.999, 1);
+  --spring-response: 420ms;
+
+  --transition-fast:   180ms var(--ease-spring);
+  --transition-normal: 300ms var(--ease-spring);
+  --transition-slow:   450ms var(--ease-spring);
+
+  /* Material translúcido (barras y overlays) */
+  --material-bar: rgba(255, 255, 255, 0.72);
+  --material-blur: blur(20px) saturate(180%);
+  --scrim: rgba(13, 24, 16, 0.42);
+}
+
+/* ── 1. Respuesta: feedback en el pointer-down, no al soltar ──── */
+:root :is(button, [role="button"], a, input, select, textarea, label, summary) {
+  touch-action: manipulation; /* saca la demora de ~300 ms del doble toque en mobile */
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root .btn {
+  transition: background var(--transition-fast), box-shadow var(--transition-fast),
+    transform var(--transition-fast), scale var(--transition-fast);
+}
+:root .btn:active { transform: none; } /* reemplaza el scale(.98) de dashboard.css */
+
+:root .sidebar__nav-item {
+  transition: background var(--transition-fast), color var(--transition-fast), scale var(--transition-fast);
+}
+:root .quick-access-card {
+  transition: box-shadow var(--transition-normal), transform var(--transition-normal),
+    border-color var(--transition-normal), scale var(--transition-fast);
+}
+
+/* `scale` (propiedad individual) se compone con cualquier `transform` que ya tenga el
+   elemento, así no se rompen botones posicionados con translate. Con reduced motion no se escala. */
+@media (prefers-reduced-motion: no-preference) {
+  :root :is(button, [role="button"], .btn):not(:disabled, [aria-disabled="true"]):active { scale: 0.97; }
+  :root .sidebar__nav-item:active { scale: 0.98; }
+  :root .quick-access-card:active { scale: 0.985; }
+  /* al presionar entra casi instantánea; al soltar vuelve con el resorte */
+  :root .btn:active { transition-duration: 90ms; }
+}
+
+/* ── 2. Foco visible, consistente con la marca ───────────────── */
+/* inputs quedan afuera: ya tienen su propio anillo de foco */
+:root :is(button, a, [role="button"], summary):focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+/* ── 3. Materiales: barras translúcidas, el contenido pasa por debajo ── */
+:root :is(.public-header, .dashboard-header, .checkout-header, .privacy-page__header) {
+  background: var(--material-bar);
+  -webkit-backdrop-filter: var(--material-blur);
+  backdrop-filter: var(--material-blur);
+  /* borde superior brillante + separación suave en lugar de una línea dura */
+  border-bottom-color: rgba(23, 43, 31, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+/* el header del panel admin trae el fondo inline */
+:root .admin-dashboard__header {
+  background-color: var(--material-bar) !important;
+  -webkit-backdrop-filter: var(--material-blur);
+  backdrop-filter: var(--material-blur);
+  border-bottom-color: rgba(23, 43, 31, 0.06) !important;
+}
+
+/* tab bar inferior del panel en mobile (dashboard.css la fija con !important) */
+@media (max-width: 768px) {
+  :root .sidebar {
+    background: var(--material-bar) !important;
+    -webkit-backdrop-filter: var(--material-blur);
+    backdrop-filter: var(--material-blur);
+    border-top-color: rgba(23, 43, 31, 0.06) !important;
+  }
+}
+
+:root .settings-save-bar {
+  background-color: var(--material-bar);
+  -webkit-backdrop-filter: var(--material-blur);
+  backdrop-filter: var(--material-blur);
+}
+
+/* ── 4. Modales: atenuar para enfocar y materializar la superficie ── */
+@keyframes apple-scrim-in {
+  from { opacity: 0; -webkit-backdrop-filter: blur(0); backdrop-filter: blur(0); }
+}
+@keyframes apple-surface-in {
+  from { opacity: 0; scale: 0.96; filter: blur(6px); }
+}
+@keyframes apple-popover-in {
+  from { opacity: 0; scale: 0.95; filter: blur(4px); }
+}
+
+/* los overlays traen estilos inline (background, blur): hace falta !important */
+:root :is(.app-modal-overlay, .help-faq-overlay, .help-video-overlay, .crisis-modal-overlay, div:has(> .mobile-modal-card)) {
+  background-color: var(--scrim) !important;
+  -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
+  backdrop-filter: blur(8px) saturate(140%) !important;
+  animation: apple-scrim-in 240ms ease-out both;
+}
+
+:root :is(.app-modal-card, .help-faq-card, .crisis-modal, .mobile-modal-card) {
+  animation: apple-surface-in var(--spring-response) var(--ease-spring) both;
+  box-shadow: 0 24px 64px rgba(13, 24, 16, 0.18), 0 2px 8px rgba(13, 24, 16, 0.06);
+}
+
+/* el popover nace desde el botón que lo abre (arriba a la derecha) */
+:root .availability-popover {
+  transform-origin: top right;
+  animation: apple-popover-in 260ms var(--ease-spring) both;
+}
+
+:root .tranqui-toast {
+  animation-duration: var(--spring-response);
+  animation-timing-function: var(--ease-spring);
+}
+
+/* ── 5. Tipografía: tracking y leading según el tamaño ───────── */
+/* selectores de elemento a propósito: los títulos con clase propia (.hero__title, etc.)
+   conservan su tracking e interlineado ya diseñados */
+h1, h2, h3 { text-wrap: balance; }
+h1 { letter-spacing: -0.025em; line-height: 1.1; }
+h2 { letter-spacing: -0.02em;  line-height: 1.15; }
+h3 { letter-spacing: -0.01em; }
+p, li { text-wrap: pretty; }
+
+/* ── 6. Accesibilidad: menos movimiento, menos transparencia, más contraste ── */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition-fast: 120ms ease;
+    --transition-normal: 160ms ease;
+    --transition-slow: 200ms ease;
+  }
+  :root :is(.app-modal-card, .help-faq-card, .crisis-modal, .mobile-modal-card, .availability-popover) {
+    animation: apple-fade-in 160ms ease both;
+  }
+  @keyframes apple-fade-in { from { opacity: 0; } }
+  /* feedback al presionar sin movimiento */
+  :root :is(button, [role="button"], .btn):not(:disabled, [aria-disabled="true"]):active { opacity: 0.8; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root :is(.public-header, .dashboard-header, .checkout-header, .privacy-page__header, .settings-save-bar, .tranqui-toast, .admin-dashboard__header, .sidebar) {
+    background-color: var(--color-surface) !important;
+    background: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :root :is(.app-modal-overlay, .help-faq-overlay, .help-video-overlay, .crisis-modal-overlay, div:has(> .mobile-modal-card)) {
+    background-color: rgba(13, 24, 16, 0.6) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root :is(.public-header, .dashboard-header, .checkout-header, .privacy-page__header) {
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--neutral-700);
+  }
+  :root :is(.card, .app-modal-card) { border-color: var(--neutral-700); }
+}
