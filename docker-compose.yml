@@ -51,6 +51,10 @@ services:
     container_name: tranqui-consul
     restart: always
     command: ["agent", "-server", "-bootstrap-expect=1", "-client=0.0.0.0", "-bind=0.0.0.0", "-data-dir=/consul/data", "-config-dir=/consul/config"]
+    # El entrypoint hace chown de /consul/config si no es del uid 100; con el montaje :ro falla y el
+    # contenedor se reinicia sin parar (pasó en el deploy de la v2.0.0 en el VPS).
+    environment:
+      CONSUL_DISABLE_PERM_MGMT: "true"
     volumes:
       - ./infra/consul:/consul/config:ro
       - consul_data:/consul/data
