@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, Fragment } from 'react'
+import { useAutoguardado } from '../hooks/useAutoguardado'
+import EstadoGuardado from './EstadoGuardado'
 import ConfirmDialog from './ConfirmDialog'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
@@ -12,6 +14,7 @@ import { normalizeToIsoDate } from '../utils/dashboardHelpers'
 import { fileToProfilePhoto, renderProfilePhoto } from '../utils/profilePhoto'
 import {
   getMissingRequirements,
+  RECETAS_ELECTRONICAS_ACTIVAS,
   PROVINCIAS_ARGENTINA,
   ESPECIALIDADES_GRUPOS,
   TRATAMIENTOS_DISPONIBLES,
@@ -23,14 +26,6 @@ import {
 } from '../utils/medicoProfile'
 
 // ── Settings: Tariff & Profile ─────────────────────────────────
-const SaveIcon = ({ size = 14 }: { size?: number }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-    <polyline points="17 21 17 13 7 13 7 21" />
-    <polyline points="7 3 7 8 15 8" />
-  </svg>
-)
-
 export default function SettingsView({
   medicoInfo,
   onSave,
@@ -261,7 +256,6 @@ export default function SettingsView({
     setList(list.includes(value) ? list.filter(v => v !== value) : [...list, value])
   }
 
-  const [saving, setSaving] = useState(false)
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab)
   // Novedades de Tranqui (Broadcasts de Resend). El estado real vive en Resend.
   const [novedades, setNovedades] = useState(true)
@@ -327,174 +321,136 @@ export default function SettingsView({
     }
   };
 
-  const handleSave = async () => {
-    // 1. Validar Número de Documento (debe contener únicamente números)
-    const numDocStr = String(numeroDocumento ?? '').trim();
-    if (numDocStr && !/^\d+$/.test(numDocStr)) {
-      showAlert("El número de documento debe contener únicamente dígitos numéricos sin letras, puntos ni guiones.", "error");
-      return;
-    }
-    if (numDocStr && (numDocStr.length < 7 || numDocStr.length > 8)) {
-      showAlert("El número de documento debe tener entre 7 y 8 dígitos.", "error");
-      return;
-    }
+  // ── Autoguardado ───────────────────────────────────────────────
+  // Cada campo se valida por separado: uno inválido muestra su error y no se manda (queda el último
+  // valor guardado), pero no frena al resto. Las reglas son las mismas que tenía el viejo botón
+  // "Guardar" (ver el historial de este archivo para el porqué de cada una).
+  const numDocStr = String(numeroDocumento ?? '').trim()
+  const cuilStr = String(cuil ?? '').trim()
+  const matStr = String(matricula ?? '').trim()
+  const refepsStr = String(codigoRefeps ?? '').trim()
+  const domicilioStr = String(domicilioAtencion ?? '').trim()
+  const hoyIso = new Date().toISOString().split('T')[0]
 
-    const todayStr = new Date().toISOString().split('T')[0];
-    if (fechaNacimiento && (fechaNacimiento > todayStr || fechaNacimiento < '1900-01-01')) {
-      showAlert("La fecha de nacimiento debe ser una fecha verídica (entre 1900 y hoy).", "error");
-      return;
-    }
+  const normalizarUrl = (valor: string, dominio?: string): { url: string; valida: boolean } => {
+    let url = valor ? valor.trim() : ''
+    if (!url) return { url: '', valida: true }
+    if (!/^https?:\/\//i.test(url)) url = 'https://' + url
+    return { url, valida: isValidUrl(url) && (!dominio || url.toLowerCase().includes(dominio)) }
+  }
+  const instagramNorm = normalizarUrl(instagram, 'instagram.com')
+  const linkedinNorm = normalizarUrl(linkedin, 'linkedin.com')
+  const sitioWebNorm = normalizarUrl(sitioWeb)
 
-    // 2. Validar CUIL/CUIT (solo dígitos)
-    const cuilStr = String(cuil ?? '').trim();
-    if (cuilStr && !/^\d+$/.test(cuilStr)) {
-      showAlert("El CUIL/CUIT debe ser un número válido sin letras, guiones ni puntos.", "error");
-      return;
-    }
+  const erroresCampos: Partial<Record<string, string>> = {}
+  if (numDocStr && !/^\d+$/.test(numDocStr)) erroresCampos.numeroDocumento = 'El número de documento debe contener únicamente dígitos, sin letras, puntos ni guiones.'
+  else if (numDocStr && (numDocStr.length < 7 || numDocStr.length > 8)) erroresCampos.numeroDocumento = 'El número de documento debe tener entre 7 y 8 dígitos.'
+  if (fechaNacimiento && (fechaNacimiento > hoyIso || fechaNacimiento < '1900-01-01')) erroresCampos.fechaNacimiento = 'La fecha de nacimiento debe ser una fecha verídica (entre 1900 y hoy).'
+  if (cuilStr && !/^\d+$/.test(cuilStr)) erroresCampos.cuil = 'El CUIL/CUIT debe ser un número válido, sin letras, guiones ni puntos.'
+  if (matStr && !/^\d+$/.test(matStr)) erroresCampos.matricula = 'El número de matrícula debe contener únicamente dígitos.'
+  else if (matStr && (matStr.length < 3 || matStr.length > 10)) erroresCampos.matricula = 'El número de matrícula debe tener entre 3 y 10 dígitos.'
+  if (refepsStr && !/^\d{12}$/.test(refepsStr)) erroresCampos.codigoRefeps = 'El código REFEPS debe tener exactamente 12 dígitos. Lo podés consultar en sisa.msal.gov.ar.'
+  if (selloLinea1.length > 40 || selloLinea2.length > 40 || selloLinea3.length > 25) erroresCampos.sello = 'El sello es demasiado largo. Línea 1 y 2: máx. 40 caracteres. Línea 3: máx. 25.'
+  if (domicilioStr && (domicilioStr.length < 8 || domicilioStr.length > 140)) erroresCampos.domicilioAtencion = 'El domicilio debe tener entre 8 y 140 caracteres. Usá el buscador y elegí una sugerencia.'
+  if (aniosExperiencia !== '' && (isNaN(Number(aniosExperiencia)) || Number(aniosExperiencia) < 0 || !/^\d+$/.test(String(aniosExperiencia).trim()))) erroresCampos.aniosExperiencia = 'Los años de experiencia deben ser un número entero mayor o igual a 0.'
+  if (!instagramNorm.valida) erroresCampos.instagram = 'Tiene que ser una dirección de Instagram (ej: https://instagram.com/tu_usuario).'
+  if (!linkedinNorm.valida) erroresCampos.linkedin = 'Tiene que ser una dirección de LinkedIn (ej: https://linkedin.com/in/tu_usuario).'
+  if (!sitioWebNorm.valida) erroresCampos.sitioWeb = 'La dirección del sitio web no es válida (ej: https://tu-sitio.com).'
 
-    // 3. Validar Número de Matrícula (solo dígitos)
-    const matStr = String(matricula ?? '').trim();
-    if (matStr && !/^\d+$/.test(matStr)) {
-      showAlert("El número de matrícula debe contener únicamente dígitos numéricos.", "error");
-      return;
-    }
-    if (matStr && (matStr.length < 3 || matStr.length > 10)) {
-      showAlert("El número de matrícula debe tener entre 3 y 10 dígitos.", "error");
-      return;
-    }
+  // Los errores se muestran recién cuando la persona sale del campo, para no retarla mientras escribe.
+  const [camposTocados, setCamposTocados] = useState<Set<string>>(new Set())
+  const errorVisible = (campo: string) => (camposTocados.has(campo) ? erroresCampos[campo] : undefined)
+  const CAMPO_POR_INPUT: Record<string, string> = {
+    'input-num-doc': 'numeroDocumento',
+    'input-nacimiento': 'fechaNacimiento',
+    'input-cuil': 'cuil',
+    'input-matricula': 'matricula',
+    'input-codigo-refeps': 'codigoRefeps',
+    'input-sello-1': 'sello',
+    'input-sello-2': 'sello',
+    'input-sello-3': 'sello',
+    'input-anios-experiencia': 'aniosExperiencia',
+    'input-instagram': 'instagram',
+    'input-linkedin': 'linkedin',
+    'input-sitio-web': 'sitioWeb',
+  }
 
-    // 3b. Validar Código REFEPS (12 dígitos exactos — QBI2 lo rechaza con QBI235 si no cumple
-    // el largo, y ese rechazo recién aparecía al emitir una receta, muy tarde para el médico)
-    const refepsStr = String(codigoRefeps ?? '').trim();
-    if (refepsStr && !/^\d{12}$/.test(refepsStr)) {
-      showAlert("El código REFEPS debe tener exactamente 12 dígitos numéricos. Lo podés consultar en sisa.msal.gov.ar.", "error");
-      return;
-    }
-
-    // 3b-2. Validar largo del Sello (varchar(40)/varchar(40)/varchar(25) en la base) — el valor
-    // por defecto autogenerado ("Dr. {nombre} {apellido}") ya se recorta al crear el estado, pero
-    // validamos igual antes de guardar: sin este chequeo, un médico con nombre largo se topaba con
-    // un 500 sin explicación al guardar el perfil.
-    if (selloLinea1.length > 40 || selloLinea2.length > 40 || selloLinea3.length > 25) {
-      showAlert("El sello de la receta es demasiado largo. Línea 1 y 2: máx. 40 caracteres. Línea 3: máx. 25 caracteres.", "error");
-      return;
-    }
-
-    // 3c. Validar largo del Domicilio de Atención — el buscador de direcciones (AddressMapPicker)
-    // podía guardar el display_name completo de Nominatim con todos los niveles administrativos
-    // ("Fray Miguel de Mojica 800, Miguel de Mojica, Jerónimo Luis de Cabrera, Córdoba, Municipio
-    // de Córdoba, Pedanía Capital, Departamento Capital, Córdoba, X5019, Argentina") en vez de una
-    // dirección corta — ya se corrigió en el picker, pero validamos igual por si se tipea a mano.
-    const domicilioStr = String(domicilioAtencion ?? '').trim();
-    if (domicilioStr && (domicilioStr.length < 8 || domicilioStr.length > 140)) {
-      showAlert("El domicilio de atención debe tener entre 8 y 140 caracteres. Usá el buscador y elegí una sugerencia en vez de pegar la dirección completa.", "error");
-      return;
-    }
-
-    // 4. Validar Años de Experiencia (número entero no negativo)
-    if (aniosExperiencia !== '' && (isNaN(Number(aniosExperiencia)) || Number(aniosExperiencia) < 0 || !/^\d+$/.test(String(aniosExperiencia).trim()))) {
-      showAlert("Los años de experiencia deben ser un número entero mayor o igual a 0.", "error");
-      return;
-    }
-
-    // 5. Validar Redes Sociales (Opcionales, pero si se llenan deben ser URLs válidas)
-    let formattedInstagram = instagram ? instagram.trim() : '';
-    if (formattedInstagram) {
-      if (!/^https?:\/\//i.test(formattedInstagram)) {
-        formattedInstagram = 'https://' + formattedInstagram;
+  const valido = (campo: string) => !erroresCampos[campo]
+  const cambiosPerfil = {
+    nombre: name,
+    apellido,
+    telefono: telefono.trim(),
+    emailContacto: emailContacto.trim(),
+    sexo,
+    fechaNacimiento: valido('fechaNacimiento') ? fechaNacimiento : medicoInfo?.fechaNacimiento,
+    cuil: valido('cuil') ? (cuilStr ? Number(cuilStr) : null) : (medicoInfo?.cuil ?? null),
+    cuit: valido('cuil') ? cuilStr : medicoInfo?.cuit,
+    tipoDocumento,
+    numeroDocumento: valido('numeroDocumento') ? (numDocStr ? Number(numDocStr) : null) : (medicoInfo?.numeroDocumento ?? null),
+    domicilioAtencion: valido('domicilioAtencion') ? domicilioAtencion : medicoInfo?.domicilioAtencion,
+    domicilioLat: ofrecePresencial ? domicilioLat : null,
+    domicilioLng: ofrecePresencial ? domicilioLng : null,
+    domicilioAtencionTorre: ofrecePresencial ? domicilioAtencionTorre.trim() : '',
+    domicilioAtencionPiso: ofrecePresencial ? domicilioAtencionPiso.trim() : '',
+    domicilioAtencionDepto: ofrecePresencial ? domicilioAtencionDepto.trim() : '',
+    domicilioAtencionBarrio: ofrecePresencial ? domicilioAtencionBarrio.trim() : '',
+    matriculaInfo: {
+      tipo: matTipo,
+      provincia: matProvincia,
+      numero: valido('matricula') ? (matStr ? Number(matStr) : null) : (medicoInfo?.matriculaInfo?.numero ?? null),
+      especialidad: {
+        textoLibre: specialty
+      },
+      asociada: {
+        tipo: medicoInfo?.matriculaInfo?.asociada?.tipo || 'MN',
+        provincia: medicoInfo?.matriculaInfo?.asociada?.provincia || '',
+        numero: medicoInfo?.matriculaInfo?.asociada?.numero || null
       }
-      if (!isValidUrl(formattedInstagram) || !formattedInstagram.toLowerCase().includes('instagram.com')) {
-        showAlert("La URL de Instagram no es válida. Debe ser una dirección web válida de Instagram (ej: https://instagram.com/tu_usuario).", "error");
-        return;
-      }
+    },
+    degree,
+    specialty,
+    matricula: valido('matricula') ? matStr : medicoInfo?.matricula,
+    codigoRefeps: valido('codigoRefeps') ? codigoRefeps : medicoInfo?.codigoRefeps,
+    selloLinea1: valido('sello') ? selloLinea1 : medicoInfo?.selloLinea1,
+    selloLinea2: valido('sello') ? selloLinea2 : medicoInfo?.selloLinea2,
+    selloLinea3: valido('sello') ? selloLinea3 : medicoInfo?.selloLinea3,
+    fotoUrl,
+    tags: selectedTags,
+    ofreceOnline,
+    ofrecePresencial,
+    descripcionPerfil,
+    pacientesAtiende,
+    institucionFormacion,
+    aniosExperiencia: valido('aniosExperiencia') ? (aniosExperiencia === '' ? null : Number(aniosExperiencia)) : (medicoInfo?.aniosExperiencia ?? null),
+    experiencia: JSON.stringify(experienciasLaborales),
+    publicaciones: JSON.stringify(publicaciones),
+    redesSociales: {
+      instagram: valido('instagram') ? instagramNorm.url : (medicoInfo?.redesSociales?.instagram || ''),
+      linkedin: valido('linkedin') ? linkedinNorm.url : (medicoInfo?.redesSociales?.linkedin || ''),
+      sitioWeb: valido('sitioWeb') ? sitioWebNorm.url : (medicoInfo?.redesSociales?.sitioWeb || ''),
     }
+  }
 
-    let formattedLinkedin = linkedin ? linkedin.trim() : '';
-    if (formattedLinkedin) {
-      if (!/^https?:\/\//i.test(formattedLinkedin)) {
-        formattedLinkedin = 'https://' + formattedLinkedin;
-      }
-      if (!isValidUrl(formattedLinkedin) || !formattedLinkedin.toLowerCase().includes('linkedin.com')) {
-        showAlert("La URL de LinkedIn no es válida. Debe ser una dirección web válida de LinkedIn (ej: https://linkedin.com/in/tu_usuario).", "error");
-        return;
-      }
-    }
+  const autoguardado = useAutoguardado({
+    valores: cambiosPerfil,
+    guardar: (cambios) => onSave({ ...medicoInfo, ...cambios }),
+    // Toggles, selects, chips, listas y la foto se guardan al instante; el texto espera a que se deje de escribir.
+    inmediatos: ['sexo', 'tipoDocumento', 'fechaNacimiento', 'domicilioLat', 'domicilioLng', 'specialty', 'fotoUrl', 'tags',
+      'ofreceOnline', 'ofrecePresencial', 'pacientesAtiende', 'experiencia', 'publicaciones'],
+  })
 
-    let formattedSitioWeb = sitioWeb ? sitioWeb.trim() : '';
-    if (formattedSitioWeb) {
-      if (!/^https?:\/\//i.test(formattedSitioWeb)) {
-        formattedSitioWeb = 'https://' + formattedSitioWeb;
-      }
-      if (!isValidUrl(formattedSitioWeb)) {
-        showAlert("La URL del sitio web no es válida. Debe ser una dirección web válida (ej: https://tu-sitio.com).", "error");
-        return;
-      }
-    }
+  // Al salir de un campo: se marca como tocado (para mostrar su error) y se guarda lo pendiente ya.
+  const handleBlurCampo = (e: React.FocusEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return
+    const campo = target.classList.contains('address-picker-input') ? 'domicilioAtencion' : CAMPO_POR_INPUT[target.id]
+    if (campo && !camposTocados.has(campo)) setCamposTocados(prev => new Set(prev).add(campo))
+    void autoguardado.guardarAhora()
+  }
 
-    setSaving(true)
-    try {
-      await onSave({
-        ...medicoInfo,
-        nombre: name,
-        apellido,
-        telefono: telefono.trim(),
-        emailContacto: emailContacto.trim(),
-        sexo,
-        fechaNacimiento,
-        cuil: cuilStr ? Number(cuilStr) : null,
-        tipoDocumento,
-        numeroDocumento: numDocStr ? Number(numDocStr) : null,
-        domicilioAtencion,
-        domicilioLat: ofrecePresencial ? domicilioLat : null,
-        domicilioLng: ofrecePresencial ? domicilioLng : null,
-        domicilioAtencionTorre: ofrecePresencial ? domicilioAtencionTorre.trim() : '',
-        domicilioAtencionPiso: ofrecePresencial ? domicilioAtencionPiso.trim() : '',
-        domicilioAtencionDepto: ofrecePresencial ? domicilioAtencionDepto.trim() : '',
-        domicilioAtencionBarrio: ofrecePresencial ? domicilioAtencionBarrio.trim() : '',
-        matriculaInfo: {
-          tipo: matTipo,
-          provincia: matProvincia,
-          numero: matStr ? Number(matStr) : null,
-          especialidad: {
-            textoLibre: specialty
-          },
-          asociada: {
-            tipo: medicoInfo?.matriculaInfo?.asociada?.tipo || 'MN',
-            provincia: medicoInfo?.matriculaInfo?.asociada?.provincia || '',
-            numero: medicoInfo?.matriculaInfo?.asociada?.numero || null
-          }
-        },
-        degree,
-        specialty,
-        matricula: matStr,
-        cuit: cuilStr,
-        codigoRefeps,
-        selloLinea1,
-        selloLinea2,
-        selloLinea3,
-        fotoUrl,
-        tags: selectedTags,
-        ofreceOnline,
-        ofrecePresencial,
-        descripcionPerfil,
-        pacientesAtiende,
-        institucionFormacion,
-        aniosExperiencia: aniosExperiencia === '' ? null : Number(aniosExperiencia),
-        experiencia: JSON.stringify(experienciasLaborales),
-        publicaciones: JSON.stringify(publicaciones),
-        redesSociales: {
-          instagram: formattedInstagram,
-          linkedin: formattedLinkedin,
-          sitioWeb: formattedSitioWeb
-        }
-      })
-      showAlert("Configuración guardada con éxito", "success")
-    } catch (err) {
-      console.error(err)
-      showAlert("Error al guardar la configuración", "error")
-    } finally {
-      setSaving(false)
-    }
+  const cambiarTab = (tab: SettingsTab) => {
+    void autoguardado.guardarAhora()
+    setActiveTab(tab)
   }
 
   const perfilProComplete = Boolean(name && apellido && sexo && fechaNacimiento && cuil && tipoDocumento && numeroDocumento && degree && matTipo && matProvincia && specialty && matricula)
@@ -519,7 +475,7 @@ export default function SettingsView({
   const notImplementedYet = () => showAlert('Esta función va a estar disponible próximamente.', 'info')
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+    <div className="pila">
       <p className="settings-intro">Gestioná tu perfil profesional, contacto e integraciones.</p>
 
       {/* Verification status banner */}
@@ -530,71 +486,42 @@ export default function SettingsView({
             <polyline points="22 4 12 14.01 9 11.01" />
           </svg>
           <span>
-            <strong style={{ color: 'var(--green-900)' }}>Cuenta verificada:</strong> tu perfil profesional cumple con todos los requisitos y es visible públicamente para reserva de turnos.
+            <strong className="texto-fuerte">Cuenta verificada:</strong> tu perfil profesional cumple con todos los requisitos y es visible públicamente para reserva de turnos.
           </span>
         </div>
       ) : (
-        <div style={{
-          backgroundColor: '#fafaf9',
-          border: '1px solid var(--color-border)',
-          borderRadius: '12px',
-          padding: 'var(--space-4)',
-          color: 'var(--color-text-primary)',
-          fontSize: 'var(--text-sm)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--space-3)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ width: '16px', height: '16px', color: 'var(--color-warning)', flexShrink: 0 }}>
+        <div className="verificacion-pendiente">
+          <div className="fila-entre fila--envolver">
+            <div className="fila fila--centro">
+              <svg className="icono-ambar" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                 <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
                 <line x1="12" y1="9" x2="12" y2="13" />
                 <line x1="12" y1="17" x2="12.01" y2="17" />
               </svg>
-              <strong style={{ fontSize: '13px', color: 'var(--color-text-primary)' }}>Cuenta No Verificada</strong>
+              <strong className="texto-chico-fuerte">Cuenta No Verificada</strong>
             </div>
             
             <button
               onClick={() => setShowUnmetList(!showUnmetList)}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--color-primary)',
-                fontSize: '12px',
-                fontWeight: '600',
-                cursor: 'pointer',
-                padding: '2px 0',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px'
-              }}
+              className="enlace-boton fila-inline"
+              aria-expanded={showUnmetList}
             >
               {showUnmetList ? 'Ocultar detalles' : 'Ver requisitos pendientes'}
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: '12px', height: '12px', transform: showUnmetList ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="12" height="12" aria-hidden="true" className={`chevron${showUnmetList ? ' chevron--abierto' : ''}`}>
                 <polyline points="6 9 12 15 18 9" />
               </svg>
             </button>
           </div>
           
-          <div style={{ fontSize: '12.5px', color: 'var(--color-text-secondary)', lineHeight: '1.4' }}>
+          <div className="nota">
             Para aparecer en la lista de profesionales disponibles de la aplicación y recibir reservas, debés completar todos tus datos de perfil.
           </div>
 
           {showUnmetList && (
-            <div style={{ 
-              display: 'flex', 
-              flexDirection: 'column', 
-              gap: '6px', 
-              backgroundColor: 'var(--color-surface)', 
-              border: '1px solid var(--color-border)',
-              borderRadius: '8px',
-              padding: '10px 14px',
-              animation: 'fadeIn 0.2s ease-out'
-            }}>
+            <div className="verificacion-pendiente__lista">
               {getMissingRequirements(medicoInfo, mpConnected, mpEnabled).map((req, idx) => (
-                <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--color-text-primary)' }}>
-                  <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: 'var(--color-warning)', flexShrink: 0 }} />
+                <div className="fila fila--centro nota-fuerte" key={idx}>
+                  <span className="punto-ambar" />
                   <span>{req}</span>
                 </div>
               ))}
@@ -613,7 +540,7 @@ export default function SettingsView({
                 key={id}
                 type="button"
                 className={`settings-submenu-item ${activeTab === id ? 'active' : ''}`}
-                onClick={() => setActiveTab(id)}
+                onClick={() => cambiarTab(id)}
                 aria-current={activeTab === id ? 'true' : undefined}
               >
                 <span className="settings-submenu-icon"><TabIcon /></span>
@@ -626,55 +553,32 @@ export default function SettingsView({
           })}
         </nav>
 
-        <div className="settings-content">
+        <div className="settings-content" onBlurCapture={handleBlurCampo}>
       {activeTab === 'perfil-pro' && (
       <div className="card">
-        <div className="card__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)', position: 'relative', zIndex: 10 }}>
+        <div className="card__header ajustes-cabecera">
           <div>
             <h2 className="card__title">Perfil profesional</h2>
             <p className="card__subtitle">Tu foto es lo primero que ve un paciente al buscar turno — usá una imagen real y de buena calidad.</p>
           </div>
-          <button className="btn btn--primary btn--sm" onClick={handleSave} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 'bold' }}>
-            <SaveIcon size={14} /> {saving ? 'Guardando...' : 'Guardar cambios'}
-          </button>
         </div>
-        <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-5)' }}>
+        <div className="stack-mobile-grid grilla-campos grilla-campos--5">
           {/* Profile Photo Uploader */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', gridColumn: 'span 2', paddingBottom: 'var(--space-4)', borderBottom: '1px solid var(--color-border)' }}>
-            <div style={{
-              width: '80px',
-              height: '80px',
-              borderRadius: '50%',
-              backgroundColor: '#e5e7eb',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              overflow: 'hidden',
-              border: '2px solid var(--color-primary)'
-            }}>
+          <div className="foto-perfil">
+            <div className="foto-perfil__circulo">
               {fotoUrl ? (
-                <img src={fotoUrl} alt="Foto de perfil" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                <img className="foto-cubrir" src={fotoUrl} alt="Foto de perfil" />
               ) : (
-                <span style={{ color: '#9ca3af', display: 'inline-flex' }}><Icon.User size={28} /></span>
+                <span className="icono-tenue"><Icon.User size={28} /></span>
               )}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-              <div style={{ display: 'flex', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                <label style={{
-                  cursor: 'pointer',
-                  backgroundColor: 'var(--color-primary)',
-                  color: 'white',
-                  padding: 'var(--space-2) var(--space-4)',
-                  borderRadius: 'var(--radius-md)',
-                  fontSize: 'var(--text-xs)',
-                  fontWeight: 'bold',
-                  textAlign: 'center'
-                }}>
+            <div className="pila pila--2">
+              <div className="fila fila--envolver">
+                <label className="btn btn--primary btn--sm archivo-boton">
                   Subir foto
-                  <input
+                  <input className="oculto"
                     type="file"
                     accept="image/*"
-                    style={{ display: 'none' }}
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
@@ -696,17 +600,7 @@ export default function SettingsView({
                 <button
                   type="button"
                   onClick={handleOpenCamera}
-                  style={{
-                    cursor: 'pointer',
-                    backgroundColor: 'white',
-                    color: 'var(--color-primary)',
-                    border: '1.5px solid var(--color-primary)',
-                    padding: 'var(--space-2) var(--space-4)',
-                    borderRadius: 'var(--radius-md)',
-                    fontSize: 'var(--text-xs)',
-                    fontWeight: 'bold',
-                    textAlign: 'center'
-                  }}
+                  className="btn btn--secondary btn--sm"
                 >
                   Usar cámara
                 </button>
@@ -714,8 +608,7 @@ export default function SettingsView({
               {fotoUrl && (
                 <button 
                   onClick={() => setFotoUrl('')}
-                  className="btn btn--danger btn--sm"
-                  style={{ fontSize: 'var(--text-xs)' }}
+                  className="btn btn--ghost btn--sm btn--texto-peligro foto-perfil__quitar"
                 >
                   Eliminar foto
                 </button>
@@ -743,7 +636,8 @@ export default function SettingsView({
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-nacimiento">Fecha de Nacimiento (DD/MM/AAAA)</label>
-            <DateInputDDMMYYYY id="input-nacimiento" className="form-input" min="1900-01-01" max={new Date().toISOString().split('T')[0]} value={fechaNacimiento} onChange={setFechaNacimiento} />
+            <DateInputDDMMYYYY id="input-nacimiento" className={`form-input${errorVisible('fechaNacimiento') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('fechaNacimiento'))} min="1900-01-01" max={new Date().toISOString().split('T')[0]} value={fechaNacimiento} onChange={setFechaNacimiento} />
+            {errorVisible('fechaNacimiento') && <span className="form-error" role="alert">{errorVisible('fechaNacimiento')}</span>}
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-tipo-doc">Tipo Documento</label>
@@ -755,16 +649,18 @@ export default function SettingsView({
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-num-doc">Número de Documento</label>
-            <input id="input-num-doc" className="form-input" type="text" inputMode="numeric" maxLength={8} placeholder="Ej. 12345678" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value.replace(/[^\d]/g, '').slice(0, 8))} />
+            <input id="input-num-doc" className={`form-input${errorVisible('numeroDocumento') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('numeroDocumento'))} type="text" inputMode="numeric" maxLength={8} placeholder="Ej. 12345678" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value.replace(/[^\d]/g, '').slice(0, 8))} />
+            {errorVisible('numeroDocumento') && <span className="form-error" role="alert">{errorVisible('numeroDocumento')}</span>}
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-cuil">CUIL/CUIT</label>
-            <input id="input-cuil" className="form-input" type="text" inputMode="numeric" placeholder="Ej. 27123456780" value={cuil} onChange={(e) => setCuil(e.target.value)} />
+            <input id="input-cuil" className={`form-input${errorVisible('cuil') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('cuil'))} type="text" inputMode="numeric" placeholder="Ej. 27123456780" value={cuil} onChange={(e) => setCuil(e.target.value)} />
+            {errorVisible('cuil') && <span className="form-error" role="alert">{errorVisible('cuil')}</span>}
           </div>
           {/* Modalities selector */}
-          <div className="form-group" style={{ gridColumn: 'span 2' }}>
+          <div className="form-group col-completa">
             <label className="form-label form-label--required">Modalidades de Consulta</label>
-            <div className="modalities-chips-container" style={{ display: 'flex', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
+            <div className="modalities-chips-container fila fila--3 fila--arriba">
               <label className={`check-chip check-chip--auto ${ofreceOnline ? 'active' : ''}`}>
                 <input
                   type="checkbox"
@@ -791,7 +687,8 @@ export default function SettingsView({
               — confirmado contra el ambiente real el 2026-08-06. No hace falta un consultorio físico ni
               que el paciente lo visite; alcanza con declarar el domicilio profesional (puede ser el
               particular). Por eso este campo ya no depende de "Consulta Presencial". */}
-          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', gridColumn: 'span 2', margin: '0' }}>
+          {(ofrecePresencial || RECETAS_ELECTRONICAS_ACTIVAS) && (<>
+          <p className="nota col-completa sin-margen">
             {ofrecePresencial
               ? 'Esta dirección es la que verán los pacientes para ubicar tu consultorio.'
               : 'Aunque atiendas 100% online, QBI2/Innovamed exige declarar un domicilio profesional para poder emitir recetas electrónicas (puede ser tu domicilio particular — no se muestra a los pacientes).'}
@@ -803,6 +700,8 @@ export default function SettingsView({
             lng={domicilioLng}
             onLocationChange={(lat, lng) => { setDomicilioLat(lat); setDomicilioLng(lng) }}
           />
+          {errorVisible('domicilioAtencion') && <span className="form-error" role="alert">{errorVisible('domicilioAtencion')}</span>}
+          </>)}
 
           {ofrecePresencial && (
             <>
@@ -878,12 +777,15 @@ export default function SettingsView({
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-matricula">Número de Matrícula</label>
-            <input id="input-matricula" className="form-input" type="text" inputMode="numeric" maxLength={10} value={matricula} onChange={(e) => setMatricula(e.target.value.replace(/[^\d]/g, '').slice(0, 10))} />
-            <span className="form-helper" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Icon.Check size={12} /> Verificada</span>
+            <input id="input-matricula" className={`form-input${errorVisible('matricula') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('matricula'))} type="text" inputMode="numeric" maxLength={10} value={matricula} onChange={(e) => setMatricula(e.target.value.replace(/[^\d]/g, '').slice(0, 10))} />
+            {errorVisible('matricula') && <span className="form-error" role="alert">{errorVisible('matricula')}</span>}
+            <span className="form-helper fila-inline"><Icon.Check size={12} /> Verificada</span>
           </div>
 
-          <div className="settings-section-label" style={{ gridColumn: 'span 2' }}>Sello y código REFEPS para recetas electrónicas</div>
-          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', gridColumn: 'span 2', margin: '-6px 0 0' }}>
+          {/* Sello y REFEPS: se muestran recién cuando se activen las recetas electrónicas. */}
+          {RECETAS_ELECTRONICAS_ACTIVAS && (<>
+          <div className="settings-section-label col-completa">Sello y código REFEPS para recetas electrónicas</div>
+          <p className="nota col-completa nota--subir">
             Aparecen en el PDF de tus recetas electrónicas. Ya completamos un sello sugerido con tus datos — revisalo y ajustalo si querés. La firma electrónica la genera QBI2/Innovamed automáticamente a partir de tu código REFEPS.
           </p>
           <div className="form-group">
@@ -896,32 +798,17 @@ export default function SettingsView({
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-sello-3">Sello — Línea 3</label>
-            <input id="input-sello-3" className="form-input" type="text" maxLength={25} placeholder="Ej: MN 12345" value={selloLinea3} onChange={(e) => setSelloLinea3(e.target.value)} />
+            <input id="input-sello-3" className={`form-input${errorVisible('sello') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('sello'))} type="text" maxLength={25} placeholder="Ej: MN 12345" value={selloLinea3} onChange={(e) => setSelloLinea3(e.target.value)} />
+            {errorVisible('sello') && <span className="form-error" role="alert">{errorVisible('sello')}</span>}
           </div>
 
-          <div className="form-group" style={{ gridColumn: 'span 2' }}>
+          <div className="form-group col-completa">
             <label className="form-label">Vista previa del sello</label>
-            <div style={{
-              width: '220px',
-              padding: 'var(--space-3) var(--space-4)',
-              borderRadius: 'var(--radius-md)',
-              backgroundColor: '#f8fafc',
-              border: '1.5px solid var(--color-border)',
-              boxShadow: 'inset 0 0 0 3px #f8fafc, inset 0 0 0 4px var(--color-border)'
-            }}>
+            <div className="sello-vista">
               {[selloLinea1, selloLinea2, selloLinea3].map((linea, i) => (
                 <div
                   key={i}
-                  style={{
-                    fontFamily: 'var(--font-mono, monospace)',
-                    fontSize: 'var(--text-xs)',
-                    color: linea ? 'var(--color-text-primary)' : '#9ca3af',
-                    textAlign: 'center',
-                    lineHeight: 1.6,
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis'
-                  }}
+                  className={`sello-vista__linea${linea ? '' : ' sello-vista__linea--vacia'}`}
                 >
                   {linea || '—'}
                 </div>
@@ -934,7 +821,7 @@ export default function SettingsView({
             <label className="form-label form-label--required" htmlFor="input-codigo-refeps">Código REFEPS</label>
             <input
               id="input-codigo-refeps"
-              className="form-input"
+              className={`form-input${errorVisible('codigoRefeps') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('codigoRefeps'))}
               type="text"
               inputMode="numeric"
               maxLength={12}
@@ -942,6 +829,7 @@ export default function SettingsView({
               value={codigoRefeps}
               onChange={(e) => setCodigoRefeps(e.target.value.replace(/[^\d]/g, '').slice(0, 12))}
             />
+            {errorVisible('codigoRefeps') && <span className="form-error" role="alert">{errorVisible('codigoRefeps')}</span>}
             <span className="form-helper">
               Código numérico de 12 dígitos que te asigna SISA al matricularte en el Registro Federal de
               Profesionales de la Salud (REFEPS) — no es un dato que se invente, lo tenés que consultar en{' '}
@@ -950,12 +838,8 @@ export default function SettingsView({
               valor que no tenga exactamente 12 dígitos.
             </span>
           </div>
+          </>)}
 
-        </div>
-        <div style={{ marginTop: 'var(--space-6)' }}>
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving} id="btn-save-profile">
-            {saving ? 'Guardando...' : 'Guardar perfil'}
-          </button>
         </div>
       </div>
       )}
@@ -963,32 +847,28 @@ export default function SettingsView({
       {/* Public profile — shown to patients on the booking page, required to get verified */}
       {activeTab === 'perfil-publico' && (
       <div className="card">
-        <div className="card__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)', position: 'relative', zIndex: 10 }}>
+        <div className="card__header ajustes-cabecera">
           <div>
             <h2 className="card__title">Perfil público</h2>
             <p className="card__subtitle">Esta información se muestra a los pacientes en tu página de reserva. Es obligatoria para obtener la verificación de tu cuenta.</p>
           </div>
-          <button className="btn btn--primary btn--sm" onClick={handleSave} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 'bold' }}>
-            <SaveIcon size={14} /> {saving ? 'Guardando...' : 'Guardar cambios'}
-          </button>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+        <div className="pila">
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-descripcion-perfil">Descripción de tu perfil</label>
             <textarea
               id="input-descripcion-perfil"
-              className="form-input"
+              className="form-input textarea-vertical"
               rows={4}
               placeholder="Contales a tus pacientes tu enfoque profesional, experiencia y cómo trabajás..."
               value={descripcionPerfil}
               onChange={(e) => setDescripcionPerfil(e.target.value)}
-              style={{ resize: 'vertical', fontFamily: 'var(--font-body)' }}
             />
           </div>
 
           <div className="form-group">
             <label className="form-label form-label--required">Principales tratamientos</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+            <div className="fila fila--envolver fila--arriba">
               {TRATAMIENTOS_DISPONIBLES.map((t) => (
                 <label key={t} className={`check-chip check-chip--auto ${selectedTags.includes(t) ? 'active' : ''}`}>
                   <input
@@ -1004,7 +884,7 @@ export default function SettingsView({
 
           <div className="form-group">
             <label className="form-label form-label--required">Pacientes que atendés</label>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+            <div className="fila fila--envolver fila--arriba">
               {PACIENTES_ATIENDE_OPCIONES.map((p) => (
                 <label key={p} className={`check-chip check-chip--auto ${pacientesAtiende.includes(p) ? 'active' : ''}`}>
                   <input
@@ -1018,7 +898,7 @@ export default function SettingsView({
             </div>
           </div>
 
-          <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
+          <div className="stack-mobile-grid grilla-campos grilla-campos--4">
             <div className="form-group">
               <label className="form-label form-label--required" htmlFor="input-institucion">Institución de formación</label>
               <input
@@ -1034,20 +914,16 @@ export default function SettingsView({
               <label className="form-label form-label--required" htmlFor="input-anios-experiencia">Años de experiencia clínica</label>
               <input
                 id="input-anios-experiencia"
-                className="form-input"
+                className={`form-input${errorVisible('aniosExperiencia') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('aniosExperiencia'))}
                 type="number"
                 min={0}
                 placeholder="Ej. 15"
                 value={aniosExperiencia}
                 onChange={(e) => setAniosExperiencia(e.target.value === '' ? '' : Number(e.target.value))}
               />
+              {errorVisible('aniosExperiencia') && <span className="form-error" role="alert">{errorVisible('aniosExperiencia')}</span>}
             </div>
           </div>
-        </div>
-        <div style={{ marginTop: 'var(--space-6)' }}>
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving} id="btn-save-public-profile">
-            {saving ? 'Guardando...' : 'Guardar perfil público'}
-          </button>
         </div>
       </div>
       )}
@@ -1055,7 +931,7 @@ export default function SettingsView({
       {/* Contacto — obligatorio para la verificación del profesional */}
       {activeTab === 'contacto' && (
       <div className="card">
-        <div className="card__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)', position: 'relative', zIndex: 10 }}>
+        <div className="card__header ajustes-cabecera">
           <div>
             <h2 className="card__title">Contacto</h2>
             <p className="card__subtitle">
@@ -1064,14 +940,11 @@ export default function SettingsView({
               Son independientes del email con el que iniciás sesión.
             </p>
           </div>
-          <button className="btn btn--primary btn--sm" onClick={handleSave} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 'bold' }}>
-            <SaveIcon size={14} /> {saving ? 'Guardando...' : 'Guardar cambios'}
-          </button>
         </div>
         <div className="form-grid">
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-contacto-email">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Icon.Mail size={14} /> Email de contacto</span>
+              <span className="fila-inline"><Icon.Mail size={14} /> Email de contacto</span>
             </label>
             <input
               id="input-contacto-email"
@@ -1088,7 +961,7 @@ export default function SettingsView({
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-contacto-telefono">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Icon.Phone size={14} /> Número telefónico</span>
+              <span className="fila-inline"><Icon.Phone size={14} /> Número telefónico</span>
             </label>
             <input
               id="input-contacto-telefono"
@@ -1104,59 +977,54 @@ export default function SettingsView({
             </span>
           </div>
         </div>
-        <div style={{ marginTop: 'var(--space-6)' }}>
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving} id="btn-save-contacto">
-            {saving ? 'Guardando...' : 'Guardar contacto'}
-          </button>
-        </div>
       </div>
       )}
 
       {/* Presencia y Experiencia (Redes Sociales y Experiencias Laborales) */}
       {activeTab === 'presencia' && (
       <div className="card">
-        <div className="card__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)', position: 'relative', zIndex: 10 }}>
+        <div className="card__header ajustes-cabecera">
           <div>
             <h2 className="card__title">Presencia y Experiencia Laboral</h2>
             <p className="card__subtitle">Sumá tus redes sociales y tus experiencias laborales previas para dar confianza a tus pacientes.</p>
           </div>
-          <button className="btn btn--primary btn--sm" onClick={handleSave} disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 'bold' }}>
-            <SaveIcon size={14} /> {saving ? 'Guardando...' : 'Guardar cambios'}
-          </button>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+        <div className="pila pila--6">
           {/* Redes Sociales */}
           <div>
-            <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-semi)', marginBottom: 'var(--space-3)' }}>
+            <h3 className="subtitulo-seccion subtitulo-seccion--abajo">
               Redes sociales y sitio web
             </h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-4)' }}>
+            <div className="grilla-auto">
               <div className="form-group">
                 <label className="form-label" htmlFor="input-instagram">Instagram</label>
-                <input id="input-instagram" className="form-input" type="url" placeholder="https://instagram.com/tu_usuario" value={instagram} onChange={(e) => setInstagram(e.target.value)} />
+                <input id="input-instagram" className={`form-input${errorVisible('instagram') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('instagram'))} type="url" placeholder="https://instagram.com/tu_usuario" value={instagram} onChange={(e) => setInstagram(e.target.value)} />
+                {errorVisible('instagram') && <span className="form-error" role="alert">{errorVisible('instagram')}</span>}
               </div>
               <div className="form-group">
                 <label className="form-label" htmlFor="input-linkedin">LinkedIn</label>
-                <input id="input-linkedin" className="form-input" type="url" placeholder="https://linkedin.com/in/tu_usuario" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} />
+                <input id="input-linkedin" className={`form-input${errorVisible('linkedin') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('linkedin'))} type="url" placeholder="https://linkedin.com/in/tu_usuario" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} />
+                {errorVisible('linkedin') && <span className="form-error" role="alert">{errorVisible('linkedin')}</span>}
               </div>
               <div className="form-group">
                 <label className="form-label" htmlFor="input-sitio-web">Sitio web</label>
-                <input id="input-sitio-web" className="form-input" type="url" placeholder="https://tu-sitio.com" value={sitioWeb} onChange={(e) => setSitioWeb(e.target.value)} />
+                <input id="input-sitio-web" className={`form-input${errorVisible('sitioWeb') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('sitioWeb'))} type="url" placeholder="https://tu-sitio.com" value={sitioWeb} onChange={(e) => setSitioWeb(e.target.value)} />
+                {errorVisible('sitioWeb') && <span className="form-error" role="alert">{errorVisible('sitioWeb')}</span>}
               </div>
             </div>
           </div>
 
-          <hr style={{ border: 'none', borderTop: '1px solid var(--color-border)', margin: 'var(--space-2) 0' }} />
+          <hr className="separador" />
 
           {/* Experiencias Laborales */}
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+            <div className="fila-entre fila-entre--abajo">
               <div>
-                <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-semi)', margin: 0 }}>
+                <h3 className="subtitulo-seccion">
                   Experiencias laborales
                 </h3>
-                <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>
+                <p className="nota nota--pegada">
                   Agregá los lugares donde trabajaste (clínicas, hospitales, consultorios) con su período y una breve descripción.
                 </p>
               </div>
@@ -1173,56 +1041,32 @@ export default function SettingsView({
             </div>
 
             {experienciasLaborales.length === 0 ? (
-              <div style={{
-                textAlign: 'center',
-                padding: 'var(--space-6)',
-                backgroundColor: 'var(--color-surface)',
-                border: '1px dashed var(--color-border)',
-                borderRadius: 'var(--radius-md)',
-                color: 'var(--color-text-secondary)',
-                fontSize: 'var(--text-sm)'
-              }}>
+              <div className="lista-vacia">
                 Aún no agregaste experiencias laborales. Hacé clic en "Agregar experiencia" para sumar tu historial de trabajo.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+              <div className="pila pila--3">
                 {experienciasLaborales.map((exp) => (
                   <div
                     key={exp.id}
-                    style={{
-                      padding: 'var(--space-4)',
-                      backgroundColor: 'var(--color-surface)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-md)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                      gap: 'var(--space-3)'
-                    }}
+                    className="lista-item"
                   >
-                    <div style={{ flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>{exp.nombreLugar}</strong>
+                    <div className="crece">
+                      <div className="fila fila--centro fila--envolver">
+                        <strong className="texto-sm-fuerte">{exp.nombreLugar}</strong>
                         {(exp.desde || exp.hasta) && (
-                          <span style={{
-                            fontSize: '11px',
-                            backgroundColor: 'var(--green-50)',
-                            color: 'var(--green-700)',
-                            padding: '2px 8px',
-                            borderRadius: '12px',
-                            fontWeight: '600'
-                          }}>
+                          <span className="pildora">
                             {exp.desde} {exp.hasta ? `– ${exp.hasta}` : ''}
                           </span>
                         )}
                       </div>
                       {exp.descripcion && (
-                        <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 'var(--space-2) 0 0', lineHeight: 1.5 }}>
+                        <p className="nota nota--arriba">
                           {exp.descripcion}
                         </p>
                       )}
                     </div>
-                    <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                    <div className="fila">
                       <button
                         type="button"
                         className="btn btn--ghost btn--sm"
@@ -1239,10 +1083,9 @@ export default function SettingsView({
                       </button>
                       <button
                         type="button"
-                        className="btn btn--ghost btn--sm"
+                        className="btn btn--ghost btn--sm texto-error"
                         onClick={() => handleDeleteExpItem(exp.id)}
                         title="Eliminar"
-                        style={{ color: 'var(--color-error)' }}
                       >
                         <Icon.Trash size={14} />
                       </button>
@@ -1253,16 +1096,16 @@ export default function SettingsView({
             )}
           </div>
 
-          <hr style={{ border: 'none', borderTop: '1px solid var(--color-border)', margin: 'var(--space-2) 0' }} />
+          <hr className="separador" />
 
           {/* Publicaciones — medios gráficos, notas de TV, diarios, etc. (opcional) */}
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+            <div className="fila-entre fila-entre--abajo">
               <div>
-                <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 'var(--font-weight-semi)', margin: 0 }}>
+                <h3 className="subtitulo-seccion">
                   Publicaciones
                 </h3>
-                <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>
+                <p className="nota nota--pegada">
                   Opcional. Sumá notas o menciones en medios gráficos, televisión, diarios u otros medios periodísticos.
                 </p>
               </div>
@@ -1279,55 +1122,37 @@ export default function SettingsView({
             </div>
 
             {publicaciones.length === 0 ? (
-              <div style={{
-                textAlign: 'center',
-                padding: 'var(--space-6)',
-                backgroundColor: 'var(--color-surface)',
-                border: '1px dashed var(--color-border)',
-                borderRadius: 'var(--radius-md)',
-                color: 'var(--color-text-secondary)',
-                fontSize: 'var(--text-sm)'
-              }}>
+              <div className="lista-vacia">
                 Aún no agregaste publicaciones. Hacé clic en "Agregar publicación" para sumar una nota o mención en medios.
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+              <div className="pila pila--3">
                 {publicaciones.map((pub) => (
                   <div
                     key={pub.id}
-                    style={{
-                      padding: 'var(--space-4)',
-                      backgroundColor: 'var(--color-surface)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-md)',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                      gap: 'var(--space-3)'
-                    }}
+                    className="lista-item"
                   >
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+                    <div className="crece">
+                      <div className="fila fila--centro fila--envolver">
                         <Icon.Newspaper size={14} />
-                        <strong style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>{pub.titulo}</strong>
+                        <strong className="texto-sm-fuerte">{pub.titulo}</strong>
                       </div>
                       {pub.descripcion && (
-                        <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 'var(--space-2) 0 0', lineHeight: 1.5 }}>
+                        <p className="nota nota--arriba">
                           {pub.descripcion}
                         </p>
                       )}
                       {pub.link && (
-                        <a
+                        <a className="enlace-largo"
                           href={pub.link}
                           target="_blank"
                           rel="noreferrer"
-                          style={{ fontSize: '11px', color: 'var(--color-primary)', display: 'inline-block', marginTop: 'var(--space-2)', wordBreak: 'break-all' }}
                         >
                           {pub.link}
                         </a>
                       )}
                     </div>
-                    <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                    <div className="fila">
                       <button
                         type="button"
                         className="btn btn--ghost btn--sm"
@@ -1344,10 +1169,9 @@ export default function SettingsView({
                       </button>
                       <button
                         type="button"
-                        className="btn btn--ghost btn--sm"
+                        className="btn btn--ghost btn--sm texto-error"
                         onClick={() => handleDeletePubItem(pub.id)}
                         title="Eliminar"
-                        style={{ color: 'var(--color-error)' }}
                       >
                         <Icon.Trash size={14} />
                       </button>
@@ -1358,12 +1182,6 @@ export default function SettingsView({
             )}
           </div>
         </div>
-
-        <div style={{ marginTop: 'var(--space-6)' }}>
-          <button className="btn btn--primary" onClick={handleSave} disabled={saving} id="btn-save-presencia">
-            {saving ? 'Guardando...' : 'Guardar presencia y experiencia'}
-          </button>
-        </div>
       </div>
       )}
 
@@ -1373,15 +1191,15 @@ export default function SettingsView({
         <div className="card__header">
           <h2 className="card__title">Notificaciones</h2>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
+        <div className="pila">
+          <div className="fila fila--centro fila--4">
             <label className="toggle">
               <input type="checkbox" checked={novedades} disabled={savingNovedades} onChange={(e) => handleToggleNovedades(e.target.checked)} aria-label="Recibir novedades de Tranqui" />
               <span className="toggle__track" />
             </label>
             <div>
-              <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)' }}>Novedades de Tranqui</div>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Un mail breve cuando sumamos mejoras a la app. Podés darte de baja cuando quieras.</div>
+              <div className="texto-sm-medio">Novedades de Tranqui</div>
+              <div className="nota">Un mail breve cuando sumamos mejoras a la app. Podés darte de baja cuando quieras.</div>
             </div>
           </div>
           {[
@@ -1389,14 +1207,14 @@ export default function SettingsView({
             { id: 'notif-cancel', label: 'Cancelaciones', desc: 'Notificación cuando un paciente cancela o reprograma.' },
             { id: 'notif-reminder', label: 'Recordatorio de sesión', desc: '1 hora antes del inicio de cada sesión.' },
           ].map(({ id, label, desc }) => (
-            <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
+            <div className="fila fila--centro fila--4" key={id}>
               <label className="toggle">
                 <input type="checkbox" defaultChecked id={id} />
                 <span className="toggle__track" />
               </label>
               <div>
-                <div style={{ fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-medium)' }}>{label}</div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{desc}</div>
+                <div className="texto-sm-medio">{label}</div>
+                <div className="nota">{desc}</div>
               </div>
             </div>
           ))}
@@ -1428,7 +1246,7 @@ export default function SettingsView({
       {activeTab === 'suscripcion' && (
         <div className="card">
           <div className="card__header">
-            <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h2 className="card__title fila fila--centro">
               <Icon.CreditCard /> Mi Suscripción
             </h2>
             <p className="card__subtitle">
@@ -1437,57 +1255,35 @@ export default function SettingsView({
           </div>
 
           {mySub ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-              <div style={{
-                padding: 'var(--space-4)',
-                backgroundColor: 'var(--green-50)',
-                border: '1px solid var(--green-200)',
-                borderRadius: 'var(--radius-md)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: 'var(--space-3)'
-              }}>
+            <div className="pila">
+              <div className="plan-actual">
                 <div>
-                  <span style={{ fontSize: '11px', color: 'var(--color-primary-hover)', fontWeight: 'bold', display: 'block' }}>PLAN PROFESIONAL</span>
-                  <strong style={{ fontSize: '18px', color: 'var(--color-primary)' }}>{mySub.plan?.name || 'Plan Profesional'}</strong>
-                  <span style={{ display: 'block', fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                  <span className="plan-actual__etiqueta">PLAN PROFESIONAL</span>
+                  <strong className="plan-actual__nombre">{mySub.plan?.name || 'Plan Profesional'}</strong>
+                  <span className="nota nota--pegada nota--bloque">
                     {mySub.currentPeriodEnd ? `Período cubierto hasta el ${new Date(mySub.currentPeriodEnd).toLocaleDateString('es-AR')}` : 'Sin fecha de vencimiento'}
                   </span>
                 </div>
-                <span className={`badge ${mySub.status === 'ACTIVE' ? 'badge--success' : 'badge--warning'}`} style={{ fontSize: '13px', padding: '6px 12px' }}>
+                <span className={`badge--grande badge ${mySub.status === 'ACTIVE' ? 'badge--success' : 'badge--warning'}`}>
                   {mySub.cancelAtPeriodEnd ? 'Cancelada — activa hasta el vencimiento' : mySub.status === 'ACTIVE' ? 'Suscripción Activa' : mySub.status}
                 </span>
               </div>
 
               {mySub.cancelAtPeriodEnd ? (
-                <div style={{
-                  padding: 'var(--space-3) var(--space-4)',
-                  backgroundColor: '#fffbeb',
-                  border: '1px solid #fde68a',
-                  borderRadius: 'var(--radius-md)',
-                  color: '#92400e',
-                  fontSize: '13px',
-                  lineHeight: 1.5,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px'
-                }}>
-                  <span style={{ display: 'inline-flex', flexShrink: 0 }}><Icon.AlertTriangle size={18} /></span>
+                <div className="aviso-panel aviso-panel--ambar">
+                  <span className="icono-fijo"><Icon.AlertTriangle size={18} /></span>
                   <div>
                     <strong>Renovación automática cancelada:</strong> No se realizarán más cobros en Mercado Pago.
                     Mantendrás acceso total a todas las funciones profesionales hasta el <strong>{mySub.currentPeriodEnd ? new Date(mySub.currentPeriodEnd).toLocaleDateString('es-AR') : ''}</strong>.
                   </div>
                 </div>
               ) : mySub.status === 'ACTIVE' && (
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <div className="fila fila--fin">
                   <button
                     type="button"
                     className="btn btn--outline-danger btn--sm"
                     onClick={handleCancelarSuscripcion}
                     disabled={cancellingSub}
-                    style={{ fontSize: '12px', padding: '6px 12px' }}
                   >
                     {cancellingSub ? 'Cancelando...' : 'Cancelar renovación automática'}
                   </button>
@@ -1501,9 +1297,9 @@ export default function SettingsView({
                       onConfirm={confirmarCancelacionSuscripcion}
                       onClose={() => setShowCancelSubDialog(false)}
                     >
-                      <p style={{ margin: '0 0 8px' }}>No se te va a cobrar ningún período nuevo en Mercado Pago.</p>
-                      <p style={{ margin: '0 0 8px' }}>Mantenés el acceso completo a tu cuenta y tu agenda hasta el <strong>{fechaFinSuscripcion}</strong>.</p>
-                      <p style={{ margin: 0 }}>Después de esa fecha, tu perfil deja de aparecer en el buscador.</p>
+                      <p className="parrafo-corto">No se te va a cobrar ningún período nuevo en Mercado Pago.</p>
+                      <p className="parrafo-corto">Mantenés el acceso completo a tu cuenta y tu agenda hasta el <strong>{fechaFinSuscripcion}</strong>.</p>
+                      <p className="sin-margen">Después de esa fecha, tu perfil deja de aparecer en el buscador.</p>
                     </ConfirmDialog>
                   )}
                 </div>
@@ -1511,10 +1307,10 @@ export default function SettingsView({
 
               {mySub.activeFeatures && mySub.activeFeatures.length > 0 && (
                 <div>
-                  <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px' }}>Funcionalidades habilitadas:</strong>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  <strong className="texto-chico-fuerte texto-bloque">Funcionalidades habilitadas:</strong>
+                  <div className="fila fila--envolver">
                     {mySub.activeFeatures.map((feat: string) => (
-                      <span key={feat} className="badge badge--neutral" style={{ fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span key={feat} className="badge badge--neutral fila-inline">
                         <Icon.Check /> {feat.replace(/_/g, ' ')}
                       </span>
                     ))}
@@ -1524,7 +1320,7 @@ export default function SettingsView({
 
             </div>
           ) : (
-            <div style={{ textAlign: 'center', padding: 'var(--space-6)', color: 'var(--color-text-secondary)' }}>
+            <div className="inicio-vacio">
               No contás con una suscripción profesional activa.
             </div>
           )}
@@ -1539,8 +1335,8 @@ export default function SettingsView({
           <p className="card__subtitle">Cómo accedemos, usamos, guardamos y compartimos tus datos, y cómo ejercer tus derechos.</p>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', lineHeight: 1.6, margin: 0 }}>
+        <div className="pila pila--4">
+          <p className="card__texto sin-margen">
             De acuerdo con la Ley N° 25.326 de Protección de los Datos Personales, tenés derecho a
             acceder, rectificar, actualizar y suprimir tus datos personales, así como a oponerte a su
             tratamiento en los casos que la ley prevé (derechos ARCO). También podés solicitar
@@ -1548,21 +1344,21 @@ export default function SettingsView({
             <a href="/privacidad" target="_blank" rel="noreferrer">Política de Privacidad</a>.
           </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
+          <div className="grilla-auto grilla-auto--3">
             {[
               { title: 'Acceso', desc: 'Pedir una copia de todos los datos que tenemos sobre vos.' },
               { title: 'Rectificación', desc: 'Corregir datos incompletos o inexactos.' },
               { title: 'Supresión', desc: 'Solicitar la eliminación de tus datos cuando ya no sean necesarios.' },
               { title: 'Oposición', desc: 'Oponerte a un uso puntual de tus datos.' },
             ].map(r => (
-              <div key={r.title} style={{ padding: 'var(--space-3) var(--space-4)', background: 'var(--neutral-50)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-                <strong style={{ fontSize: 'var(--text-sm)' }}>{r.title}</strong>
-                <p style={{ margin: '4px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{r.desc}</p>
+              <div className="caja-gris" key={r.title}>
+                <strong className="texto-sm-fuerte">{r.title}</strong>
+                <p className="nota nota--pegada">{r.desc}</p>
               </div>
             ))}
           </div>
 
-          <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+          <div className="fila fila--3 fila--envolver">
             <a
               className="btn btn--secondary btn--sm"
               href="mailto:soporte@tranquisalud.com?subject=Ejercicio%20de%20derechos%20ARCO"
@@ -1574,7 +1370,7 @@ export default function SettingsView({
             </a>
           </div>
 
-          <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', margin: 0 }}>
+          <p className="nota sin-margen">
             La AGENCIA DE ACCESO A LA INFORMACIÓN PÚBLICA (AAIP), Órgano de Control de la Ley N° 25.326,
             tiene la atribución de atender denuncias y reclamos por incumplimiento de las normas de
             protección de datos personales.
@@ -1585,21 +1381,12 @@ export default function SettingsView({
 
       {/* Modal para Agregar/Editar Experiencia Laboral */}
       {showExpModal && expForm && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: 'var(--space-4)'
-        }}>
-          <div className="card mobile-modal-card" style={{ width: '100%', maxWidth: '500px', backgroundColor: 'white', padding: 'var(--space-6)', borderRadius: '12px' }}>
-            <h3 style={{ margin: '0 0 var(--space-4)', fontSize: 'var(--text-lg)' }}>
+        <div className="dialogo-fondo">
+          <div className="card mobile-modal-card dialogo-caja">
+            <h3 className="dialogo-caja__titulo">
               {expForm.id ? 'Editar experiencia laboral' : 'Nueva experiencia laboral'}
             </h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div className="pila pila--4">
               <div className="form-group">
                 <label className="form-label form-label--required">Nombre del lugar u organización</label>
                 <input
@@ -1610,7 +1397,7 @@ export default function SettingsView({
                   onChange={(e) => setExpForm({ ...expForm, nombreLugar: e.target.value })}
                 />
               </div>
-              <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+              <div className="stack-mobile-grid grilla-campos">
                 <div className="form-group">
                   <label className="form-label">Desde (Mes/Año)</label>
                   <input
@@ -1643,7 +1430,7 @@ export default function SettingsView({
                 />
               </div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', marginTop: 'var(--space-6)' }}>
+            <div className="ajustes-acciones">
               <button
                 type="button"
                 className="btn btn--secondary"
@@ -1668,31 +1455,21 @@ export default function SettingsView({
       )}
 
       {showCameraModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: 'var(--space-4)'
-        }}>
-          <div className="card mobile-modal-card" style={{ width: '100%', maxWidth: '480px', backgroundColor: 'white', padding: 'var(--space-6)', borderRadius: '12px' }}>
-            <h3 style={{ margin: '0 0 var(--space-4)', fontSize: 'var(--text-lg)' }}>Sacar foto de perfil</h3>
-            <div style={{ borderRadius: 'var(--radius-md)', overflow: 'hidden', backgroundColor: '#000', aspectRatio: '4 / 3' }}>
-              <video
+        <div className="dialogo-fondo">
+          <div className="card mobile-modal-card dialogo-caja dialogo-caja--angosta">
+            <h3 className="dialogo-caja__titulo">Sacar foto de perfil</h3>
+            <div className="camara-visor">
+              <video className="foto-cubrir foto-espejo"
                 ref={videoRef}
                 autoPlay
                 playsInline
                 muted
-                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', transform: 'scaleX(-1)' }}
               />
             </div>
-            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 'var(--space-2) 0 0' }}>
+            <p className="nota nota--arriba">
               Encuadrá tu rostro y hacé clic en "Capturar foto".
             </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', marginTop: 'var(--space-6)' }}>
+            <div className="ajustes-acciones">
               <button type="button" className="btn btn--secondary" onClick={handleCloseCamera}>
                 Cancelar
               </button>
@@ -1705,21 +1482,12 @@ export default function SettingsView({
       )}
 
       {showPubModal && pubForm && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0, 0, 0, 0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: 'var(--space-4)'
-        }}>
-          <div className="card mobile-modal-card" style={{ width: '100%', maxWidth: '500px', backgroundColor: 'white', padding: 'var(--space-6)', borderRadius: '12px' }}>
-            <h3 style={{ margin: '0 0 var(--space-4)', fontSize: 'var(--text-lg)' }}>
+        <div className="dialogo-fondo">
+          <div className="card mobile-modal-card dialogo-caja">
+            <h3 className="dialogo-caja__titulo">
               {pubForm.id ? 'Editar publicación' : 'Nueva publicación'}
             </h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div className="pila pila--4">
               <div className="form-group">
                 <label className="form-label form-label--required">Título</label>
                 <input
@@ -1751,7 +1519,7 @@ export default function SettingsView({
                 />
               </div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', marginTop: 'var(--space-6)' }}>
+            <div className="ajustes-acciones">
               <button
                 type="button"
                 className="btn btn--secondary"
@@ -1777,19 +1545,9 @@ export default function SettingsView({
         </div>
       </div>
 
-      {/* Floating Sticky Save Bar */}
-      <div className="settings-save-bar">
-        <span className="settings-save-bar__label">
-          ¿Terminaste de editar?
-        </span>
-        <button
-          className="btn btn--primary btn--sm"
-          onClick={handleSave}
-          disabled={saving}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 'bold', borderRadius: '999px', padding: '6px 16px' }}
-        >
-          <SaveIcon size={14} /> {saving ? 'Guardando...' : 'Guardar cambios'}
-        </button>
+      {/* Estado del autoguardado: flota cerca del borde inferior para verse aunque el formulario sea largo. */}
+      <div className={`settings-save-bar settings-save-bar--${autoguardado.estado}`}>
+        <EstadoGuardado estado={autoguardado.estado} mensajeError={autoguardado.mensajeError} onReintentar={() => void autoguardado.reintentar()} />
       </div>
     </div>
   )

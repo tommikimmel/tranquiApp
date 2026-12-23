@@ -33,6 +33,17 @@ export default function AppointmentCard({ appt, compact, dateLabel, onMarcarDocu
   // side card. The buttons themselves (and the send-by-mail modal) live in DocumentActions so
   // the "Detalle del Turno" modal (DashboardHome) can render the exact same controls.
   if (isDocumentOnly) {
+    const idPaciente: number | undefined = appt.patientInfo?.id
+    const botonChat = onNavigate && idPaciente ? (
+      <button
+        type="button"
+        className="btn btn--secondary btn--sm document-actions__btn document-card__chat"
+        onClick={() => onNavigate('patients', { chatConPacienteId: idPaciente })}
+        aria-label={`Escribirle a ${appt.patientName} por el chat`}
+      >
+        <Icon.MessageCircle size={16} /> Mensaje
+      </button>
+    ) : null
     return (
       <li className={`appointment-item appointment-item--document ${compact ? 'appointment-item--compact' : ''}`}>
         <div className="document-card__header">
@@ -43,23 +54,21 @@ export default function AppointmentCard({ appt, compact, dateLabel, onMarcarDocu
               {appt.type}
             </span>
           </div>
-          <span className={`badge ${st.cls}`} style={{ fontSize: '9px', flexShrink: 0 }}>{st.label}</span>
+          <span className={`badge badge--fijo ${st.cls}`}>{st.label}</span>
         </div>
-        {(appt.status === 'confirmed' || appt.status === 'pending') && (
+        {(appt.status === 'confirmed' || appt.status === 'pending' || botonChat) && (
           <div className="document-card__footer">
             {appt.status === 'confirmed' ? (
               <DocumentActions appt={appt} onMarcarDocumentoEnviado={onMarcarDocumentoEnviado} onNavigate={onNavigate} />
-            ) : (
-              <span style={{ fontSize: '11px', color: 'var(--color-warning)', fontWeight: 'bold' }}>
-                Esperando pago
-              </span>
-            )}
+            ) : appt.status === 'pending' ? (
+              <span className="document-card__esperando">Esperando pago</span>
+            ) : null}
+            {botonChat}
             {!compact && onCancel && (
               <button
                 type="button"
                 onClick={() => onCancel(appt.id)}
-                className="btn btn--ghost btn--sm"
-                style={{ color: 'var(--color-danger)', marginLeft: 'auto' }}
+                className="btn btn--ghost btn--sm btn--texto-peligro empuja-derecha"
               >
                 Cancelar
               </button>
@@ -74,7 +83,7 @@ export default function AppointmentCard({ appt, compact, dateLabel, onMarcarDocu
     <li className={`appointment-item ${compact ? 'appointment-item--compact' : ''}`}>
       <div className="appointment-item__time">
         {dateLabel && (
-          <div style={{ fontSize: '9px', fontWeight: 'bold', color: 'var(--color-primary)', textTransform: 'uppercase' }}>{dateLabel}</div>
+          <div className="appointment-item__dia">{dateLabel}</div>
         )}
         <div className="appointment-item__hour">{appt.hour}</div>
         <div className="appointment-item__ampm">{appt.ampm || 'hs'}</div>
@@ -86,7 +95,7 @@ export default function AppointmentCard({ appt, compact, dateLabel, onMarcarDocu
           {appt.type}
           {!compact && (
             <>
-              {' · '}<span className={`badge ${st.cls}`} style={{ fontSize: '9px', padding: '1px 6px' }}>{st.label}</span>
+              {' · '}<span className={`badge badge--chico ${st.cls}`}>{st.label}</span>
             </>
           )}
         </div>
@@ -102,13 +111,12 @@ export default function AppointmentCard({ appt, compact, dateLabel, onMarcarDocu
               target="_blank"
               rel="noopener noreferrer"
               className="btn btn--primary btn--sm"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)' }}
             >
               <Icon.Video /> Unirse
             </a>
           )}
           {appt.status === 'pending' && (
-            <span style={{ fontSize: '11px', color: 'var(--color-warning)', fontWeight: 'bold' }}>
+            <span className="appointment-item__espera">
               Esperando pago
             </span>
           )}
@@ -116,8 +124,7 @@ export default function AppointmentCard({ appt, compact, dateLabel, onMarcarDocu
             <button
               type="button"
               onClick={() => onCancel(appt.id)}
-              className="btn btn--ghost btn--sm"
-              style={{ color: 'var(--color-danger)' }}
+              className="btn btn--ghost btn--sm btn--texto-peligro"
             >
               Cancelar
             </button>

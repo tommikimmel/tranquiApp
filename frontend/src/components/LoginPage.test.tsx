@@ -116,102 +116,117 @@ describe('LoginPage', () => {
       expect(screen.getByLabelText('Email')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Registrarse' }))
-      expect(screen.getByText('Paso 1 de 2')).toBeInTheDocument()
+      expect(screen.getByText('Creá tu cuenta en un minuto')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Iniciar Sesión' }))
       expect(screen.getByLabelText('Email')).toBeInTheDocument()
     })
+
+    it('opens straight on the register form when the URL has ?registro (landing "Crear cuenta")', () => {
+      window.history.pushState({}, '', '/login?registro')
+      try {
+        renderLoginPage()
+        expect(screen.getByText('Creá tu cuenta en un minuto')).toBeInTheDocument()
+      } finally {
+        window.history.pushState({}, '', '/')
+      }
+    })
   })
 
-  describe('Register tab — step 1 validation', () => {
-    async function fillStep1(user: ReturnType<typeof userEvent.setup>, { password, confirm }: { password: string; confirm: string }) {
-      renderLoginPage()
+  describe('Register tab — registro simple', () => {
+    async function fillRegister(
+      user: ReturnType<typeof userEvent.setup>,
+      { password = 'Sup3rSecret1', terms = true }: { password?: string; terms?: boolean } = {}
+    ) {
       await user.click(screen.getByRole('button', { name: 'Registrarse' }))
-
-      const emailInput = screen.getByPlaceholderText('ejemplo@correo.com')
-      await user.type(emailInput, 'nuevo@test.com')
-      const [passwordInput, confirmInput] = screen.getAllByPlaceholderText('********')
-      await user.type(passwordInput, password)
-      await user.type(confirmInput, confirm)
-      await user.click(screen.getByRole('button', { name: 'Siguiente' }))
+      await user.click(screen.getByRole('button', { name: /Soy paciente/ }))
+      await user.type(screen.getByLabelText('Nombre'), 'Juana')
+      await user.type(screen.getByLabelText('Apellido'), 'Pérez')
+      await user.type(screen.getByPlaceholderText('ejemplo@correo.com'), 'juana@test.com')
+      await user.type(screen.getByLabelText('Contraseña'), password)
+      if (terms) await user.click(screen.getByLabelText(/Acepto los/))
     }
 
-    it('blocks advancing to step 2 with a weak password, without calling the API', async () => {
+    it('asks only for nombre, apellido, email and contraseña: no DNI, nacimiento, teléfono or obra social', async () => {
       const user = userEvent.setup()
-      await fillStep1(user, { password: 'abcdefgh', confirm: 'abcdefgh' })
+      renderLoginPage()
+      await user.click(screen.getByRole('button', { name: 'Registrarse' }))
+      await user.click(screen.getByRole('button', { name: /Soy paciente/ }))
 
-      expect(showAlertMock).toHaveBeenCalledWith(
-        'La contraseña debe incluir al menos una letra mayúscula.',
-        'warning'
-      )
-      // Still on step 1 — the "Nombre" field from step 2 never appears.
-      expect(screen.queryByText('Paso 2 de 2')).not.toBeInTheDocument()
+      expect(screen.queryByPlaceholderText('DD/MM/AAAA')).not.toBeInTheDocument()
+      expect(screen.queryByPlaceholderText('12345678')).not.toBeInTheDocument()
+      expect(screen.queryByPlaceholderText('1112345678')).not.toBeInTheDocument()
+      expect(screen.queryByText(/Tengo Cobertura/)).not.toBeInTheDocument()
+    })
+
+    it('says exactly that the terms are missing instead of disabling the button', async () => {
+      const user = userEvent.setup()
+      renderLoginPage()
+      await fillRegister(user, { terms: false })
+      await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Términos: Tenés que aceptar los términos de servicio y la política de privacidad.')
+      expect(screen.getByLabelText(/Acepto los/)).toHaveFocus()
       expect(api.register).not.toHaveBeenCalled()
     })
 
-    it('blocks advancing when the passwords do not match', async () => {
+    it('lists every missing field at once, marks each one and focuses the first', async () => {
       const user = userEvent.setup()
-      await fillStep1(user, { password: 'Sup3rSecret', confirm: 'Sup3rSecretX' })
-
-      expect(showAlertMock).toHaveBeenCalledWith('Las contraseñas no coinciden.', 'warning')
-      expect(screen.queryByText('Paso 2 de 2')).not.toBeInTheDocument()
-    })
-
-    it('advances to step 2 with a strong, matching password', async () => {
-      const user = userEvent.setup()
-      await fillStep1(user, { password: 'Sup3rSecret1', confirm: 'Sup3rSecret1' })
-
-      expect(screen.getByText('Paso 2 de 2')).toBeInTheDocument()
-    })
-  })
-
-  describe('Register tab — patient happy path', () => {
-    async function fillStep1AndAdvance(user: ReturnType<typeof userEvent.setup>, email: string) {
+      renderLoginPage()
       await user.click(screen.getByRole('button', { name: 'Registrarse' }))
-      await user.type(screen.getByPlaceholderText('ejemplo@correo.com'), email)
-      const [passwordInput, confirmInput] = screen.getAllByPlaceholderText('********')
-      await user.type(passwordInput, 'Sup3rSecret1')
-      await user.type(confirmInput, 'Sup3rSecret1')
-      await user.click(screen.getByRole('button', { name: 'Siguiente' }))
-      await screen.findByText('Paso 2 de 2')
-    }
+      await user.click(screen.getByRole('button', { name: /Soy paciente/ }))
+      await user.type(screen.getByLabelText('Nombre'), 'Juana')
+      await user.type(screen.getByPlaceholderText('ejemplo@correo.com'), 'juana@')
+      await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
 
-    it('registers a PACIENTE without obra social and moves to the verify-email tab', async () => {
+      const resumen = screen.getByRole('alert')
+      expect(resumen).toHaveTextContent('Apellido: Falta tu apellido.')
+      expect(resumen).toHaveTextContent('Email: El email no es válido')
+      expect(resumen).toHaveTextContent('Contraseña: Falta la contraseña.')
+      expect(resumen).not.toHaveTextContent('Nombre:')
+      expect(screen.getByLabelText('Apellido')).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByLabelText('Apellido')).toHaveFocus()
+      expect(screen.getByLabelText('Nombre')).not.toHaveAttribute('aria-invalid')
+
+      await user.type(screen.getByLabelText('Apellido'), 'P')
+      expect(screen.getByLabelText('Apellido')).not.toHaveAttribute('aria-invalid')
+    })
+
+    it('blocks a weak password without calling the API', async () => {
+      const user = userEvent.setup()
+      renderLoginPage()
+      await fillRegister(user, { password: 'abcdefgh' })
+      await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
+
+      expect(screen.getByRole('alert')).toHaveTextContent('A la contraseña le falta una mayúscula y un número.')
+      expect(api.register).not.toHaveBeenCalled()
+    })
+
+    it('lets the person see the password they typed', async () => {
+      const user = userEvent.setup()
+      renderLoginPage()
+      await fillRegister(user)
+      const input = screen.getByLabelText('Contraseña')
+      expect(input).toHaveAttribute('type', 'password')
+      await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }))
+      expect(input).toHaveAttribute('type', 'text')
+    })
+
+    it('registers a PACIENTE with the minimal payload and moves to the verify-email tab', async () => {
       const user = userEvent.setup()
       ;(api.register as any).mockResolvedValueOnce({})
       renderLoginPage()
-
-      await fillStep1AndAdvance(user, 'paciente@test.com')
-
-      // Step 2: Nombre and Apellido are the first two type="text" inputs (the masked date
-      // field and the documento-número field are also type="text", further down).
-      const step2Form = screen.getByRole('button', { name: 'Finalizar Registro' }).closest('form')!
-      const textInputs = step2Form.querySelectorAll('input[type="text"]')
-      await user.type(textInputs[0] as HTMLInputElement, 'Juana')
-      await user.type(textInputs[1] as HTMLInputElement, 'Pérez')
-      await user.type(screen.getByPlaceholderText('DD/MM/AAAA'), '15081995')
-      await user.type(screen.getByPlaceholderText('12345678'), '30111222')
-      await user.type(screen.getByPlaceholderText('1112345678'), '3511234567')
-
-      const acceptTerms = step2Form.querySelector('#acceptedTermsRegisterStep2') as HTMLInputElement
-      await user.click(acceptTerms)
-
-      await user.click(screen.getByRole('button', { name: 'Finalizar Registro' }))
+      await fillRegister(user)
+      await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
 
       await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1))
-      const payload = (api.register as any).mock.calls[0][0]
-      expect(payload).toMatchObject({
-        email: 'paciente@test.com',
+      expect((api.register as any).mock.calls[0][0]).toEqual({
+        email: 'juana@test.com',
+        password: 'Sup3rSecret1',
         rol: 'PACIENTE',
         nombre: 'Juana',
         apellido: 'Pérez',
-        fechaNacimiento: '1995-08-15',
-        numeroDocumento: 30111222,
-        telefono: '+54 3511234567',
-        obraSocial: null,
-        numAfiliado: null,
+        aceptaTerminos: true,
       })
-
       expect(showAlertMock).toHaveBeenCalledWith(
         '¡Registro exitoso! Enviamos un código de 6 dígitos a tu correo para activar tu cuenta.',
         'success'
@@ -219,50 +234,86 @@ describe('LoginPage', () => {
       await waitFor(() => expect(screen.getByLabelText('Código de Verificación')).toBeInTheDocument())
     })
 
-    it('requires obra social + número de afiliado when "Tengo Cobertura" is checked, then submits with them', async () => {
+    it('starts by choosing between paciente and profesional', async () => {
+      const user = userEvent.setup()
+      renderLoginPage()
+      await user.click(screen.getByRole('button', { name: 'Registrarse' }))
+      expect(screen.getByRole('button', { name: /Soy paciente/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Soy profesional/ })).toBeInTheDocument()
+      expect(screen.queryByLabelText('Nombre')).not.toBeInTheDocument()
+    })
+
+    async function registrarProfesional(user: ReturnType<typeof userEvent.setup>, profesion?: RegExp) {
+      await user.click(screen.getByRole('button', { name: 'Registrarse' }))
+      await user.click(screen.getByRole('button', { name: /Soy profesional/ }))
+      if (profesion) await user.click(screen.getByRole('radio', { name: profesion }))
+      await user.type(screen.getByLabelText('Nombre'), 'Ana')
+      await user.type(screen.getByLabelText('Apellido'), 'Gómez')
+      await user.type(screen.getByPlaceholderText('ejemplo@correo.com'), 'ana@test.com')
+      await user.type(screen.getByLabelText('Contraseña'), 'Sup3rSecret1')
+      await user.click(screen.getByLabelText(/Acepto los/))
+      await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
+    }
+
+    it('registers a psicólogo/a with profession psicologo (plan Consultorio), not as psiquiatra', async () => {
       const user = userEvent.setup()
       ;(api.register as any).mockResolvedValueOnce({})
       renderLoginPage()
-
-      await fillStep1AndAdvance(user, 'conobra@test.com')
-
-      const step2Form = screen.getByText('Nombre').closest('form')!
-      const textInputs = step2Form.querySelectorAll('input[type="text"]')
-      await user.type(textInputs[0] as HTMLInputElement, 'Carla')
-      await user.type(textInputs[1] as HTMLInputElement, 'Díaz')
-      await user.type(screen.getByPlaceholderText('DD/MM/AAAA'), '01011990')
-      await user.type(screen.getByPlaceholderText('12345678'), '28999111')
-      await user.type(screen.getByPlaceholderText('1112345678'), '3512223344')
-
-      await user.click(screen.getByLabelText('Tengo Cobertura / Obra Social o Prepaga'))
-      // With hasObraSocial checked, PACIENTE now needs a 3rd step — no terms checkbox here yet.
-      await user.click(screen.getByRole('button', { name: 'Siguiente' }))
-
-      await screen.findByText('Paso 3 de 3')
-
-      // Accept terms first — otherwise that check fires before the obra-social validation.
-      const step3Form = screen.getByRole('button', { name: 'Finalizar Registro' }).closest('form')!
-      const acceptTerms = step3Form.querySelector('#acceptedTermsRegisterStep3') as HTMLInputElement
-      await user.click(acceptTerms)
-
-      // The obra-social <select> and número-de-afiliado <input> are natively `required` and
-      // still empty at this point — strip that so browser-level constraint validation doesn't
-      // swallow the submit before handleFormRegister's own JS validation gets to run.
-      step3Form.querySelectorAll('[required]').forEach((el) => el.removeAttribute('required'))
-
-      // Submitting step 3 without picking an obra social / afiliado is blocked.
-      await user.click(screen.getByRole('button', { name: 'Finalizar Registro' }))
-      expect(showAlertMock).toHaveBeenCalledWith('Por favor, completá los datos de tu obra social.', 'warning')
-      expect(api.register).not.toHaveBeenCalled()
-
-      await user.selectOptions(screen.getByRole('combobox'), 'OSDE')
-      await user.type(screen.getByPlaceholderText('Ej: 123456789/01'), '123456/01')
-
-      await user.click(screen.getByRole('button', { name: 'Finalizar Registro' }))
+      await registrarProfesional(user, /Psicólogo/)
 
       await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1))
-      const payload = (api.register as any).mock.calls[0][0]
-      expect(payload).toMatchObject({ obraSocial: 'OSDE', numAfiliado: '123456/01' })
+      expect((api.register as any).mock.calls[0][0]).toMatchObject({
+        rol: 'PSIQUIATRA', profession: 'psicologo', titulo: 'Lic. en Psicología', specialty: 'Psicología Clínica',
+        nombre: 'Ana', apellido: 'Gómez',
+      })
+      expect(Object.keys((api.register as any).mock.calls[0][0])).not.toContain('matricula')
+    })
+
+    it('registers a psiquiatra with profession psiquiatra', async () => {
+      const user = userEvent.setup()
+      ;(api.register as any).mockResolvedValueOnce({})
+      renderLoginPage()
+      await registrarProfesional(user, /^Psiquiatra/)
+
+      await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1))
+      expect((api.register as any).mock.calls[0][0]).toMatchObject({
+        rol: 'PSIQUIATRA', profession: 'psiquiatra', titulo: 'Médico/a Psiquiatra', specialty: 'Psiquiatría',
+      })
+    })
+
+    it('asks the profesional to choose psicólogo/a or psiquiatra before creating the account', async () => {
+      const user = userEvent.setup()
+      renderLoginPage()
+      await registrarProfesional(user)
+
+      expect(screen.getByRole('alert')).toHaveTextContent('Profesión: Elegí si sos psicólogo/a o psiquiatra.')
+      expect(api.register).not.toHaveBeenCalled()
+    })
+
+    it('"Cambiar" goes back to the choice without losing what was typed', async () => {
+      const user = userEvent.setup()
+      renderLoginPage()
+      await user.click(screen.getByRole('button', { name: 'Registrarse' }))
+      await user.click(screen.getByRole('button', { name: /Soy paciente/ }))
+      await user.type(screen.getByLabelText('Nombre'), 'Juana')
+      await user.click(screen.getByRole('button', { name: 'Cambiar' }))
+      await user.click(screen.getByRole('button', { name: /Soy profesional/ }))
+
+      expect(screen.getByLabelText('Nombre')).toHaveValue('Juana')
+      expect(screen.getByText('Cuenta de profesional')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['/login?registro&profesional', 'Cuenta de profesional'],
+      ['/login?registro&paciente', 'Cuenta de paciente'],
+    ])('the direct link %s skips the choice', (url, texto) => {
+      window.history.pushState({}, '', url)
+      try {
+        renderLoginPage()
+        expect(screen.getByText(texto)).toBeInTheDocument()
+      } finally {
+        window.history.pushState({}, '', '/')
+      }
     })
   })
 

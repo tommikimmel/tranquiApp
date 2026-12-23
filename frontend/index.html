@@ -13,7 +13,9 @@
     <meta property="og:description" content="Reservá turnos online con psicólogos y psiquiatras verificados. Atención presencial y por videollamada." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://tranquisalud.com/" />
-    <meta property="og:image" content="https://tranquisalud.com/logoTranquiApp.webp" />
+    <meta property="og:image" content="https://tranquisalud.com/og-tranqui.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
 
     <!-- Schema.org Structured Data for Search Engine Indexing -->
@@ -28,18 +30,16 @@
     }
     </script>
 
-    <!-- preconnect lets the font CSS + font files start fetching in parallel with the rest of
-         the page instead of after the main stylesheet finishes downloading (a CSS @import would
-         force that serial round-trip) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@700&display=swap" />
 
     <script>
       if (typeof global === 'undefined') {
         var global = window;
       }
     </script>
+    <!-- Única fuente externa: Sora 700 para el nombre "tranqui" junto al logo (--font-marca). -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@700&display=swap" />
   </head>
   <body>
     <div id="root"></div>

@@ -18,6 +18,8 @@ vi.mock('../api/api', () => ({
     obtenerCheckout: vi.fn(),
     abandonarReservaPendiente: vi.fn(),
     getMisTurnos: vi.fn(),
+    getMiCuenta: vi.fn(),
+    actualizarMiCuenta: vi.fn(),
   },
   getBackendOrigin: () => 'http://localhost:8080',
 }))
@@ -83,6 +85,8 @@ describe('CheckoutFlow', () => {
     ;(api.getFinanciadores as any).mockResolvedValue({
       financiadores: [{ idfinanciador: 1, nombreComercial: 'OSDE' }, { idfinanciador: 2, nombreComercial: 'Swiss Medical' }],
     })
+    // Sin cuenta legible el checkout se comporta como antes del registro simple.
+    ;(api.getMiCuenta as any).mockRejectedValue(new Error('sin sesión'))
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     originalLocation = window.location
   })
@@ -483,6 +487,94 @@ describe('CheckoutFlow', () => {
       await waitFor(() => expect(api.abandonarReservaPendiente).toHaveBeenCalledWith(59, 'tok-59'))
       expect(screen.queryByText('Simulador de Pago de Turno')).not.toBeInTheDocument()
       expect(await screen.findByText('Pago rechazado por el usuario en la simulación.')).toBeInTheDocument()
+    })
+  })
+  describe('Registro simple: datos faltantes en la primera reserva', () => {
+    const CUENTA_COMPLETA = {
+      id: 7, email: 'ana@cuenta.com', nombre: 'Ana', apellido: 'Gómez', telefono: '3511234567',
+      sexo: 'F', fechaNacimiento: '1990-05-04', tipoDocumento: 'DNI', numeroDocumento: 38123456,
+    }
+    const CUENTA_NUEVA = { id: 8, email: 'ana@cuenta.com', nombre: 'Ana', apellido: null, telefono: null,
+      sexo: null, fechaNacimiento: null, tipoDocumento: null, numeroDocumento: null }
+
+    async function abrirInforme(user: ReturnType<typeof userEvent.setup>) {
+      const professional = baseProfessional({
+        tariffs: [{ id: 'informe', label: 'Informe', price: 5000, enabled: true, requiereAgenda: false }],
+      })
+      const utils = render(<CheckoutFlow professional={professional} onBack={vi.fn()} onComplete={vi.fn()} />)
+      await waitForCalendarLoaded()
+      await user.click(screen.getByText('Informe'))
+      return utils
+    }
+
+    it('con la cuenta completa no pide nada más y fija el email de la cuenta', async () => {
+      ;(api.getMiCuenta as any).mockResolvedValue(CUENTA_COMPLETA)
+      ;(api.reservarTurno as any).mockResolvedValueOnce({ turnoId: 90, precio: 0 })
+      const user = userEvent.setup()
+      const { container } = await abrirInforme(user)
+
+      const email = await screen.findByDisplayValue('ana@cuenta.com')
+      expect(email).toHaveAttribute('readonly')
+      expect(screen.queryByText('Completá tus datos para la historia clínica')).not.toBeInTheDocument()
+
+      await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana Gómez')
+      await user.type(screen.getByPlaceholderText('Ej: 3515998822'), '3511234567')
+      await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
+      await user.click(getPayButton())
+
+      await waitFor(() => expect(api.reservarTurno).toHaveBeenCalledTimes(1))
+      expect(api.actualizarMiCuenta).not.toHaveBeenCalled()
+      expect((api.reservarTurno as any).mock.calls[0][0].emailPaciente).toBe('ana@cuenta.com')
+    })
+
+    it('la primera vez pide apellido, sexo, nacimiento y documento, y los guarda antes de reservar', async () => {
+      ;(api.getMiCuenta as any).mockResolvedValue(CUENTA_NUEVA)
+      ;(api.actualizarMiCuenta as any).mockImplementation(async (c: Record<string, unknown>) => c)
+      ;(api.reservarTurno as any).mockResolvedValueOnce({ turnoId: 91, precio: 0 })
+      const user = userEvent.setup()
+      const { container } = await abrirInforme(user)
+
+      await screen.findByText('Completá tus datos para la historia clínica')
+      await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana')
+      await user.type(screen.getByPlaceholderText('Ej: 3515998822'), '3511234567')
+      await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
+
+      expect(getPayButton()).toBeDisabled()
+      expect(screen.getByText(/tu apellido, tu sexo, tu fecha de nacimiento, tu número de documento/)).toBeInTheDocument()
+
+      await user.type(screen.getByLabelText('Apellido *'), 'Gómez')
+      await user.selectOptions(screen.getByLabelText('Sexo *'), 'F')
+      await user.type(screen.getByLabelText('Fecha de nacimiento *'), '1990-05-04')
+      await user.type(screen.getByLabelText('Número *'), '123')
+      expect(getPayButton()).toBeDisabled()
+      await user.type(screen.getByLabelText('Número *'), '45678')
+      expect(getPayButton()).toBeEnabled()
+
+      await user.click(getPayButton())
+      await waitFor(() => expect(api.reservarTurno).toHaveBeenCalledTimes(1))
+      expect(api.actualizarMiCuenta).toHaveBeenCalledWith(expect.objectContaining({
+        id: 8, apellido: 'Gómez', sexo: 'F', fechaNacimiento: '1990-05-04',
+        tipoDocumento: 'DNI', numeroDocumento: 12345678, telefono: '3511234567',
+      }))
+      const ordenGuardar = (api.actualizarMiCuenta as any).mock.invocationCallOrder[0]
+      const ordenReservar = (api.reservarTurno as any).mock.invocationCallOrder[0]
+      expect(ordenGuardar).toBeLessThan(ordenReservar)
+    })
+
+    it('si no se pueden guardar los datos, no reserva y muestra el error', async () => {
+      ;(api.getMiCuenta as any).mockResolvedValue({ ...CUENTA_COMPLETA, numeroDocumento: null })
+      ;(api.actualizarMiCuenta as any).mockRejectedValueOnce(new Error('Ese documento ya está registrado.'))
+      const user = userEvent.setup()
+      const { container } = await abrirInforme(user)
+
+      await user.type(await screen.findByLabelText('Número *'), '38123456')
+      await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana Gómez')
+      await user.type(screen.getByPlaceholderText('Ej: 3515998822'), '3511234567')
+      await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
+      await user.click(getPayButton())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Ese documento ya está registrado.')
+      expect(api.reservarTurno).not.toHaveBeenCalled()
     })
   })
 })

@@ -14,7 +14,7 @@ const ZOOM_WITH_PIN = 16
 
 function IconMapPin({ size = 14 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, flexShrink: 0 }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-fijo" aria-hidden="true">
       <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
       <circle cx="12" cy="10" r="3" />
     </svg>
@@ -453,9 +453,9 @@ export default function AddressMapPicker({
     // Premium custom SVG marker styled to match the green primary theme of Tranqui App
     const customIcon = L.divIcon({
       html: `
-        <svg viewBox="0 0 24 24" fill="none" stroke="#2E7D5B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width: 32px; height: 32px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); display: block;">
-          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" fill="#ffffff" />
-          <circle cx="12" cy="10" r="3.2" fill="#2E7D5B" />
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--color-primary); width: 32px; height: 32px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); display: block;">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" fill="white" />
+          <circle cx="12" cy="10" r="3.2" fill="currentColor" />
         </svg>
       `,
       className: 'custom-leaflet-marker',
@@ -547,7 +547,7 @@ export default function AddressMapPicker({
   if (loadError || !hasMapLoaded) {
     // If map libraries fail to load completely (e.g. no connection/CDN error), render fallback manual inputs
     return (
-      <div className="form-group" style={{ gridColumn: 'span 2' }}>
+      <div className="form-group col-completa">
         <label className="form-label form-label--required">Domicilio de Atención</label>
         <input
           className="form-input address-picker-input"
@@ -569,10 +569,10 @@ export default function AddressMapPicker({
   const showCustomSuggestions = !mapsReady && showSuggestions && (suggestLoading || suggestions.length > 0)
 
   return (
-    <div className="form-group" style={{ gridColumn: 'span 2' }}>
+    <div className="form-group col-completa">
       <label className="form-label form-label--required">Domicilio de Atención</label>
-      <div style={{ marginBottom: 'var(--space-2)' }}>
-        <div style={{ position: 'relative' }}>
+      <div className="direccion">
+        <div className="direccion__campo">
           <input
             ref={inputRef}
             className="form-input address-picker-input"
@@ -584,23 +584,14 @@ export default function AddressMapPicker({
             onKeyDown={handleKeyDown}
             onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true) }}
             autoComplete="off"
-            style={{ width: '100%' }}
           />
           {showCustomSuggestions && (
             <div
               ref={suggestBoxRef}
-              style={{
-                // Leaflet's own controls (.leaflet-top/.leaflet-bottom) use z-index up to 1000 and
-                // aren't trapped in a local stacking context by .leaflet-container, so they leak
-                // above lower z-index siblings — this has to clear that.
-                position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 1001,
-                backgroundColor: 'var(--color-surface)', border: '1.5px solid var(--color-border)',
-                borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-md, 0 4px 12px rgba(0,0,0,0.12))',
-                maxHeight: '220px', overflowY: 'auto',
-              }}
+              className="direccion__sugerencias"
             >
               {suggestLoading && suggestions.length === 0 ? (
-                <div style={{ padding: '10px 12px', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+                <div className="direccion__buscando">
                   Buscando direcciones...
                 </div>
               ) : (
@@ -608,11 +599,7 @@ export default function AddressMapPicker({
                   <div
                     key={`${s.lat}-${s.lon}-${i}`}
                     onClick={() => handleSelectSuggestion(s)}
-                    style={{
-                      padding: '9px 12px', fontSize: 'var(--text-sm)', cursor: 'pointer',
-                      display: 'flex', alignItems: 'center', gap: '8px',
-                      borderBottom: i < suggestions.length - 1 ? '1px solid var(--color-border)' : 'none',
-                    }}
+                    className="direccion__sugerencia"
                     onMouseDown={(e) => e.preventDefault()}
                   >
                     <IconMapPin size={13} />
@@ -627,21 +614,12 @@ export default function AddressMapPicker({
 
       <div
         ref={mapContainerRef}
-        style={{
-          width: '100%',
-          height: '220px',
-          borderRadius: 'var(--radius-md)',
-          border: '1.5px solid var(--color-border)',
-          marginTop: '8px',
-          position: 'relative',
-          zIndex: 1,
-          isolation: 'isolate'
-        }}
+        className="direccion__mapa"
       />
       
       {lat != null && lng != null ? (
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginTop: '8px', gap: 'var(--space-2)' }}>
-          <span className="form-helper" style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: 0 }}>
+        <div className="direccion__pie">
+          <span className="form-helper direccion__ayuda">
             <IconMapPin />
             {manualAdjustmentEnabled 
               ? 'Ajuste manual activo. Hacé clic en el mapa o arrastrá el marcador verde.' 
@@ -649,15 +627,14 @@ export default function AddressMapPicker({
           </span>
           <button
             type="button"
-            className={`btn ${manualAdjustmentEnabled ? 'btn--primary' : 'btn--secondary'}`}
+            className={`btn btn--sm ${manualAdjustmentEnabled ? 'btn--primary' : 'btn--secondary'}`}
             onClick={() => setManualAdjustmentEnabled(!manualAdjustmentEnabled)}
-            style={{ padding: '6px 14px', fontSize: '12px', height: '32px', fontWeight: 'bold' }}
           >
             {manualAdjustmentEnabled ? 'Confirmar Ubicación' : 'Ubicación Incorrecta'}
           </button>
         </div>
       ) : (
-        <span className="form-helper" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '6px' }}>
+        <span className="form-helper direccion__ayuda direccion__ayuda--arriba">
           <IconMapPin />
           Escribí la dirección: te van a aparecer sugerencias para seleccionar.
         </span>

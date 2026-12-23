@@ -69,9 +69,13 @@ describe('getMissingRequirements', () => {
       .toContain('Tipo y número de documento')
   })
 
-  it('flags a missing domicilioAtencion even for a fully-online médico (QBI2 needs it regardless)', () => {
-    const missing = getMissingRequirements({ ...COMPLETE_MEDICO, domicilioAtencion: '', ofreceOnline: true, ofrecePresencial: false })
-    expect(missing.some(m => m.includes('Dirección profesional'))).toBe(true)
+  // Recetas electrónicas todavía apagadas (RECETAS_ELECTRONICAS_ACTIVAS = false): la dirección solo se pide a quien
+  // atiende presencial, y REFEPS y sello no se piden.
+  it('asks for the address only when the médico sees patients in person', () => {
+    expect(getMissingRequirements({ ...COMPLETE_MEDICO, domicilioAtencion: '', ofreceOnline: true, ofrecePresencial: false })
+      .some(m => /Dirección/.test(m))).toBe(false)
+    expect(getMissingRequirements({ ...COMPLETE_MEDICO, domicilioAtencion: '', ofrecePresencial: true }))
+      .toContain('Dirección del consultorio')
   })
 
   it('flags incomplete matriculaInfo when any sub-field is missing', () => {
@@ -88,11 +92,9 @@ describe('getMissingRequirements', () => {
     expect(missing).toContain('Foto de perfil profesional')
   })
 
-  it('flags missing codigoRefeps and an incomplete sello (any of the 3 lines)', () => {
-    expect(getMissingRequirements({ ...COMPLETE_MEDICO, codigoRefeps: '' }))
-      .toContain('Código REFEPS (en Configuración > Perfil profesional)')
-    expect(getMissingRequirements({ ...COMPLETE_MEDICO, selloLinea2: '' }))
-      .toContain('Sello para recetas electrónicas (en Configuración > Perfil profesional)')
+  it('does not ask for REFEPS or the prescription stamp while e-prescriptions are off', () => {
+    const missing = getMissingRequirements({ ...COMPLETE_MEDICO, codigoRefeps: '', selloLinea1: '', selloLinea2: '', selloLinea3: '' })
+    expect(missing.some(m => /REFEPS|Sello/.test(m))).toBe(false)
   })
 
   it('flags missing descripcion, tags and pacientesAtiende', () => {

@@ -1,6 +1,13 @@
 import React from 'react'
 import { Icon } from '../components/Icon'
 
+/**
+ * Recetas electrónicas (QBI2/Innovamed) todavía no están habilitadas. Mientras sea false, Configuración no muestra
+ * ni exige el sello, el código REFEPS ni el domicilio profesional para quien atiende solo online. Para activarlas,
+ * pasarlo a true.
+ */
+export const RECETAS_ELECTRONICAS_ACTIVAS = false
+
 export const PROVINCIAS_ARGENTINA = [
   "Buenos Aires",
   "CABA",
@@ -152,18 +159,24 @@ export function getMissingRequirements(m: any, mpConnected?: boolean, mpEnabled?
   if (!m.fechaNacimiento) missing.push("Fecha de nacimiento")
   if (!m.cuil) missing.push("CUIL profesional")
   if (!m.tipoDocumento || !m.numeroDocumento) missing.push("Tipo y número de documento")
-  // Requerido para cualquier médico, no solo los presenciales: QBI2/Innovamed exige un domicilio
-  // declarado para emitir recetas electrónicas incluso en atención 100% online (error QBI248).
-  if (!m.domicilioAtencion || !m.domicilioAtencion.trim()) missing.push("Dirección profesional (la exige QBI2/Innovamed para emitir recetas, aunque atiendas 100% online)")
+  // Con recetas activas, QBI2/Innovamed exige un domicilio declarado incluso en atención 100% online (error
+  // QBI248). Sin recetas, solo hace falta para quien atiende presencial (mismo criterio que el backend).
+  if (RECETAS_ELECTRONICAS_ACTIVAS) {
+    if (!m.domicilioAtencion || !m.domicilioAtencion.trim()) missing.push("Dirección profesional (la exige QBI2/Innovamed para emitir recetas, aunque atiendas 100% online)")
+  } else if (m.ofrecePresencial && (!m.domicilioAtencion || !m.domicilioAtencion.trim())) {
+    missing.push("Dirección del consultorio")
+  }
   if (!m.matriculaInfo?.tipo || !m.matriculaInfo?.provincia || !m.matriculaInfo?.numero) {
     missing.push("Datos completos de matrícula (tipo, provincia y número)")
   }
   if (!m.degree || !m.degree.trim()) missing.push("Título profesional")
   if (!m.specialty || !m.specialty.trim()) missing.push("Especialidad")
   if (!m.fotoUrl || !m.fotoUrl.trim()) missing.push("Foto de perfil profesional")
-  if (!m.codigoRefeps || !m.codigoRefeps.trim()) missing.push("Código REFEPS (en Configuración > Perfil profesional)")
-  if (!m.selloLinea1?.trim() || !m.selloLinea2?.trim() || !m.selloLinea3?.trim()) {
-    missing.push("Sello para recetas electrónicas (en Configuración > Perfil profesional)")
+  if (RECETAS_ELECTRONICAS_ACTIVAS) {
+    if (!m.codigoRefeps || !m.codigoRefeps.trim()) missing.push("Código REFEPS (en Configuración > Perfil profesional)")
+    if (!m.selloLinea1?.trim() || !m.selloLinea2?.trim() || !m.selloLinea3?.trim()) {
+      missing.push("Sello para recetas electrónicas (en Configuración > Perfil profesional)")
+    }
   }
   if (!m.descripcionPerfil || !m.descripcionPerfil.trim()) missing.push("Descripción de tu perfil profesional")
   if (!m.tags || m.tags.length === 0) missing.push("Al menos un tratamiento/especialidad que atiendas")

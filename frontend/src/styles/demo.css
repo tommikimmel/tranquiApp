@@ -1,0 +1,100 @@
+/* Banda de la demo del panel: siempre visible arriba, sin tapar el contenido. */
+.banda-demo {
+  position: sticky;
+  top: 0;
+  z-index: 1100;
+  /* B2: banda neutra casi negra; el verde queda para las acciones del panel que está abajo. */
+  background: rgba(29, 29, 31, 0.96);
+  color: #fff;
+  padding: 8px 16px;
+  font-family: var(--font-body);
+}
+.banda-demo__fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+.banda-demo__texto {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.banda-demo__icono { display: inline-flex; flex-shrink: 0; }
+.banda-demo__acciones { display: flex; gap: 8px; flex-shrink: 0; }
+.banda-demo__crear,
+.banda-demo__escenario,
+.banda-demo__salir {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full, 999px);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--transition-fast), transform 120ms var(--ease-out);
+}
+.banda-demo__crear { background: #fff; color: var(--neutral-800); border: 1px solid #fff; }
+.banda-demo__crear:hover { background: var(--neutral-100); }
+.banda-demo__salir { background: transparent; color: #fff; border: 1px solid rgb(255 255 255 / 0.35); }
+.banda-demo__salir:hover { background: rgb(255 255 255 / 0.1); }
+.banda-demo__crear:active,
+.banda-demo__salir:active { transform: scale(0.97); }
+.banda-demo__crear:focus-visible,
+.banda-demo__salir:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.banda-demo__aviso:empty { display: none; }
+.banda-demo__aviso {
+  max-width: 1400px;
+  margin: 6px auto 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.12);
+  font-size: 13px;
+}
+@media (max-width: 640px) {
+  .banda-demo__acciones { width: 100%; }
+  .banda-demo__crear, .banda-demo__salir { flex: 1; }
+}
+
+/* Con la banda arriba, el header y el menú lateral (sticky en top:0) se corren su alto para no
+   quedar tapados. El alto lo mide BandaDemo, porque en celular la banda ocupa dos renglones. */
+.con-banda-demo .dashboard-header { top: var(--alto-banda-demo, 52px); }
+.con-banda-demo .sidebar {
+  top: var(--alto-banda-demo, 52px);
+  height: calc(100vh - var(--alto-banda-demo, 52px));
+}
+.banda-demo__corto { display: none; }
+@media (max-width: 640px) {
+  .banda-demo__largo { display: none; }
+  .banda-demo__corto { display: inline; }
+  .banda-demo { padding: 6px 12px; }
+  .banda-demo__fila { flex-wrap: nowrap; }
+  .banda-demo__acciones { width: auto; }
+  .banda-demo__crear, .banda-demo__salir { flex: none; padding: 6px 10px; font-size: 12px; }
+  .banda-demo__salir { min-width: 36px; }
+}
+
+/* Cambio de escenario (con pacientes / cuenta recién creada). */
+.banda-demo__escenario { background: rgb(255 255 255 / 0.14); color: #fff; border: 1px solid transparent; }
+.banda-demo__escenario:hover { background: rgb(255 255 255 / 0.22); }
+.banda-demo__escenario:active { transform: scale(0.97); }
+.banda-demo__escenario:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (max-width: 640px) {
+  .banda-demo__fila { flex-wrap: wrap; row-gap: 6px; }
+  .banda-demo__texto { flex-basis: 100%; }
+  .banda-demo__acciones { width: 100%; }
+  .banda-demo__escenario, .banda-demo__crear, .banda-demo__salir { flex: 1 1 auto; padding: 6px 10px; font-size: 13px; min-height: 40px; }
+  .banda-demo__salir { flex: 0 0 auto; }
+}
+
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .banda-demo { background: rgba(29, 29, 31, 0.86); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+}

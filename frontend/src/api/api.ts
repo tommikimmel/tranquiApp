@@ -1,3 +1,5 @@
+import { estaEnDemo } from '../demo/modoDemo';
+
 // Same http(s)://host[:8080] derivation the WebSocket connections (App.tsx, useChat.ts) also
 // need — kept in one place instead of copy-pasted per call site so the two can't drift.
 export function getBackendOrigin(): string {
@@ -60,6 +62,11 @@ export function sanitizeErrorMessage(errorText: string, status: number): string 
 
 // Helper for fetch with credentials
 async function apiFetch(endpoint: string, options: RequestInit = {}) {
+  // Demo del panel: responde el navegador con datos ficticios y nada llega al servidor.
+  if (estaEnDemo()) {
+    const { responderDemo } = await import('../demo/demoApi');
+    return responderDemo(endpoint, options);
+  }
   const url = `${API_BASE}${endpoint}`;
   options.credentials = 'include'; // crucial for Session Cookie HttpOnly
   

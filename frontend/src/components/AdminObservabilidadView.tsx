@@ -36,10 +36,10 @@ function SvgLineChart({ titulo, subtitulo, series, unidad = '', altura = 200 }: 
 
   if (totalPuntos === 0) {
     return (
-      <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-        <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>{titulo}</div>
-        {subtitulo && <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: 'var(--space-3)' }}>{subtitulo}</div>}
-        <div style={{ height: altura, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
+      <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+        <div className="u-fw-600 u-fs-text-sm u-c-color-text-primary">{titulo}</div>
+        {subtitulo && <div className="u-fs-text-xs u-c-color-text-secondary u-mb-space-3">{subtitulo}</div>}
+        <div className="grafico-vacio" style={{ height: altura }}>
           No hay datos disponibles en este rango
         </div>
       </div>
@@ -95,26 +95,25 @@ function SvgLineChart({ titulo, subtitulo, series, unidad = '', altura = 200 }: 
   }
 
   return (
-    <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-2)' }}>
+    <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+      <div className="u-d-flex u-jc-space-between u-ai-center u-mb-space-2">
         <div>
-          <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>{titulo}</div>
-          {subtitulo && <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{subtitulo}</div>}
+          <div className="u-fw-600 u-fs-text-sm u-c-color-text-primary">{titulo}</div>
+          {subtitulo && <div className="u-fs-text-xs u-c-color-text-secondary">{subtitulo}</div>}
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div className="u-d-flex u-gap-8px u-fwr-wrap">
           {seriesConPuntos.map((s, idx) => (
-            <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: s.color }} />
+            <div className="u-d-flex u-ai-center u-gap-4px u-fs-12px u-c-color-text-secondary" key={idx}>
+              <span className="grafico-leyenda__punto" style={{ backgroundColor: s.color }} />
               <span>{s.nombre}</span>
             </div>
           ))}
         </div>
       </div>
 
-      <div style={{ position: 'relative', width: '100%' }}>
-        <svg
+      <div className="u-pos-relative u-w-100pct">
+        <svg className="u-w-100pct u-h-auto u-d-block u-ov-visible"
           viewBox={`0 0 ${width} ${height}`}
-          style={{ width: '100%', height: 'auto', display: 'block', overflow: 'visible' }}
         >
           <defs>
             {seriesConPuntos.map((s, idx) => (
@@ -162,13 +161,12 @@ function SvgLineChart({ titulo, subtitulo, series, unidad = '', altura = 200 }: 
                 <path d={areaD} fill={`url(#${gradientId}-${sIdx})`} />
                 <path d={pathD} fill="none" stroke={s.color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 {sorted.map((p, pIdx) => (
-                  <circle
+                  <circle className="u-cur-pointer u-op-0_8"
                     key={pIdx}
                     cx={getX(p.timestamp)}
                     cy={getY(p.valor)}
                     r="3"
                     fill={s.color}
-                    style={{ cursor: 'pointer', opacity: 0.8 }}
                     onMouseEnter={() => setHoveredPoint({ x: getX(p.timestamp), y: getY(p.valor), val: p.valor, ts: p.timestamp, nombre: s.nombre })}
                     onMouseLeave={() => setHoveredPoint(null)}
                   />
@@ -180,25 +178,12 @@ function SvgLineChart({ titulo, subtitulo, series, unidad = '', altura = 200 }: 
 
         {hoveredPoint && (
           <div
-            style={{
-              position: 'absolute',
-              left: `${(hoveredPoint.x / width) * 100}%`,
-              top: `${(hoveredPoint.y / height) * 100}%`,
-              transform: 'translate(-50%, -120%)',
-              backgroundColor: 'rgba(17, 24, 39, 0.9)',
-              color: 'white',
-              padding: '4px 8px',
-              borderRadius: 'var(--radius-sm)',
-              fontSize: '11px',
-              pointerEvents: 'none',
-              whiteSpace: 'nowrap',
-              zIndex: 10,
-              boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
-            }}
+            className="grafico-tooltip"
+            style={{ left: `${(hoveredPoint.x / width) * 100}%`, top: `${(hoveredPoint.y / height) * 100}%` }}
           >
             <div><strong>{hoveredPoint.nombre}</strong></div>
             <div>{hoveredPoint.val} {unidad}</div>
-            <div style={{ opacity: 0.75, fontSize: '10px' }}>{formatTs(hoveredPoint.ts)}</div>
+            <div className="u-op-0_75 u-fs-12px">{formatTs(hoveredPoint.ts)}</div>
           </div>
         )}
       </div>
@@ -305,37 +290,28 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
   const totalMsgsDLQ = eventos?.dlqRabbitMQ?.reduce((acc, q) => acc + q.mensajes, 0) || 0
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
+    <div className="u-d-flex u-fd-column u-gap-space-5">
       {/* ── Encabezado & Controles de Rango ── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+      <div className="u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-space-3">
         <div>
-          <h2 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+          <h2 className="u-m-0 u-fs-text-lg u-fw-bold u-c-color-text-primary">
             Observabilidad de la Plataforma
           </h2>
-          <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+          <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
             Métricas de recursos, tráfico, latencia, eventos y salud de microservicios.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+        <div className="u-d-flex u-ai-center u-gap-space-2">
           {/* Selector de Rango */}
-          <div style={{ display: 'inline-flex', backgroundColor: 'var(--neutral-100)', borderRadius: 'var(--radius-md)', padding: '2px' }}>
+          <div className="segmentado segmentado--chico" role="group" aria-label="Rango de tiempo">
             {(['1h', '24h', '7d'] as RangoObservabilidad[]).map((r) => (
               <button
                 key={r}
+                type="button"
                 onClick={() => setRango(r)}
-                style={{
-                  border: 'none',
-                  padding: '4px 10px',
-                  borderRadius: 'var(--radius-sm)',
-                  fontSize: '12px',
-                  fontWeight: rango === r ? 700 : 500,
-                  backgroundColor: rango === r ? 'var(--color-surface)' : 'transparent',
-                  color: rango === r ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                  cursor: 'pointer',
-                  boxShadow: rango === r ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-                  transition: 'all 0.15s ease'
-                }}
+                aria-pressed={rango === r}
+                className="segmentado__opcion"
               >
                 {r === '1h' ? '1 hora' : r === '24h' ? '24 horas' : '7 días'}
               </button>
@@ -349,21 +325,9 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
               setRefreshKey(k => k + 1)
             }}
             disabled={refreshing || loading}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '6px 12px',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--color-border)',
-              backgroundColor: 'var(--color-surface)',
-              color: 'var(--color-text-primary)',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: refreshing || loading ? 'not-allowed' : 'pointer'
-            }}
+            className="btn btn--secondary btn--sm"
           >
-            <span style={{ display: 'inline-block', animation: refreshing ? 'spin 1s linear infinite' : 'none' }}>
+            <span className={`icono-giro${refreshing ? ' icono-giro--activo' : ''}`}>
               <Icon.Activity size={14} />
             </span>
             {refreshing ? 'Actualizando...' : 'Actualizar'}
@@ -372,39 +336,29 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
       </div>
 
       {lastUpdate && (
-        <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="u-fs-12px u-c-color-text-secondary u-d-flex u-ai-center u-gap-8px">
           <span>Actualizado a las {lastUpdate.toLocaleTimeString()} (refresco automático cada 30 s)</span>
           {salud?.consulConectado ? (
-            <span className="badge badge--success" style={{ fontSize: '10px', padding: '1px 6px' }}>Consul conectado</span>
+            <span className="badge badge--success u-fs-12px u-p-1px-6px">Consul conectado</span>
           ) : (
-            <span className="badge badge--warning" style={{ fontSize: '10px', padding: '1px 6px' }}>Consul no disponible</span>
+            <span className="badge badge--warning u-fs-12px u-p-1px-6px">Consul no disponible</span>
           )}
         </div>
       )}
 
       {/* ── Mensaje de Error ── */}
       {error && (
-        <div className="card" style={{ padding: 'var(--space-4)', backgroundColor: 'var(--color-warning-bg)', border: '1px solid var(--color-warning)', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <div className="card u-p-space-4 u-bg-color-warning-bg u-b-1px-solid-color-warning u-r-radius-md u-d-flex u-ai-center u-jc-space-between">
+          <div className="u-d-flex u-ai-center u-gap-space-3">
             <Icon.AlertTriangle size={20} />
-            <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>
+            <span className="u-fs-text-sm u-c-color-text-primary">
               No pudimos cargar algunas métricas. Verificá que los servicios estén activos.
             </span>
           </div>
-          <button
+          <button className="u-p-4px-10px u-bg-color-primary u-c-white u-b-none u-r-radius-sm u-fs-12px u-fw-600 u-cur-pointer"
             onClick={() => {
               setLoading(true)
               setRefreshKey(k => k + 1)
-            }}
-            style={{
-              padding: '4px 10px',
-              backgroundColor: 'var(--color-primary)',
-              color: 'white',
-              border: 'none',
-              borderRadius: 'var(--radius-sm)',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: 'pointer'
             }}
           >
             Reintentar
@@ -413,7 +367,7 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
       )}
 
       {/* ── Subnavegación / Pestañas ── */}
-      <div style={{ display: 'flex', gap: '6px', borderBottom: '1px solid var(--color-border)', paddingBottom: '2px', overflowX: 'auto' }}>
+      <div className="segmentado admin-subtabs" role="group" aria-label="Secciones de observabilidad">
         {[
           { id: 'resumen', label: 'Resumen General' },
           { id: 'servicios', label: `Servicios (${salud?.servicios?.length || 0})` },
@@ -424,18 +378,10 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
         ].map((tab) => (
           <button
             key={tab.id}
+            type="button"
             onClick={() => setActiveTab(tab.id as SubTab)}
-            style={{
-              border: 'none',
-              background: 'none',
-              padding: '8px 14px',
-              fontSize: '13px',
-              fontWeight: activeTab === tab.id ? 700 : 500,
-              color: activeTab === tab.id ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-              borderBottom: activeTab === tab.id ? '2px solid var(--color-primary)' : '2px solid transparent',
-              cursor: 'pointer',
-              whiteSpace: 'nowrap'
-            }}
+            aria-pressed={activeTab === tab.id}
+            className="segmentado__opcion"
           >
             {tab.label}
           </button>
@@ -443,9 +389,9 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
       </div>
 
       {loading ? (
-        <div style={{ textAlign: 'center', padding: 'var(--space-12)' }}>
-          <div className="checkout-spinner" style={{ margin: '0 auto var(--space-3)' }} />
-          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+        <div className="u-ta-center u-p-space-12">
+          <div className="checkout-spinner u-m-0-auto-space-3" />
+          <p className="u-fs-text-sm u-c-color-text-secondary">
             Cargando métricas de observabilidad...
           </p>
         </div>
@@ -453,18 +399,18 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
         <>
           {/* ══════════ PESTAÑA: RESUMEN GENERAL ══════════ */}
           {(activeTab === 'resumen' || activeTab === 'servicios') && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div className="u-d-flex u-fd-column u-gap-space-4">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-md)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+                <h3 className="u-m-0 u-fs-text-md u-fw-bold u-c-color-text-primary">
                   Estado de Servicios en Consul
                 </h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
                   Salud, instancias y versión registrada según el catálogo de Consul.
                 </p>
               </div>
 
               {salud?.servicios && salud.servicios.length > 0 ? (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 'var(--space-3)' }}>
+                <div className="u-d-grid u-gtc-repeat-auto-fill-minmax-260px-1fr u-gap-space-3">
                   {salud.servicios.map((s) => {
                     const isUp = s.estado === 'UP'
                     const isDown = s.estado === 'DOWN'
@@ -475,32 +421,24 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
                     return (
                       <div
                         key={s.nombre}
-                        className="card"
-                        style={{
-                          padding: 'var(--space-4)',
-                          border: '1px solid var(--color-border)',
-                          backgroundColor: 'var(--color-surface)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 'var(--space-2)'
-                        }}
+                        className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface u-d-flex u-fd-column u-gap-space-2"
                       >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span style={{ fontWeight: 700, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)' }}>
+                        <div className="u-d-flex u-jc-space-between u-ai-center">
+                          <span className="u-fw-700 u-fs-text-sm u-c-color-text-primary">
                             {s.nombre}
                           </span>
                           <span className={`badge ${badgeClass}`}>{estadoTexto}</span>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                        <div className="u-d-flex u-jc-space-between u-fs-text-xs u-c-color-text-secondary">
                           <span>Versión: <strong>{s.version}</strong></span>
                           <span>{s.instancias} {s.instancias === 1 ? 'instancia' : 'instancias'}</span>
                         </div>
                         {s.detalles && s.detalles.length > 0 && (
-                          <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: '4px', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                          <div className="u-bt-1px-solid-color-border u-pt-4px u-fs-12px u-c-color-text-secondary">
                             {s.detalles.map((d, i) => (
-                              <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                              <div className="u-d-flex u-jc-space-between" key={i}>
                                 <span>{d.host}:{d.puerto}</span>
-                                <span style={{ color: d.estado === 'UP' ? 'var(--green-600)' : 'var(--color-danger)' }}>{d.estado}</span>
+                                <span className={d.estado === 'UP' ? 'texto-ok' : 'texto-peligro'}>{d.estado}</span>
                               </div>
                             ))}
                           </div>
@@ -510,8 +448,8 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
                   })}
                 </div>
               ) : (
-                <div className="card" style={{ padding: 'var(--space-6)', textAlign: 'center', border: '1px solid var(--color-border)' }}>
-                  <p style={{ margin: 0, color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+                <div className="card u-p-space-6 u-ta-center u-b-1px-solid-color-border">
+                  <p className="u-m-0 u-c-color-text-secondary u-fs-text-sm">
                     No se encontraron servicios registrados en Consul.
                   </p>
                 </div>
@@ -521,43 +459,43 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
 
           {/* ══════════ PESTAÑA: RECURSOS ══════════ */}
           {(activeTab === 'resumen' || activeTab === 'recursos') && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div className="u-d-flex u-fd-column u-gap-space-4">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-md)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+                <h3 className="u-m-0 u-fs-text-md u-fw-bold u-c-color-text-primary">
                   Recursos del Sistema y Contenedores
                 </h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
                   Uso de CPU, memoria RAM y almacenamiento libre en disco.
                 </p>
               </div>
 
               {/* Tarjetas Resumen de Recursos */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-3)' }}>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>CPU VPS Actual</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: 'var(--color-text-primary)', marginTop: '2px' }}>
+              <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-200px-1fr u-gap-space-3">
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">CPU VPS Actual</div>
+                  <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-mt-2px">
                     {cpuVpsActual > 0 ? `${cpuVpsActual} %` : 'Normal'}
                   </div>
                 </div>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>RAM VPS Usada</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: 'var(--color-text-primary)', marginTop: '2px' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">RAM VPS Usada</div>
+                  <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-mt-2px">
                     {ramVpsActual > 0 ? `${ramVpsActual} %` : 'Normal'}
                   </div>
                 </div>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Disco Libre</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: 'var(--color-text-primary)', marginTop: '2px' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Disco Libre</div>
+                  <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-mt-2px">
                     {recursos?.discoLibreGb || 52} GB
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '4px' }}>
+                  <div className="u-fs-12px u-c-color-text-secondary u-mt-4px">
                     de {recursos?.discoTotalGb || 96} GB ({recursos?.discoPorcentajeLibre || 54} % disponible)
                   </div>
                 </div>
               </div>
 
               {/* Gráficos de CPU y RAM del VPS */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 'var(--space-4)' }}>
+              <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-360px-1fr u-gap-space-4">
                 <SvgLineChart
                   titulo="CPU del VPS (%)"
                   subtitulo={`Evolución en el rango ${rango}`}
@@ -574,7 +512,7 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
 
               {/* Contenedores si están disponibles */}
               {recursos?.contenedoresCpu && recursos.contenedoresCpu.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 'var(--space-4)' }}>
+                <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-360px-1fr u-gap-space-4">
                   <SvgLineChart
                     titulo="CPU por Contenedor (cAdvisor)"
                     series={recursos.contenedoresCpu.map((s, idx) => ({
@@ -600,38 +538,38 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
 
           {/* ══════════ PESTAÑA: TRÁFICO ══════════ */}
           {(activeTab === 'resumen' || activeTab === 'trafico') && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div className="u-d-flex u-fd-column u-gap-space-4">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-md)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+                <h3 className="u-m-0 u-fs-text-md u-fw-bold u-c-color-text-primary">
                   Tráfico, Errores y Rate Limiting
                 </h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
                   Tasa de peticiones por minuto, errores 5xx y rechazos por límite 429.
                 </p>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-3)' }}>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Peticiones / Min Actual</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: 'var(--color-text-primary)', marginTop: '2px' }}>
+              <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-200px-1fr u-gap-space-3">
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Peticiones / Min Actual</div>
+                  <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-mt-2px">
                     {reqMinActual}
                   </div>
                 </div>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Errores 5xx (Rango)</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: total5xx > 0 ? 'var(--color-danger)' : 'var(--green-600)', marginTop: '2px' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Errores 5xx (Rango)</div>
+                  <div className={`metrica-cifra${total5xx > 0 ? ' texto-peligro' : ' texto-ok'}`}>
                     {total5xx}
                   </div>
                 </div>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Rechazos 429 (Rate Limit)</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: total429 > 0 ? 'var(--color-warning)' : 'var(--color-text-primary)', marginTop: '2px' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Rechazos 429 (Rate Limit)</div>
+                  <div className={`metrica-cifra${total429 > 0 ? ' texto-alerta' : ''}`}>
                     {total429}
                   </div>
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 'var(--space-4)' }}>
+              <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-360px-1fr u-gap-space-4">
                 <SvgLineChart
                   titulo="Peticiones Totales (req/min)"
                   series={[{ nombre: 'Peticiones/min', color: '#3b82f6', puntos: trafico?.reqTotalPorMinuto || [] }]}
@@ -663,32 +601,32 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
 
           {/* ══════════ PESTAÑA: LATENCIA ══════════ */}
           {(activeTab === 'resumen' || activeTab === 'latencia') && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div className="u-d-flex u-fd-column u-gap-space-4">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-md)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+                <h3 className="u-m-0 u-fs-text-md u-fw-bold u-c-color-text-primary">
                   Latencia de Peticiones y Rutas Más Lentas
                 </h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
                   Percentiles p50, p95, p99 y ranking de las 10 rutas con mayor tiempo de respuesta.
                 </p>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-3)' }}>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Latencia p50 (Mediana)</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: 'var(--color-text-primary)', marginTop: '2px' }}>
+              <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-200px-1fr u-gap-space-3">
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Latencia p50 (Mediana)</div>
+                  <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-mt-2px">
                     {ultimoPunto(latencia?.p50)} ms
                   </div>
                 </div>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Latencia p95</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: p95Actual > 500 ? 'var(--color-warning)' : 'var(--color-text-primary)', marginTop: '2px' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Latencia p95</div>
+                  <div className={`metrica-cifra${p95Actual > 500 ? ' texto-alerta' : ''}`}>
                     {p95Actual} ms
                   </div>
                 </div>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Latencia p99</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: 'var(--color-text-primary)', marginTop: '2px' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Latencia p99</div>
+                  <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-mt-2px">
                     {ultimoPunto(latencia?.p99)} ms
                   </div>
                 </div>
@@ -706,23 +644,23 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
               />
 
               {/* 10 Rutas más lentas */}
-              <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)', marginBottom: 'var(--space-3)' }}>
+              <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                <div className="u-fw-600 u-fs-text-sm u-c-color-text-primary u-mb-space-3">
                   10 Rutas Más Lentas
                 </div>
                 {latencia?.rutasMasLentas && latencia.rutasMasLentas.length > 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div className="u-d-flex u-fd-column u-gap-8px">
                     {latencia.rutasMasLentas.map((r, i) => (
-                      <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--neutral-100)', fontSize: 'var(--text-xs)' }}>
-                        <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{r.ruta}</span>
-                        <span style={{ fontWeight: 700, color: r.latenciaMs > 500 ? 'var(--color-warning)' : 'var(--color-text-primary)' }}>
+                      <div className="u-d-flex u-ai-center u-jc-space-between u-p-6px-8px u-r-radius-sm u-bg-neutral-100 u-fs-text-xs" key={i}>
+                        <span className="u-ff-monospace u-fw-600">{r.ruta}</span>
+                        <span className={`texto-fuerte${r.latenciaMs > 500 ? ' texto-alerta' : ''}`}>
                           {r.latenciaMs} ms
                         </span>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', textAlign: 'center', padding: 'var(--space-3)' }}>
+                  <div className="u-fs-text-xs u-c-color-text-secondary u-ta-center u-p-space-3">
                     No hay registros de rutas lentas en el rango seleccionado.
                   </div>
                 )}
@@ -732,32 +670,32 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
 
           {/* ══════════ PESTAÑA: EVENTOS ══════════ */}
           {(activeTab === 'resumen' || activeTab === 'eventos') && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <div className="u-d-flex u-fd-column u-gap-space-4">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-md)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+                <h3 className="u-m-0 u-fs-text-md u-fw-bold u-c-color-text-primary">
                   Mensajería de Eventos (Outbox y RabbitMQ)
                 </h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
                   Eventos pendientes de publicar, colas activas y cola de mensajes muertos (DLQ).
                 </p>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-3)' }}>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Outbox Pendientes</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: outboxPendientesActual > 0 ? 'var(--color-warning)' : 'var(--green-600)', marginTop: '2px' }}>
+              <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-200px-1fr u-gap-space-3">
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Outbox Pendientes</div>
+                  <div className={`metrica-cifra${outboxPendientesActual > 0 ? ' texto-alerta' : ' texto-ok'}`}>
                     {outboxPendientesActual}
                   </div>
                 </div>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Antigüedad Más Viejo</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: 'var(--color-text-primary)', marginTop: '2px' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Antigüedad Más Viejo</div>
+                  <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-mt-2px">
                     {ultimoPunto(eventos?.outboxAntiguedadSegundos)} s
                   </div>
                 </div>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Mensajes en DLQ</div>
-                  <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: totalMsgsDLQ > 0 ? 'var(--color-danger)' : 'var(--green-600)', marginTop: '2px' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fs-text-xs u-c-color-text-secondary">Mensajes en DLQ</div>
+                  <div className={`metrica-cifra${totalMsgsDLQ > 0 ? ' texto-peligro' : ' texto-ok'}`}>
                     {totalMsgsDLQ}
                   </div>
                 </div>
@@ -770,44 +708,44 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
               />
 
               {/* Colas de RabbitMQ */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 'var(--space-4)' }}>
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)', marginBottom: 'var(--space-3)' }}>
+              <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-320px-1fr u-gap-space-4">
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fw-600 u-fs-text-sm u-c-color-text-primary u-mb-space-3">
                     Colas de Servicios (RabbitMQ)
                   </div>
                   {eventos?.colasRabbitMQ && eventos.colasRabbitMQ.length > 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div className="u-d-flex u-fd-column u-gap-6px">
                       {eventos.colasRabbitMQ.map((c, i) => (
-                        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 'var(--radius-sm)', backgroundColor: 'var(--neutral-100)', fontSize: 'var(--text-xs)' }}>
-                          <span style={{ fontFamily: 'monospace' }}>{c.cola}</span>
-                          <span style={{ fontWeight: 700 }}>{c.mensajes} {c.mensajes === 1 ? 'mensaje' : 'mensajes'}</span>
+                        <div className="u-d-flex u-jc-space-between u-p-6px-8px u-r-radius-sm u-bg-neutral-100 u-fs-text-xs" key={i}>
+                          <span className="u-ff-monospace">{c.cola}</span>
+                          <span className="u-fw-700">{c.mensajes} {c.mensajes === 1 ? 'mensaje' : 'mensajes'}</span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', textAlign: 'center', padding: 'var(--space-3)' }}>
+                    <div className="u-fs-text-xs u-c-color-text-secondary u-ta-center u-p-space-3">
                       No hay colas con mensajes acumulados.
                     </div>
                   )}
                 </div>
 
-                <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-surface)' }}>
-                  <div style={{ fontWeight: 600, fontSize: 'var(--text-sm)', color: 'var(--color-text-primary)', marginBottom: 'var(--space-3)' }}>
+                <div className="card u-p-space-4 u-b-1px-solid-color-border u-bg-color-surface">
+                  <div className="u-fw-600 u-fs-text-sm u-c-color-text-primary u-mb-space-3">
                     Colas de Mensajes Muertos (DLQ)
                   </div>
                   {eventos?.dlqRabbitMQ && eventos.dlqRabbitMQ.length > 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div className="u-d-flex u-fd-column u-gap-6px">
                       {eventos.dlqRabbitMQ.map((d, i) => (
-                        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', borderRadius: 'var(--radius-sm)', backgroundColor: d.mensajes > 0 ? 'var(--color-danger-bg)' : 'var(--neutral-100)', fontSize: 'var(--text-xs)' }}>
-                          <span style={{ fontFamily: 'monospace' }}>{d.cola}</span>
-                          <span style={{ fontWeight: 700, color: d.mensajes > 0 ? 'var(--color-danger)' : 'var(--color-text-secondary)' }}>
+                        <div key={i} className={`cola-dlq${d.mensajes > 0 ? ' cola-dlq--con-mensajes' : ''}`}>
+                          <span className="u-ff-monospace">{d.cola}</span>
+                          <span className={`texto-fuerte${d.mensajes > 0 ? ' texto-peligro' : ' texto-secundario'}`}>
                             {d.mensajes}
                           </span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', textAlign: 'center', padding: 'var(--space-3)' }}>
+                    <div className="u-fs-text-xs u-c-color-text-secondary u-ta-center u-p-space-3">
                       La cola de mensajes muertos está completamente vacía.
                     </div>
                   )}

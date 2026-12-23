@@ -10,7 +10,7 @@ import AdminObservabilidadView from './AdminObservabilidadView'
 
 function IconVideoCall({ size = 13 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-en-linea">
       <polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" />
     </svg>
   )
@@ -18,7 +18,7 @@ function IconVideoCall({ size = 13 }: { size?: number }) {
 
 function IconBuilding({ size = 13 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-en-linea">
       <rect x="4" y="2" width="16" height="20" rx="1" />
       <line x1="9" y1="7" x2="9" y2="7.01" /><line x1="15" y1="7" x2="15" y2="7.01" />
       <line x1="9" y1="11" x2="9" y2="11.01" /><line x1="15" y1="11" x2="15" y2="11.01" />
@@ -30,7 +30,7 @@ function IconBuilding({ size = 13 }: { size?: number }) {
 
 function IconSearch({ size = 15 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-en-linea">
       <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
     </svg>
   )
@@ -38,7 +38,7 @@ function IconSearch({ size = 15 }: { size?: number }) {
 
 function IconUsers({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
       <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </svg>
@@ -47,7 +47,7 @@ function IconUsers({ size = 18 }: { size?: number }) {
 
 function IconClock({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />
     </svg>
   )
@@ -55,7 +55,7 @@ function IconClock({ size = 18 }: { size?: number }) {
 
 function IconCheckCircle({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
     </svg>
   )
@@ -63,7 +63,7 @@ function IconCheckCircle({ size = 18 }: { size?: number }) {
 
 function IconHeart({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
     </svg>
   )
@@ -161,39 +161,28 @@ function Avatar({ name, fotoUrl, size = 40 }: { name: string; fotoUrl?: string; 
       <img
         src={fotoUrl}
         alt={name}
-        style={{ width: size, height: size, borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--color-border)', flexShrink: 0 }}
+        width={size}
+        height={size}
+        className="admin-avatar admin-avatar--foto"
       />
     )
   }
   return (
-    <div style={{
-      width: size, height: size, borderRadius: '50%',
-      backgroundColor: 'var(--neutral-100)', color: 'var(--color-text-secondary)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      fontWeight: 'var(--font-weight-semi)', fontSize: size <= 32 ? '11px' : '14px',
-      border: '1px solid var(--color-border)', flexShrink: 0
-    }}>
+    <div className={`admin-avatar${size <= 32 ? ' admin-avatar--chico' : ''}`} style={{ width: size, height: size }}>
       {getInitials(name)}
     </div>
   )
 }
 
 function StatCard({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: 'primary' | 'warning' | 'success' | 'neutral' }) {
-  const toneColors: Record<string, { bg: string; fg: string }> = {
-    primary: { bg: 'var(--green-50)', fg: 'var(--green-600)' },
-    warning: { bg: 'var(--color-warning-bg)', fg: 'var(--color-warning)' },
-    success: { bg: 'var(--green-50)', fg: 'var(--green-700)' },
-    neutral: { bg: 'var(--neutral-100)', fg: 'var(--color-text-secondary)' },
-  }
-  const c = toneColors[tone]
   return (
-    <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-4) var(--space-5)', border: '1px solid var(--color-border)' }}>
-      <div style={{ width: 40, height: 40, borderRadius: 'var(--radius-md)', backgroundColor: c.bg, color: c.fg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+    <div className="card admin-stat">
+      <div className={`admin-stat__icono admin-stat__icono--${tone}`}>
         {icon}
       </div>
       <div>
-        <div style={{ fontSize: 'var(--text-2xl)', fontWeight: 'bold', color: 'var(--color-text-primary)', lineHeight: 1.1 }}>{value}</div>
-        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{label}</div>
+        <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-lh-1_1">{value}</div>
+        <div className="u-fs-text-xs u-c-color-text-secondary">{label}</div>
       </div>
     </div>
   )
@@ -202,41 +191,15 @@ function StatCard({ icon, label, value, tone }: { icon: React.ReactNode; label: 
 function SidebarNavItem({ active, onClick, icon, label, count }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; count?: number }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '10px',
-        width: '100%',
-        boxSizing: 'border-box',
-        minHeight: '52px',
-        textAlign: 'left',
-        padding: '8px 12px',
-        border: 'none',
-        borderRadius: 'var(--radius-md)',
-        backgroundColor: active ? 'var(--green-50)' : 'transparent',
-        color: active ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-        fontWeight: active ? 700 : 600,
-        fontSize: '13.5px',
-        lineHeight: 1.25,
-        cursor: 'pointer',
-        transition: 'background-color 0.15s ease-in-out, color 0.15s ease-in-out'
-      }}
-      onMouseEnter={(e) => { if (!active) e.currentTarget.style.backgroundColor = 'var(--neutral-100)' }}
-      onMouseLeave={(e) => { if (!active) e.currentTarget.style.backgroundColor = 'transparent' }}
+      aria-current={active ? 'page' : undefined}
+      className={`admin-nav-item${active ? ' admin-nav-item--activo' : ''}`}
     >
-      <span style={{ flexShrink: 0, display: 'flex' }}>{icon}</span>
-      <span style={{ flex: 1 }}>{label}</span>
+      <span className="u-fsh-0 u-d-flex">{icon}</span>
+      <span className="u-flex-1">{label}</span>
       {count !== undefined && (
-        <span style={{
-          flexShrink: 0,
-          fontSize: '11px',
-          fontWeight: 700,
-          padding: '1px 7px',
-          borderRadius: '999px',
-          backgroundColor: active ? 'var(--color-primary)' : 'var(--neutral-100)',
-          color: active ? 'white' : 'var(--color-text-secondary)'
-        }}>
+        <span className="admin-nav-item__contador">
           {count}
         </span>
       )}
@@ -255,7 +218,7 @@ function RoleBadge({ rol }: { rol: User['rol'] }) {
 // stories depending on which screen you're looking at.
 function VerificationStatus({ user }: { user: User }) {
   if (user.rol !== 'PSIQUIATRA') {
-    return <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>No aplica</span>
+    return <span className="u-c-color-text-secondary u-fs-text-xs">No aplica</span>
   }
   if (user.verificadoAdmin === false) {
     return <span className="badge badge--error"><IconClock size={12} /> Rechazado</span>
@@ -297,89 +260,85 @@ function ProfessionalDetailPanel({ pro }: { pro: User }) {
       : pro.profession || (pro.rol === 'PSIQUIATRA' ? 'Médico Psiquiatra' : 'Profesional')
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+    <div className="u-d-flex u-fd-column u-gap-space-4">
       {/* Profesión & Matrícula Badge */}
-      <div style={{
-        backgroundColor: 'var(--color-info-bg)', border: '1px solid #BFDBFE', padding: '10px 14px',
-        borderRadius: 'var(--radius-sm)', fontSize: '13px', display: 'flex', justifyContent: 'space-between',
-        alignItems: 'center', flexWrap: 'wrap', gap: '6px'
-      }}>
+      <div className="u-bg-color-info-bg u-b-1px-solid-neutral-200 u-p-10px-14px u-r-radius-sm u-fs-13px u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-6px">
         <div>
-          <span style={{ color: 'var(--color-info)', fontWeight: 700, display: 'block', fontSize: '11px' }}>PROFESIÓN</span>
-          <strong style={{ color: 'var(--color-info)', fontSize: '14px' }}>{professionLabel}</strong>
+          <span className="u-c-color-info u-fw-700 u-d-block u-fs-12px">PROFESIÓN</span>
+          <strong className="u-c-color-info u-fs-14px">{professionLabel}</strong>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <span style={{ color: 'var(--color-info)', fontWeight: 700, display: 'block', fontSize: '11px' }}>MATRÍCULA</span>
-          <span style={{ fontSize: '14px', color: 'var(--color-info)', fontWeight: 900, letterSpacing: '0.03em' }}>
+        <div className="u-ta-right">
+          <span className="u-c-color-info u-fw-700 u-d-block u-fs-12px">MATRÍCULA</span>
+          <span className="u-fs-14px u-c-color-info u-fw-900 u-ls-0_03em">
             {pro.licenseType || pro.matriculaTipo || 'MN'} {pro.licenseNumber || pro.matricula || '—'} ({pro.licenseJurisdiction || pro.matriculaProvincia || 'Nacional'})
           </span>
         </div>
       </div>
 
       {/* Datos Fiscales ARCA RG 5616 (§6) */}
-      <div style={{ padding: '10px 14px', backgroundColor: '#F9FAFB', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', fontSize: '12px' }}>
-        <strong style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px', color: 'var(--color-text-primary)' }}>
+      <div className="u-p-10px-14px u-bg-neutral-50 u-b-1px-solid-color-border u-r-radius-sm u-fs-12px">
+        <strong className="u-d-flex u-ai-center u-gap-6px u-mb-6px u-c-color-text-primary">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M3 10h18M5 10v11M9 10v11M15 10v11M19 10v11M12 2 2 7h20z"/></svg>
           Datos Fiscales ARCA (Facturación Electrónica RG 5616):
         </strong>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
+        <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-180px-1fr u-gap-8px">
           <div>
-            <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>CUIT / CUIL Fiscal:</span>
+            <span className="u-c-color-text-secondary u-d-block">CUIT / CUIL Fiscal:</span>
             <strong>{pro.taxId || pro.cuit || pro.cuil || 'Sin CUIT'}</strong>
           </div>
           <div>
-            <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Razón Social / Nombre Fiscal:</span>
+            <span className="u-c-color-text-secondary u-d-block">Razón Social / Nombre Fiscal:</span>
             <strong>{pro.legalName || `${pro.nombre} ${pro.apellido || ''}`}</strong>
           </div>
           <div>
-            <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Condición frente al IVA:</span>
+            <span className="u-c-color-text-secondary u-d-block">Condición frente al IVA:</span>
             <strong>{pro.ivaConditionId ? (ivaMap[pro.ivaConditionId] || `Condición #${pro.ivaConditionId}`) : 'Responsable Monotributo'}</strong>
           </div>
           <div>
-            <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Domicilio Fiscal:</span>
+            <span className="u-c-color-text-secondary u-d-block">Domicilio Fiscal:</span>
             <strong>{pro.fiscalAddress || pro.domicilioAtencion || 'No informado'}</strong>
           </div>
         </div>
       </div>
 
       {pro.licenseDocumentUrl && (
-        <div style={{ fontSize: '12px', padding: '6px 10px', backgroundColor: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 'var(--radius-sm)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <div className="u-fs-12px u-p-6px-10px u-bg-tono-turno-bg u-b-1px-solid-neutral-200 u-r-radius-sm u-d-flex u-ai-center u-gap-6px">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
           <strong>Documento / Carnet de Matrícula:</strong>{' '}
-          <a href={pro.licenseDocumentUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)', textDecoration: 'underline' }}>
+          <a className="u-c-color-primary u-td-underline" href={pro.licenseDocumentUrl} target="_blank" rel="noreferrer">
             Ver comprobante adjunto
           </a>
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-3)', fontSize: 'var(--text-xs)' }}>
+      <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-180px-1fr u-gap-space-3 u-fs-text-xs">
         <div>
-          <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Título profesional</span>
+          <span className="u-c-color-text-secondary u-d-block">Título profesional</span>
           <strong>{pro.titulo || '—'}</strong>
         </div>
         <div>
-          <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Especialidad</span>
+          <span className="u-c-color-text-secondary u-d-block">Especialidad</span>
           <strong>{pro.specialty || '—'}</strong>
         </div>
         <div>
-          <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Documento</span>
+          <span className="u-c-color-text-secondary u-d-block">Documento</span>
           <strong>{pro.tipoDocumento && pro.numeroDocumento ? `${pro.tipoDocumento} ${pro.numeroDocumento}` : '—'}</strong>
         </div>
         <div>
-          <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Años de experiencia</span>
+          <span className="u-c-color-text-secondary u-d-block">Años de experiencia</span>
           <strong>{pro.aniosExperiencia ?? '—'}</strong>
         </div>
         <div>
-          <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Institución de formación</span>
+          <span className="u-c-color-text-secondary u-d-block">Institución de formación</span>
           <strong>{pro.institucionFormacion || '—'}</strong>
         </div>
-        <div style={{ gridColumn: 'span 2' }}>
-          <span style={{ color: 'var(--color-text-secondary)', display: 'block' }}>Modalidad y consultorio</span>
-          <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            {pro.ofreceOnline && <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}><IconVideoCall /> Online</span>}
+        <div className="u-gcol-span-2">
+          <span className="u-c-color-text-secondary u-d-block">Modalidad y consultorio</span>
+          <strong className="u-d-inline-flex u-ai-center u-gap-6px u-fwr-wrap">
+            {pro.ofreceOnline && <span className="u-d-inline-flex u-ai-center u-gap-3px"><IconVideoCall /> Online</span>}
             {pro.ofreceOnline && pro.ofrecePresencial ? '·' : ''}
             {pro.ofrecePresencial && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+              <span className="u-d-inline-flex u-ai-center u-gap-3px">
                 <IconBuilding /> {pro.domicilioAtencion || 'Presencial (sin dirección cargada)'}
               </span>
             )}
@@ -389,19 +348,19 @@ function ProfessionalDetailPanel({ pro }: { pro: User }) {
       </div>
 
       {(tags.length > 0 || pacientes.length > 0) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+        <div className="u-d-flex u-fd-column u-gap-space-2">
           {tags.length > 0 && (
             <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)', display: 'block', marginBottom: '4px' }}>Tratamientos</span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+              <span className="u-c-color-text-secondary u-fs-text-xs u-d-block u-mb-4px">Tratamientos</span>
+              <div className="u-d-flex u-fwr-wrap u-gap-4px">
                 {tags.map(t => <span key={t} className="badge badge--neutral">{t}</span>)}
               </div>
             </div>
           )}
           {pacientes.length > 0 && (
             <div>
-              <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)', display: 'block', marginBottom: '4px' }}>Atiende a</span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+              <span className="u-c-color-text-secondary u-fs-text-xs u-d-block u-mb-4px">Atiende a</span>
+              <div className="u-d-flex u-fwr-wrap u-gap-4px">
                 {pacientes.map(t => <span key={t} className="badge badge--neutral">{t}</span>)}
               </div>
             </div>
@@ -411,20 +370,16 @@ function ProfessionalDetailPanel({ pro }: { pro: User }) {
 
       {pro.descripcionPerfil && (
         <div>
-          <span style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)', display: 'block', marginBottom: '2px' }}>Descripción de perfil</span>
-          <p style={{ margin: 0, fontSize: 'var(--text-sm)', whiteSpace: 'pre-wrap' }}>{pro.descripcionPerfil}</p>
+          <span className="u-c-color-text-secondary u-fs-text-xs u-d-block u-mb-2px">Descripción de perfil</span>
+          <p className="u-m-0 u-fs-text-sm u-ws-pre-wrap">{pro.descripcionPerfil}</p>
         </div>
       )}
 
       {missing.length > 0 && (
-        <div style={{
-          display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 14px',
-          backgroundColor: 'var(--color-warning-bg)', border: '1px solid #fde68a', borderRadius: 'var(--radius-md)',
-          fontSize: '12.5px', color: 'var(--color-warning)'
-        }}>
+        <div className="u-d-flex u-ai-flex-start u-gap-10px u-p-12px-14px u-bg-color-warning-bg u-b-1px-solid-tono-pendiente-bg u-r-radius-md u-fs-12_5px u-c-color-warning">
           <IconClock size={16} />
           <div>
-            <strong style={{ display: 'block', marginBottom: '2px' }}>Perfil incompleto — le falta cargar:</strong>
+            <strong className="u-d-block u-mb-2px">Perfil incompleto — le falta cargar:</strong>
             {missing.join(', ')}
           </div>
         </div>
@@ -541,32 +496,17 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
   })
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      backgroundColor: 'var(--color-bg)',
-      display: 'flex',
-      flexDirection: 'column'
-    }}>
+    <div className="u-minh-100vh u-bg-color-bg u-d-flex u-fd-column">
       {/* Admin Header */}
-      <header className="admin-dashboard__header" style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: 'var(--space-4) var(--space-8)',
-        backgroundColor: 'var(--color-surface)',
-        borderBottom: '1px solid var(--color-border)',
-        position: 'sticky',
-        top: 0,
-        zIndex: 100
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-          <img src="/tranqui-icon.webp" alt="Tranqui" style={{ height: '32px' }} />
-          <h1 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+      <header className="admin-dashboard__header u-d-flex u-jc-space-between u-ai-center u-p-space-4-space-8 u-bg-color-surface u-bb-1px-solid-color-border u-pos-sticky u-top-0 u-z-100">
+        <div className="u-d-flex u-ai-center u-gap-space-3">
+          <img className="u-h-32px" src="/tranqui-icon.webp" alt="Tranqui" />
+          <h1 className="u-m-0 u-fs-text-lg u-fw-bold u-c-color-text-primary">
             Tranqui · Panel de Administración
           </h1>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
-          <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+        <div className="u-d-flex u-ai-center u-gap-space-4">
+          <div className="u-fs-text-sm u-c-color-text-secondary">
             Hola, <strong>{currentUser.nombre}</strong> (Admin)
           </div>
           <button onClick={onLogout} className="btn btn--secondary btn--sm">
@@ -576,24 +516,10 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
       </header>
 
       {/* Body: Sidebar + Main Content */}
-      <div className="admin-dashboard__body" style={{ flex: 1, display: 'flex', alignItems: 'flex-start', width: '100%' }}>
+      <div className="admin-dashboard__body u-flex-1 u-d-flex u-ai-flex-start u-w-100pct">
 
         {/* Sidebar Navigation */}
-        <aside className="admin-dashboard__sidebar" style={{
-          width: '260px',
-          flexShrink: 0,
-          borderRight: '1px solid var(--color-border)',
-          backgroundColor: 'var(--color-surface)',
-          padding: 'var(--space-5) var(--space-3)',
-          position: 'sticky',
-          top: '65px',
-          alignSelf: 'flex-start',
-          height: 'calc(100vh - 65px)',
-          overflowY: 'auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '4px'
-        }}>
+        <aside className="admin-dashboard__sidebar u-w-260px u-fsh-0 u-br-1px-solid-color-border u-bg-color-surface u-p-space-5-space-3 u-pos-sticky u-top-65px u-as-flex-start u-h-calc-100vh---65px u-ovy-auto u-d-flex u-fd-column u-gap-4px">
           <SidebarNavItem
             active={activeSection === 'subscriptions'}
             onClick={() => setActiveSection('subscriptions')}
@@ -637,20 +563,10 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
         </aside>
 
         {/* Main Content Area */}
-        <main className="admin-dashboard__main" style={{
-          flex: 1,
-          minWidth: 0,
-          padding: 'var(--space-8)',
-          maxWidth: '1200px',
-          width: '100%',
-          margin: '0 auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--space-6)'
-        }}>
+        <main className="admin-dashboard__main u-flex-1 u-minw-0 u-p-space-8 u-maxw-1200px u-w-100pct u-m-0-auto u-d-flex u-fd-column u-gap-space-6">
 
         {/* Overview at a glance */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 'var(--space-3)' }}>
+        <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-180px-1fr u-gap-space-3">
           <StatCard icon={<IconUsers size={20} />} label="Usuarios totales" value={stats.total} tone="neutral" />
           <StatCard icon={<IconClock size={20} />} label="Pendientes de verificación" value={stats.pendientes} tone="warning" />
           <StatCard icon={<IconCheckCircle size={20} />} label="Profesionales verificados" value={stats.profesionalesVerificados} tone="success" />
@@ -664,90 +580,72 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
 
         {/* ── SECTION 1: PENDING VERIFICATION ── */}
         {activeSection === 'pending' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          <div className="u-d-flex u-fd-column u-gap-space-4">
             <div>
-              <h2 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+              <h2 className="u-m-0 u-fs-text-lg u-fw-bold u-c-color-text-primary">
                 Profesionales Pendientes de Verificación
               </h2>
-              <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+              <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
                 Revisá los datos de cada profesional y aprobá o rechazá su solicitud de registro.
               </p>
             </div>
 
             {loading ? (
-              <div style={{ textAlign: 'center', padding: 'var(--space-8)' }}>
-                <div className="checkout-spinner" style={{ margin: '0 auto var(--space-3)' }} />
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>Cargando profesionales...</p>
+              <div className="u-ta-center u-p-space-8">
+                <div className="checkout-spinner u-m-0-auto-space-3" />
+                <p className="u-fs-text-sm u-c-color-text-secondary">Cargando profesionales...</p>
               </div>
             ) : pendingProfessionals.length === 0 ? (
-              <div className="card" style={{ padding: 'var(--space-8)', textAlign: 'center', border: '1px solid var(--color-border)' }}>
-                <div style={{ width: '44px', height: '44px', borderRadius: '50%', backgroundColor: 'var(--green-50)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 8px' }}>
+              <div className="card u-p-space-8 u-ta-center u-b-1px-solid-color-border">
+                <div className="u-w-44px u-h-44px u-r-50pct u-bg-green-50 u-c-color-primary u-d-flex u-ai-center u-jc-center u-m-0-auto-8px">
                   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>
                   </svg>
                 </div>
-                <p style={{ margin: 0, color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+                <p className="u-m-0 u-c-color-text-secondary u-fs-text-sm">
                   No hay profesionales pendientes de verificación en este momento.
                 </p>
               </div>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+              <div className="u-d-flex u-fd-column u-gap-space-4">
                 {pendingProfessionals.map((pro) => (
                   <div
                     key={pro.id}
-                    className="card"
-                    style={{
-                      border: '1px solid var(--color-border)',
-                      borderLeft: pro.verificadoAdmin === false ? '5px solid var(--color-danger)' : '5px solid var(--color-warning)',
-                      padding: 'var(--space-5)',
-                      backgroundColor: 'var(--color-surface)',
-                      borderRadius: 'var(--radius-lg)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 'var(--space-4)',
-                      animation: 'fadeInUp 0.3s ease-out'
-                    }}
+                    className={`card admin-pendiente${pro.verificadoAdmin === false ? ' admin-pendiente--rechazado' : ''}`}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+                    <div className="u-d-flex u-jc-space-between u-ai-flex-start u-fwr-wrap u-gap-space-3">
+                      <div className="u-d-flex u-ai-center u-gap-space-3">
                         <Avatar name={`${pro.nombre} ${pro.apellido || ''}`} fotoUrl={pro.fotoUrl} size={48} />
                         <div>
-                          <h3 style={{ margin: 0, fontSize: 'var(--text-md)', fontWeight: 'bold', color: 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <h3 className="u-m-0 u-fs-text-md u-fw-bold u-c-color-text-primary u-d-flex u-ai-center u-gap-8px u-fwr-wrap">
                             {pro.nombre} {pro.apellido}
                             <span className={`badge ${pro.verificadoAdmin === false ? 'badge--error' : 'badge--warning'}`}>
                               {pro.verificadoAdmin === false ? 'Rechazado' : 'Pendiente'}
                             </span>
                           </h3>
-                          <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                          <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
                             {pro.email} · {pro.telefono || 'Sin teléfono'}
                           </p>
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                      <div className="u-d-flex u-gap-space-2">
                         <button
                           onClick={() => handleVerify(pro.id)}
-                          className="btn btn--primary btn--sm"
-                          style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)', color: 'white', fontWeight: 'bold' }}
+                          className="btn btn--primary btn--sm u-bg-color-success u-bc-color-success u-c-white u-fw-bold"
                         >
                           Aceptar
                         </button>
                         <button
                           onClick={() => handleReject(pro.id)}
-                          className="btn btn--danger btn--sm"
-                          style={{ backgroundColor: 'var(--color-danger)', borderColor: 'var(--color-danger)', color: 'white', fontWeight: 'bold' }}
+                          className="btn btn--danger btn--sm u-bg-color-danger u-bc-color-danger u-c-white u-fw-bold"
                         >
                           Rechazar
                         </button>
                       </div>
                     </div>
 
-                    <div style={{
-                      backgroundColor: 'var(--neutral-50)',
-                      padding: 'var(--space-4)',
-                      borderRadius: 'var(--radius-md)',
-                      border: '1px solid var(--color-border)',
-                    }}>
+                    <div className="u-bg-neutral-50 u-p-space-4 u-r-radius-md u-b-1px-solid-color-border">
                       <ProfessionalDetailPanel pro={pro} />
                     </div>
                   </div>
@@ -765,26 +663,18 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
 
         {/* ── SECTION 2: TODOS LOS USUARIOS ── */}
         {activeSection === 'users' && (
-          <div className="card" style={{
-            padding: 'var(--space-6)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-lg)',
-            backgroundColor: 'var(--color-surface)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--space-4)'
-          }}>
+          <div className="card u-p-space-6 u-b-1px-solid-color-border u-r-radius-lg u-bg-color-surface u-d-flex u-fd-column u-gap-space-4">
             <div>
-              <h2 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+              <h2 className="u-m-0 u-fs-text-lg u-fw-bold u-c-color-text-primary">
                 Gestión de Usuarios
               </h2>
-              <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+              <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
                 Buscá cualquier cuenta, revisá su perfil completo y cambiá su rol de Paciente a Profesional (o viceversa).
               </p>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <div className="u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-space-3">
+              <div className="u-d-flex u-gap-6px u-fwr-wrap">
                 {(['TODOS', 'PSIQUIATRA', 'PACIENTE', 'ADMIN'] as const).map(r => (
                   <button
                     key={r}
@@ -796,70 +686,58 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                 ))}
               </div>
 
-              <div style={{ position: 'relative' }}>
-                <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-secondary)' }}>
+              <div className="u-pos-relative">
+                <span className="u-pos-absolute u-left-10px u-top-50pct u-tf-translateY--50pct u-c-color-text-secondary">
                   <IconSearch />
                 </span>
                 <input
                   type="text"
-                  className="admin-dashboard__search-input"
+                  className="admin-dashboard__search-input u-p-8px-12px-8px-34px u-r-radius-md u-b-1px-solid-color-border u-fs-text-sm u-minw-260px"
                   placeholder="Buscar por nombre, email o rol..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  style={{
-                    padding: '8px 12px 8px 34px',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border)',
-                    fontSize: 'var(--text-sm)',
-                    minWidth: '260px'
-                  }}
                 />
               </div>
             </div>
 
             {loading ? (
-              <div style={{ textAlign: 'center', padding: 'var(--space-8)' }}>
-                <div className="checkout-spinner" style={{ margin: '0 auto var(--space-3)' }} />
-                <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>Cargando usuarios...</p>
+              <div className="u-ta-center u-p-space-8">
+                <div className="checkout-spinner u-m-0-auto-space-3" />
+                <p className="u-fs-text-sm u-c-color-text-secondary">Cargando usuarios...</p>
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{
-                  width: '100%',
-                  borderCollapse: 'collapse',
-                  fontSize: 'var(--text-sm)',
-                  textAlign: 'left'
-                }}>
+              <div className="u-ovx-auto">
+                <table className="u-w-100pct u-bcol-collapse u-fs-text-sm u-ta-left">
                   <thead>
-                    <tr style={{ borderBottom: '2px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
-                      <th style={{ padding: '12px var(--space-2)' }}>Usuario</th>
-                      <th style={{ padding: '12px var(--space-2)' }}>Email</th>
-                      <th style={{ padding: '12px var(--space-2)' }}>Rol</th>
-                      <th style={{ padding: '12px var(--space-2)' }}>Estado</th>
-                      <th style={{ padding: '12px var(--space-2)', textAlign: 'right' }}>Acciones</th>
+                    <tr className="u-bb-2px-solid-color-border u-c-color-text-secondary">
+                      <th className="u-p-12px-space-2">Usuario</th>
+                      <th className="u-p-12px-space-2">Email</th>
+                      <th className="u-p-12px-space-2">Rol</th>
+                      <th className="u-p-12px-space-2">Estado</th>
+                      <th className="u-p-12px-space-2 u-ta-right">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredUsers.map((user) => (
-                      <tr key={user.id} style={{ borderBottom: '1px solid var(--color-border)', transition: 'background-color 0.2s' }}>
-                        <td style={{ padding: '12px var(--space-2)' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <tr className="u-bb-1px-solid-color-border u-tr-background-color-0_2s" key={user.id}>
+                        <td className="u-p-12px-space-2">
+                          <div className="u-d-flex u-ai-center u-gap-10px">
                             <Avatar name={`${user.nombre} ${user.apellido || ''}`} fotoUrl={user.fotoUrl} size={32} />
                             <div>
-                              <div style={{ fontWeight: 'bold' }}>{user.nombre} {user.apellido || ''}</div>
-                              <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>#{user.id}</div>
+                              <div className="u-fw-bold">{user.nombre} {user.apellido || ''}</div>
+                              <div className="u-fs-12px u-c-color-text-secondary">#{user.id}</div>
                             </div>
                           </div>
                         </td>
-                        <td style={{ padding: '12px var(--space-2)' }}>{user.email}</td>
-                        <td style={{ padding: '12px var(--space-2)' }}>
+                        <td className="u-p-12px-space-2">{user.email}</td>
+                        <td className="u-p-12px-space-2">
                           <RoleBadge rol={user.rol} />
                         </td>
-                        <td style={{ padding: '12px var(--space-2)' }}>
+                        <td className="u-p-12px-space-2">
                           <VerificationStatus user={user} />
                         </td>
-                        <td style={{ padding: '12px var(--space-2)', textAlign: 'right' }}>
-                          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', alignItems: 'center' }}>
+                        <td className="u-p-12px-space-2 u-ta-right">
+                          <div className="u-d-flex u-gap-8px u-jc-flex-end u-ai-center">
                             {user.rol === 'PSIQUIATRA' && (
                               <button className="btn btn--ghost btn--sm" onClick={() => setDetailUser(user)}>
                                 Ver perfil
@@ -876,20 +754,11 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                               </button>
                             )}
                             {user.rol === 'ADMIN' ? (
-                              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>No modificable</span>
+                              <span className="u-fs-text-xs u-c-color-text-secondary">No modificable</span>
                             ) : (
-                              <select
+                              <select className="u-p-4px-8px u-r-radius-sm u-b-1px-solid-color-border u-fs-12px u-bg-neutral-0 u-fw-600 u-cur-pointer"
                                 value={user.rol}
                                 onChange={(e) => handleRoleChange(user.id, e.target.value)}
-                                style={{
-                                  padding: '4px 8px',
-                                  borderRadius: 'var(--radius-sm)',
-                                  border: '1px solid var(--color-border)',
-                                  fontSize: '12px',
-                                  backgroundColor: '#ffffff',
-                                  fontWeight: '600',
-                                  cursor: 'pointer'
-                                }}
                               >
                                 <option value="PACIENTE">Paciente</option>
                                 <option value="PSIQUIATRA">Profesional</option>
@@ -901,7 +770,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                     ))}
                     {filteredUsers.length === 0 && (
                       <tr>
-                        <td colSpan={5} style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-text-secondary)' }}>
+                        <td className="u-ta-center u-p-space-8 u-c-color-text-secondary" colSpan={5}>
                           No se encontraron usuarios que coincidan con la búsqueda.
                         </td>
                       </tr>
@@ -917,22 +786,16 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
 
       {/* Modal: full professional profile, opened from "Ver perfil" in the users table */}
       {detailUser && (
-        <div
-          style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 9999, padding: 'var(--space-4)'
-          }}
+        <div className="u-pos-fixed u-top-0 u-left-0 u-right-0 u-bottom-0 u-bg-rgba-0-0-0-0_5 u-bf-blur-4px u-d-flex u-ai-center u-jc-center u-z-9999 u-p-space-4"
           onClick={(e) => e.target === e.currentTarget && setDetailUser(null)}
         >
-          <div className="card mobile-modal-card" style={{ maxWidth: '640px', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', paddingBottom: 'var(--space-3)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+          <div className="card mobile-modal-card u-maxw-640px u-w-100pct u-maxh-85vh u-ovy-auto u-p-space-6 u-d-flex u-fd-column u-gap-space-4">
+            <div className="u-d-flex u-jc-space-between u-ai-center u-bb-1px-solid-color-border u-pb-space-3">
+              <div className="u-d-flex u-ai-center u-gap-space-3">
                 <Avatar name={`${detailUser.nombre} ${detailUser.apellido || ''}`} fotoUrl={detailUser.fotoUrl} size={44} />
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>{detailUser.nombre} {detailUser.apellido}</h3>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{detailUser.email}</span>
+                  <h3 className="u-m-0 u-fs-text-lg u-fw-bold">{detailUser.nombre} {detailUser.apellido}</h3>
+                  <span className="u-fs-text-xs u-c-color-text-secondary">{detailUser.email}</span>
                 </div>
               </div>
               <button className="btn btn--ghost btn--sm mobile-modal-close" onClick={() => setDetailUser(null)} aria-label="Cerrar"><Icon.X /></button>
@@ -945,24 +808,14 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
       {/* Resultado del reseteo de contraseña — la única vez que este texto plano existe fuera
           del mail que ya se le mandó al usuario. */}
       {generatedPassword && (
-        <div
-          style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 9999, padding: 'var(--space-4)'
-          }}
+        <div className="u-pos-fixed u-top-0 u-left-0 u-right-0 u-bottom-0 u-bg-rgba-0-0-0-0_5 u-bf-blur-4px u-d-flex u-ai-center u-jc-center u-z-9999 u-p-space-4"
         >
-          <div className="card mobile-modal-card" style={{ maxWidth: '420px', width: '100%', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', textAlign: 'center' }}>
-            <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>Contraseña reseteada</h3>
-            <p style={{ margin: 0, fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+          <div className="card mobile-modal-card u-maxw-420px u-w-100pct u-p-space-6 u-d-flex u-fd-column u-gap-space-3 u-ta-center">
+            <h3 className="u-m-0 u-fs-text-lg u-fw-bold">Contraseña reseteada</h3>
+            <p className="u-m-0 u-fs-text-sm u-c-color-text-secondary">
               Se le mandó un mail a <strong>{generatedPassword.email}</strong> con esta contraseña temporal. Es solo por si lo necesitás como respaldo:
             </p>
-            <div style={{
-              backgroundColor: 'var(--neutral-50)', border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-md)', padding: 'var(--space-3)',
-              fontSize: '20px', fontWeight: 'bold', letterSpacing: '2px', fontFamily: 'monospace'
-            }}>
+            <div className="u-bg-neutral-50 u-b-1px-solid-color-border u-r-radius-md u-p-space-3 u-fs-20px u-fw-bold u-ls-2px u-ff-monospace">
               {generatedPassword.password}
             </div>
             <button className="btn btn--primary" onClick={() => setGeneratedPassword(null)}>

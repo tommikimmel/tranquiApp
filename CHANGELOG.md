@@ -6,6 +6,114 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Día de la agenda en Inicio:** tocar un día del calendario mensual abre lo que hay ese día (turnos,
+  eventos de Google Calendar) con acceso a cada turno, a crear uno nuevo y a la vista diaria.
+- **Íconos nuevos en el menú del panel**, con variante rellena para la sección activa.
+- **Configuración inicial obligatoria:** mientras al profesional le falte algo para recibir turnos, Inicio es una
+  configuración paso a paso (datos, matrícula, cómo atiende, perfil público, agenda y cobro) en lugar del resumen.
+  Reemplaza a la ventana flotante "Verificación de perfil pendiente".
+- **Demo de cuenta recién habilitada** (`/demo/nueva`): el panel de un psiquiatra apenas paga el plan, sin
+  pacientes ni turnos, sin Mercado Pago ni Google conectados y con la matrícula pendiente de verificación. Desde la
+  banda de la demo se pasa de un escenario al otro.
+- **Chat desde Documentos solicitados:** botón "Mensaje" en cada documento para escribirle al paciente.
+- **Registro que dice exactamente qué falta:** resumen arriba y mensaje en cada campo, con foco en el primero.
+- **Tamaños accesibles:** ningún texto menor a 12 px, botones y campos de 44 px en pantallas táctiles y respeto
+  del tamaño de letra del navegador.
+- **Autoguardado en la configuración:** el perfil del profesional (Configuración) y "Mis datos" del paciente
+  (Mi Cuenta) se guardan solos mientras se editan, con un indicador de estado ("Guardando…", "Guardado" o
+  "No se pudo guardar · Reintentar") en lugar de los botones "Guardar". Un campo inválido muestra su error al
+  lado y ya no frena el guardado del resto. Hook reutilizable `useAutoguardado`
+  (ver `docs/specs/2026-12-22-autoguardado-configuracion.md`).
+- **Datos del paciente en la primera reserva:** el checkout pide solo lo que falta en la cuenta (apellido, sexo,
+  fecha de nacimiento, documento), lo guarda y después reserva. A partir del segundo turno no pide nada.
+
+- **Demo del panel de psiquiatras:** el botón "Probar panel" (landing y login) abre el panel con datos
+  ficticios de la "Dra. Laura Demo", sin registrarse. Todo corre en el navegador: nada llega al servidor, y las
+  acciones que salen de Tranqui (recetas, Mercado Pago, Google, cobros, soporte) muestran "En la demo no se…"
+  (ver `docs/specs/2026-12-22-demo-panel-psiquiatras.md`).
+
+### Cambiado
+
+- **Sistema visual nuevo (rediseño B0):**
+  - fuente del sistema en lugar de Sora e Inter, sin cargar Google Fonts;
+  - grises neutros y fondo #F5F5F7;
+  - botones planos, con el verde 600 como acento para que el texto blanco pase AA;
+  - sombras suaves y movimiento corto, que se apaga con `prefers-reduced-motion`.
+
+  Queda documentado en `DESIGN.md` y `PRODUCT.md`.
+- **Reserva y pago rediseñados (B3):**
+  - perfil, tipo de turno, calendario y horarios en paneles blancos sobre gris;
+  - el formulario "Tus datos" usa los campos del sistema; el prefijo +54 queda pegado al teléfono;
+  - avisos tintados;
+  - la tarjeta del profesional se comparte entre el buscador y la reserva (`tarjeta-profesional.css`).
+
+  Sin estilos en línea ni colores sueltos. Los textos y el flujo no cambian.
+- **Panel del paciente y del admin rediseñados (B5):**
+  - Mi Cuenta va directo sobre el gris, sin una tarjeta que envuelva a otras;
+  - Mis Turnos, Mi Receta, la ficha y la cancelación del turno, completar perfil, nueva
+    contraseña, términos y el portón del sitio comparten fondo y tarjeta de diálogo;
+  - en el admin, la navegación lateral sigue el estilo del panel del profesional, las
+    subpestañas son controles segmentados y los eventos de auditoría usan píldoras de color
+    en lugar de un borde lateral;
+  - las filas del buscador de pacientes y de los tickets del admin ahora son botones.
+
+  Los estilos en línea fijos pasan a utilidades con tokens (`styles/utilidades.css`); quedan en
+  línea solo los que dependen de datos (tamaño del avatar, colores de las series de los gráficos,
+  posición del tooltip, ancho de la barra del monotributo).
+- **Arreglo:** en celular, el menú de Mi Cuenta y el de Configuración bajaba 84 px y dejaba un
+  hueco arriba.
+- **La pantalla "Reactivar cuenta" se reemplaza por "Elegí tu plan":** el profesional con la
+  suscripción vencida ve la misma pantalla que al registrarse, con el título "Reactivá tu cuenta",
+  un texto de cuenta pausada y un botón "Reactivar por $X" en cada plan que lo lleva a Mercado
+  Pago. Se van el embudo de búsquedas, el bloque de zona reservada y la calculadora de altas.
+- **Panel del profesional y configuración rediseñados (B4):**
+  - barra lateral gris con la sección activa en blanco; header translúcido; tarjetas sin borde;
+  - el color marca el tipo de cosa: turnos en azul, eventos externos y presenciales en violeta,
+    pendientes en ámbar, urgencias en rojo; nada de bordes de color a un costado;
+  - agenda semanal y mensual, chat con pacientes y visitadores con burbujas, honorarios,
+    configuración, soporte, elegir plan y reactivar cuenta pasan a componentes compartidos
+    (`pildora`, `aviso-panel`, `dialogo`, `hoja`, que en celular es una hoja desde abajo);
+  - las filas que se tocan (pacientes, visitadores, tickets, alternadores) ahora son botones,
+    así que se pueden usar con teclado;
+
+  Sin estilos en línea salvo los que dependen de datos. Los textos y el comportamiento no cambian.
+- **El nombre "tranqui" junto al logo vuelve al verde de marca y a Sora Bold** (`--color-marca`,
+  #2FA84F; `--font-marca`) en el header, el acceso, la barra lateral, la reserva y las páginas
+  legales. Sora 700 es la única fuente que se carga de Google Fonts.
+- **Login, registro y banda de la demo rediseñados (B2):**
+  - hoja centrada sobre gris (en celular ocupa toda la pantalla);
+  - pestañas y profesión con el control segmentado del sistema;
+  - campos de 44 px con anillo de foco;
+  - avisos tintados, sin la raya al costado;
+  - la banda de la demo pasa a ser neutra y translúcida.
+
+  Los campos de formulario de toda la app toman el estilo nuevo. Los textos no cambian.
+- **Landing y buscador rediseñados (B1):**
+  - header translúcido;
+  - título grande y buscador en una sola pieza;
+  - controles segmentados para profesión y modalidad;
+  - garantías quietas en lugar de la marquesina;
+  - resultados sobre gris, con tarjetas sin borde;
+  - el próximo turno destacado en azul;
+  - las líneas de crisis en rojo en el pie.
+
+  Los textos y el funcionamiento no cambian. Los estilos inline de la landing pasaron a clases.
+- **Configuración sin recetas electrónicas por ahora:** se ocultan el sello y el código REFEPS y ya no se exigen.
+  La dirección se pide solo a quien atiende presencial. Se reactiva con `RECETAS_ELECTRONICAS_ACTIVAS`.
+- **Logo sin fondo negro:** el login, la pantalla de planes y la vista previa al compartir el link usan el
+  árbol con fondo transparente (o sobre blanco) en lugar del cuadrado negro.
+- **Registro simple:** crear la cuenta arranca eligiendo "Soy paciente" o "Soy profesional" y pide solo
+  nombre, apellido, email y contraseña. El profesional elige si es psicólogo/a o psiquiatra, y eso define su plan.
+  Las cuentas nuevas por Google ya no pasan por "Completá tu perfil".
+- **Landing:** el header muestra "Crear cuenta" en lugar de "Ayuda urgente"; las líneas de crisis pasan al pie y
+  a Ayuda / FAQ (ver `docs/specs/2026-12-22-registro-simple.md`).
+
+### Arreglado
+
+- **La demo completa (`/demo`) abría la configuración inicial en lugar del panel**, porque al perfil de ejemplo le faltaba la foto. Ahora tiene una imagen con sus iniciales y un test lo cuida.
+
 ## [v2.0.0] - 2026-12-02
 
 Primera versión con microservicios: notificaciones, chat, calendario, pagos, profesionales y turnos pasan a sus servicios al desplegar (fases 1 a 6); historia clínica, suscripciones e identidad quedan en el monolito hasta su corte (fases 7 a 9, ver `docs/entornos/produccion.md`). Requiere variables nuevas en `/srv/tranqui/.env` y cierra las sesiones abiertas al cargar `JWT_SECRET`.

@@ -77,8 +77,8 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
 
   if (loadingSession || loading) {
     return (
-      <div style={{ textAlign: 'center', padding: 'var(--space-20)' }}>
-        <div className="checkout-spinner" style={{ margin: '0 auto' }} />
+      <div className="checkout-cargando checkout-cargando--pagina" role="status" aria-label="Cargando">
+        <div className="checkout-spinner" />
       </div>
     )
   }

@@ -1,13 +1,11 @@
 import { useState, useEffect } from 'react'
 import { Icon } from './Icon'
 import { api } from '../api/api'
-import AddressMapPicker from './AddressMapPicker'
-import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useAlert } from '../context/AlertContext'
-import { OBRAS_SOCIALES } from '../constants/obrasSociales'
 import ChoosePlanView from './ChoosePlanView'
 import { GOOGLE_LOGIN_ENABLED } from '../constants/features'
+import { entrarDemo } from '../demo/modoDemo'
 
 interface LoginPageProps {
   onLoginSuccess: (user: any) => void
@@ -16,7 +14,7 @@ interface LoginPageProps {
 
 function IconMail({ size = 36 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, color: 'var(--color-primary)' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
       <rect x="2" y="4" width="20" height="16" rx="2" />
       <path d="M22 6l-10 7L2 6" />
     </svg>
@@ -25,7 +23,7 @@ function IconMail({ size = 36 }: { size?: number }) {
 
 function IconKey({ size = 36 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, color: 'var(--color-primary)' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
       <circle cx="7.5" cy="15.5" r="5.5" />
       <path d="M11.5 11.5L21 2M16 7l2 2M19 4l2 2" />
     </svg>
@@ -34,7 +32,7 @@ function IconKey({ size = 36 }: { size?: number }) {
 
 function IconLock({ size = 36 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, color: 'var(--color-primary)' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
       <rect x="3" y="11" width="18" height="11" rx="2" />
       <path d="M7 11V7a5 5 0 0 1 10 0v4" />
     </svg>
@@ -43,16 +41,50 @@ function IconLock({ size = 36 }: { size?: number }) {
 
 function IconPatient({ size = 26 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
       <circle cx="12" cy="8" r="4" />
       <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
     </svg>
   )
 }
 
+type CampoRegistro = 'profesion' | 'nombre' | 'apellido' | 'email' | 'password' | 'terminos'
+
+// Orden en que aparecen en el formulario: el resumen y el foco siguen este orden.
+const CAMPOS_REGISTRO: { campo: CampoRegistro; idCampo: string; nombre: string }[] = [
+  { campo: 'profesion', idCampo: 'registro-profesion-psicologo', nombre: 'Profesión' },
+  { campo: 'nombre', idCampo: 'registro-nombre', nombre: 'Nombre' },
+  { campo: 'apellido', idCampo: 'registro-apellido', nombre: 'Apellido' },
+  { campo: 'email', idCampo: 'registro-email', nombre: 'Email' },
+  { campo: 'password', idCampo: 'registro-password', nombre: 'Contraseña' },
+  { campo: 'terminos', idCampo: 'acceptedTermsRegister', nombre: 'Términos' },
+]
+
+// Lista todo lo que le falta a la contraseña (no solo la primera regla), para que se corrija de una vez.
+function faltantesPassword(pass: string): string[] {
+  const faltan: string[] = []
+  if (pass.length < 8) faltan.push(`al menos 8 caracteres (tiene ${pass.length})`)
+  if (!/[A-Z]/.test(pass)) faltan.push('una mayúscula')
+  if (!/[a-z]/.test(pass)) faltan.push('una minúscula')
+  if (!/[0-9]/.test(pass)) faltan.push('un número')
+  return faltan
+}
+
+function unirConY(partes: string[]): string {
+  return partes.length <= 1 ? partes.join('') : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
+}
+
+function Chevron({ hacia }: { hacia: 'izquierda' | 'derecha' }) {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points={hacia === 'derecha' ? '9 6 15 12 9 18' : '15 6 9 12 15 18'} />
+    </svg>
+  );
+}
+
 function IconStethoscope({ size = 26 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
       <path d="M4.5 3v6a4.5 4.5 0 0 0 9 0V3" />
       <path d="M8.5 13.5V17a5 5 0 0 0 10 0v-2" />
       <circle cx="18.5" cy="13" r="2" />
@@ -60,69 +92,41 @@ function IconStethoscope({ size = 26 }: { size?: number }) {
   )
 }
 
-function IconVideoCall({ size = 18 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
-      <polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" />
-    </svg>
-  )
-}
-
-function IconBuilding({ size = 18 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
-      <rect x="4" y="2" width="16" height="20" rx="1" />
-      <line x1="9" y1="7" x2="9" y2="7.01" /><line x1="15" y1="7" x2="15" y2="7.01" />
-      <line x1="9" y1="11" x2="9" y2="11.01" /><line x1="15" y1="11" x2="15" y2="11.01" />
-      <line x1="9" y1="15" x2="9" y2="15.01" /><line x1="15" y1="15" x2="15" y2="15.01" />
-      <path d="M9 22v-4h6v4" />
-    </svg>
-  )
-}
-
 function IconAlertTriangle({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" style={{ width: size, height: size, flexShrink: 0 }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" width={size} height={size} aria-hidden="true">
       <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
       <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
     </svg>
   )
 }
 
-function IconSparkle({ size = 14 }: { size?: number }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, flexShrink: 0 }}>
-      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.1 2.1M15.6 15.6l2.1 2.1M17.7 6.3l-2.1 2.1M8.4 15.6l-2.1 2.1" />
-    </svg>
-  )
-}
-
-const PROVINCIAS_ARGENTINA = [
-  "Buenos Aires", "CABA", "Catamarca", "Chaco", "Chubut", "Córdoba", "Corrientes",
-  "Entre Ríos", "Formosa", "Jujuy", "La Pampa", "La Rioja", "Mendoza", "Misiones",
-  "Neuquén", "Río Negro", "Salta", "San Juan", "San Luis", "Santa Cruz", "Santa Fe",
-  "Santiago del Estero", "Tierra del Fuego", "Tucumán"
-];
-
-const ESPECIALIDADES_GRUPOS = [
-  "Alergia e Inmunología", "Cardiología", "Dermatología", "Endocrinología y Nutrición",
-  "Gastroenterología / Hepatología", "Geriatria", "Hematología", "Infectología",
-  "Medicina Interna (Clínica Médica)", "Nefrología", "Neumonología", "Neurología",
-  "Oncología Médica", "Pediatría", "Psiquiatría", "Psiquiatría Infanto-Juvenil", "Reumatología"
-];
-
 export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
   useDocumentTitle('Iniciar sesión — Tranqui App')
   const { showAlert } = useAlert()
-  const [activeTab, setActiveTab] = useState<'login' | 'register' | 'verify' | 'forgot' | 'reset' | 'choose-plan'>('login')
-  const [role, setRole] = useState<'PACIENTE' | 'PSIQUIATRA'>('PACIENTE')
+  // "Crear cuenta" en la landing llega con ?registro: abre directo en el alta.
+  const [activeTab, setActiveTab] = useState<'login' | 'register' | 'verify' | 'forgot' | 'reset' | 'choose-plan'>(
+    () => new URLSearchParams(window.location.search).has('registro') ? 'register' : 'login'
+  )
+  // El alta arranca eligiendo el camino (paciente o profesional). Los enlaces directos
+  // ?registro&profesional (el "Crear mi cuenta" de la demo) y ?registro&paciente lo saltean.
+  const [role, setRole] = useState<'PACIENTE' | 'PSIQUIATRA'>(
+    () => new URLSearchParams(window.location.search).has('profesional') ? 'PSIQUIATRA' : 'PACIENTE'
+  )
+  const [pasoRegistro, setPasoRegistro] = useState<'elegir' | 'datos'>(() => {
+    const q = new URLSearchParams(window.location.search)
+    return q.has('profesional') || q.has('paciente') ? 'datos' : 'elegir'
+  })
+  const [profesion, setProfesion] = useState<'psicologo' | 'psiquiatra' | null>(null)
+  const elegirCamino = (camino: 'PACIENTE' | 'PSIQUIATRA') => {
+    setRole(camino)
+    setPasoRegistro('datos')
+  }
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   
-  const [regStep, setRegStep] = useState(1)
-  const [confirmPassword, setConfirmPassword] = useState('')
-  const [hasObraSocial, setHasObraSocial] = useState(false)
+  const [mostrarPassword, setMostrarPassword] = useState(false)
 
   // Login form state
   const [loginEmail, setLoginEmail] = useState('')
@@ -133,43 +137,10 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
   const [password, setPassword] = useState('')
   const [nombre, setNombre] = useState('')
   const [apellido, setApellido] = useState('')
-  const [sexo, setSexo] = useState('M')
-  const [fechaNacimiento, setFechaNacimiento] = useState('')
-  const [tipoDocumento, setTipoDocumento] = useState('DNI')
-  const [numeroDocumento, setNumeroDocumento] = useState('')
-  const [telefono, setTelefono] = useState('')
-
-  // Patient spec
-  const [obraSocial, setObraSocial] = useState('')
-  const [customObraSocial, setCustomObraSocial] = useState('')
-  const [numAfiliado, setNumAfiliado] = useState('')
-
-  // Pro spec
-  const [matricula, setMatricula] = useState('')
-  const [titulo, setTitulo] = useState('')
-  const [specialty, setSpecialty] = useState('')
-  const [cuil, setCuil] = useState('')
-  const [domicilioAtencion, setDomicilioAtencion] = useState('')
-  const [domicilioLat, setDomicilioLat] = useState<number | null>(null)
-  const [domicilioLng, setDomicilioLng] = useState<number | null>(null)
-  const [domicilioAtencionTorre, setDomicilioAtencionTorre] = useState('')
-  const [domicilioAtencionPiso, setDomicilioAtencionPiso] = useState('')
-  const [domicilioAtencionDepto, setDomicilioAtencionDepto] = useState('')
-  const [domicilioAtencionBarrio, setDomicilioAtencionBarrio] = useState('')
-  const [matriculaTipo, setMatriculaTipo] = useState('MN')
-  const [matriculaProvincia, setMatriculaProvincia] = useState('')
-  const [ofreceOnline, setOfreceOnline] = useState(true)
-  const [ofrecePresencial, setOfrecePresencial] = useState(false)
-  const [fotoUrl, setFotoUrl] = useState('')
   const [acceptedTerms, setAcceptedTerms] = useState(false)
-
-  // Subscription & Fiscal state (§6)
-  const [profession, setProfession] = useState<'psiquiatra' | 'psicologo' | 'otro'>('psiquiatra')
-  const [taxId, setTaxId] = useState('')
-  const [legalName, setLegalName] = useState('')
-  const [ivaConditionId, setIvaConditionId] = useState<number>(6) // 6 = Monotributo
-  const [fiscalAddress, setFiscalAddress] = useState('')
-  const [licenseDocumentUrl, setLicenseDocumentUrl] = useState('')
+  const [erroresReg, setErroresReg] = useState<Partial<Record<CampoRegistro, string>>>({})
+  const limpiarError = (campo: CampoRegistro) =>
+    setErroresReg(prev => (prev[campo] ? { ...prev, [campo]: undefined } : prev))
 
   // Email Verification State
   const [pendingEmail, setPendingEmail] = useState('')
@@ -205,24 +176,6 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
       setLoading(false)
     }
   }
-
-  // Precios del plan sugerido: siempre del catálogo real (los edita el admin), nunca hardcodeados.
-  const [preciosPlanes, setPreciosPlanes] = useState<Record<string, number>>({})
-  useEffect(() => {
-    let cancelado = false
-    Promise.resolve()
-      .then(() => api.getSubscriptionPlans())
-      .then((planes: any) => {
-        if (cancelado || !Array.isArray(planes)) return
-        const precios: Record<string, number> = {}
-        planes.forEach((p: any) => { if (p?.code && typeof p.priceArs === 'number') precios[p.code] = p.priceArs })
-        setPreciosPlanes(precios)
-      })
-      .catch(() => {})
-    return () => { cancelado = true }
-  }, [])
-  const precioPlan = (code: string) =>
-    preciosPlanes[code] != null ? ` ($${preciosPlanes[code].toLocaleString('es-AR')} ARS/mes)` : ''
 
   // Load Google Identity Services and (re)render the button every time the login tab's
   // <div id="google-signin-btn"> mounts. That div only exists while activeTab === 'login' —
@@ -290,167 +243,46 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
     }
   }
 
-  const totalSteps = role === 'PSIQUIATRA' || hasObraSocial ? 3 : 2;
-
-  const handleNextStep = () => {
-    if (regStep === 1) {
-      const cleanEmail = email.trim()
-      if (!cleanEmail || !password || !confirmPassword) {
-        showAlert('Por favor, completá todos los campos.', 'warning')
-        return
-      }
-      if (!EMAIL_REGEX.test(cleanEmail)) {
-        showAlert('Por favor, ingresá un formato de email válido.', 'warning')
-        return
-      }
-      const passErr = validatePassword(password)
-      if (passErr) {
-        showAlert(passErr, 'warning')
-        return
-      }
-      if (password !== confirmPassword) {
-        showAlert('Las contraseñas no coinciden.', 'warning')
-        return
-      }
-      setRegStep(2)
-    } else if (regStep === 2) {
-      if (!nombre || !apellido || !fechaNacimiento || !numeroDocumento || !telefono) {
-        showAlert('Por favor, completá todos los datos personales obligatorios.', 'warning')
-        return
-      }
-      const todayStr = new Date().toISOString().split('T')[0]
-      if (fechaNacimiento > todayStr || fechaNacimiento < '1900-01-01') {
-        showAlert('La fecha de nacimiento debe ser una fecha verídica (entre 1900 y hoy).', 'warning')
-        return
-      }
-      if (String(numeroDocumento).length < 7 || String(numeroDocumento).length > 8) {
-        showAlert('El número de documento debe tener entre 7 y 8 dígitos.', 'warning')
-        return
-      }
-      const cleanPhone = telefono.replace(/[^\d]/g, '')
-      if (cleanPhone.length < 8 || cleanPhone.length > 11) {
-        showAlert('El número de teléfono debe tener entre 8 y 11 dígitos.', 'warning')
-        return
-      }
-      if (totalSteps > 2) {
-        setRegStep(3)
-      }
-    }
-  }
-
-  const handlePrevStep = () => {
-    if (regStep > 1) {
-      setRegStep(regStep - 1)
-    }
-  }
-
   const handleFormRegister = async (e: React.FormEvent) => {
     e.preventDefault()
     const cleanEmail = email.trim().toLowerCase()
-    if (!EMAIL_REGEX.test(cleanEmail)) {
-      showAlert('Por favor, ingresá un formato de email válido.', 'warning')
+    const errores: Partial<Record<CampoRegistro, string>> = {}
+    if (role === 'PSIQUIATRA' && !profesion) errores.profesion = 'Elegí si sos psicólogo/a o psiquiatra.'
+    if (!nombre.trim()) errores.nombre = 'Falta tu nombre.'
+    if (!apellido.trim()) errores.apellido = 'Falta tu apellido.'
+    if (!cleanEmail) errores.email = 'Falta tu email.'
+    else if (!EMAIL_REGEX.test(cleanEmail)) errores.email = 'El email no es válido: tiene que tener @ y un dominio, por ejemplo nombre@gmail.com.'
+    if (!password) errores.password = 'Falta la contraseña.'
+    else {
+      const faltan = faltantesPassword(password)
+      if (faltan.length > 0) errores.password = `A la contraseña le falta ${unirConY(faltan)}.`
+    }
+    if (!acceptedTerms) errores.terminos = 'Tenés que aceptar los términos de servicio y la política de privacidad.'
+
+    setErroresReg(errores)
+    const primero = CAMPOS_REGISTRO.find(c => errores[c.campo])
+    if (primero) {
+      document.getElementById(primero.idCampo)?.focus()
       return
-    }
-
-    const passErr = validatePassword(password)
-    if (passErr) {
-      showAlert(passErr, 'warning')
-      return
-    }
-
-    if (password !== confirmPassword) {
-      showAlert('Las contraseñas no coinciden.', 'warning')
-      return
-    }
-
-    if (!cleanEmail || !password || !nombre || !apellido || !numeroDocumento || !telefono) {
-      showAlert('Por favor, completá los datos obligatorios.', 'warning')
-      return
-    }
-
-    if (!acceptedTerms) {
-      showAlert('Debés aceptar los términos y condiciones para registrarte.', 'warning')
-      return
-    }
-
-    const payload: any = {
-      email: cleanEmail,
-      password,
-      rol: role,
-      nombre,
-      apellido,
-      sexo,
-      fechaNacimiento,
-      tipoDocumento,
-      numeroDocumento: Number(numeroDocumento),
-      telefono: `+54 ${telefono.trim().replace(/^\+54\s*/, '')}`,
-      aceptaTerminos: acceptedTerms,
-    }
-
-    if (role === 'PACIENTE') {
-      if (hasObraSocial) {
-        const effectiveObraSocial = obraSocial === 'Otra' ? customObraSocial.trim() : obraSocial
-        if (!effectiveObraSocial || !numAfiliado) {
-          showAlert('Por favor, completá los datos de tu obra social.', 'warning')
-          return
-        }
-        payload.obraSocial = effectiveObraSocial
-        payload.numAfiliado = numAfiliado
-      } else {
-        payload.obraSocial = null
-        payload.numAfiliado = null
-      }
-    } else {
-      if (!titulo || !specialty || !matricula) {
-        showAlert('Por favor, completá los datos profesionales obligatorios.', 'warning')
-        return
-      }
-      if (!ofreceOnline && !ofrecePresencial) {
-        showAlert('Seleccioná al menos una modalidad de consulta (Online o Presencial).', 'warning')
-        return
-      }
-      if (!domicilioAtencion) {
-        showAlert('Indicá tu dirección profesional: QBI2/Innovamed la exige para emitir recetas electrónicas, incluso si atendés 100% online.', 'warning')
-        return
-      }
-      if (domicilioAtencion.trim().length < 8 || domicilioAtencion.trim().length > 140) {
-        showAlert('El domicilio de atención debe tener entre 8 y 140 caracteres. Usá el buscador y elegí una sugerencia en vez de pegar la dirección completa.', 'warning')
-        return
-      }
-      payload.matricula = matricula
-      payload.titulo = titulo
-      payload.specialty = specialty
-      payload.cuit = taxId.trim() || cuil.trim()
-      payload.cuil = (taxId.trim() || cuil.trim()) ? Number((taxId.trim() || cuil.trim()).replace(/[^\d]/g, '')) : null
-      payload.domicilioAtencion = domicilioAtencion
-      payload.domicilioLat = domicilioLat
-      payload.domicilioLng = domicilioLng
-      payload.domicilioAtencionTorre = ofrecePresencial ? domicilioAtencionTorre.trim() : ''
-      payload.domicilioAtencionPiso = ofrecePresencial ? domicilioAtencionPiso.trim() : ''
-      payload.domicilioAtencionDepto = ofrecePresencial ? domicilioAtencionDepto.trim() : ''
-      payload.domicilioAtencionBarrio = ofrecePresencial ? domicilioAtencionBarrio.trim() : ''
-      payload.matriculaTipo = matriculaTipo
-      payload.matriculaProvincia = matriculaProvincia
-      payload.matriculaNumero = Number(matricula)
-      payload.ofreceOnline = ofreceOnline
-      payload.ofrecePresencial = ofrecePresencial
-
-      // Plan Suscripciones (§6)
-      payload.profession = profession
-      payload.licenseType = matriculaTipo
-      payload.licenseNumber = matricula
-      payload.licenseJurisdiction = matriculaProvincia || 'Nacional'
-      payload.licenseDocumentUrl = licenseDocumentUrl || null
-      payload.taxIdType = 'CUIT'
-      payload.taxId = taxId.trim() || cuil.trim()
-      payload.legalName = legalName.trim() || `${nombre} ${apellido}`.trim()
-      payload.ivaConditionId = Number(ivaConditionId) || 6
-      payload.fiscalAddress = fiscalAddress.trim() || domicilioAtencion.trim()
     }
 
     setLoading(true)
     try {
-      await api.register(payload)
+      await api.register({
+        email: cleanEmail,
+        password,
+        rol: role,
+        nombre: nombre.trim(),
+        apellido: apellido.trim(),
+        aceptaTerminos: true,
+        // Define el plan (psicólogo: Consultorio; psiquiatra: Clínico, con recetas) y cómo aparece en el
+        // buscador. Sin esto el backend asume psiquiatra.
+        ...(role === 'PSIQUIATRA' && profesion ? {
+          profession: profesion,
+          titulo: profesion === 'psiquiatra' ? 'Médico/a Psiquiatra' : 'Lic. en Psicología',
+          specialty: profesion === 'psiquiatra' ? 'Psiquiatría' : 'Psicología Clínica',
+        } : {}),
+      })
       setPendingEmail(cleanEmail)
       if (role === 'PSIQUIATRA') {
         // Los profesionales ven el catálogo de planes antes que nada — recién al continuar pasan
@@ -568,6 +400,7 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
     return (
       <ChoosePlanView
         variant="post-register"
+        profession={profesion}
         onContinue={() => {
           showAlert('¡Registro exitoso! Enviamos un código de 6 dígitos a tu correo para activar tu cuenta.', 'success')
           setActiveTab('verify')
@@ -576,61 +409,22 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
     )
   }
 
+  const irA = (tab: typeof activeTab) => { setActiveTab(tab); setError(null); setSuccess(null); }
+
   return (
-    <div className="login-container" style={{
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      minHeight: '100vh',
-      backgroundColor: 'var(--color-bg)',
-      padding: 'var(--space-3)'
-    }}>
-      <div className="card" style={{
-        maxWidth: activeTab === 'register' ? '640px' : '440px',
-        width: '100%',
-        maxHeight: '94vh',
-        overflowY: 'auto',
-        padding: 'var(--space-3) var(--space-5)',
-        boxShadow: 'var(--shadow-lg)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-lg)',
-        backgroundColor: 'var(--color-surface)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-2)',
-        transition: 'max-width 0.3s ease-in-out'
-      }}>
+    <div className="login-container acceso">
+      <div className="acceso__tarjeta">
         {/* Back button */}
-        <button
-          type="button"
-          onClick={onBack}
-          style={{
-            alignSelf: 'flex-start',
-            background: 'none',
-            border: 'none',
-            cursor: 'pointer',
-            fontSize: 'var(--text-xs)',
-            color: 'var(--color-text-secondary)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--space-1)',
-            padding: 0,
-            marginBottom: 'var(--space-1)'
-          }}
-        >
+        <button type="button" onClick={onBack} className="acceso__volver">
           <Icon.ArrowLeft /> Volver a la página principal
         </button>
 
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-1)' }}>
-            <img src="/logoTranquiApp.webp" alt="Tranqui App" width={28} height={28} style={{ display: 'block' }} />
-            <span style={{ fontFamily: 'var(--font-heading)', fontSize: 'var(--text-xl)', fontWeight: 'bold', color: 'var(--color-primary)' }}>
-              Tranqui App
-            </span>
-          </div>
-          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
+        <div className="acceso__marca">
+          <img src="/tranqui-icon.png" alt="" width={48} height={50} className="acceso__logo" />
+          <span className="acceso__nombre">Tranqui App</span>
+          <p className="acceso__sub">
             {activeTab === 'login' && 'Ingresá a tu cuenta profesional o paciente'}
-            {activeTab === 'register' && 'Creá tu perfil en simples pasos'}
+            {activeTab === 'register' && 'Creá tu cuenta en un minuto'}
             {activeTab === 'verify' && 'Verificá tu correo electrónico'}
             {activeTab === 'forgot' && 'Recuperá el acceso a tu cuenta'}
             {activeTab === 'reset' && 'Creá tu nueva contraseña'}
@@ -638,45 +432,20 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
         </div>
 
         {(activeTab === 'login' || activeTab === 'register') && (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            backgroundColor: 'var(--neutral-100)',
-            borderRadius: 'var(--radius-md)',
-            padding: '3px',
-            marginTop: 'var(--space-1)'
-          }}>
+          <div className="segmentado acceso__pestanas" role="group" aria-label="Iniciar sesión o registrarse">
             <button
               type="button"
-              onClick={() => { setActiveTab('login'); setError(null); setSuccess(null); }}
-              style={{
-                padding: 'var(--space-2)',
-                border: 'none',
-                borderRadius: 'var(--radius-sm)',
-                cursor: 'pointer',
-                fontWeight: '600',
-                fontSize: '13px',
-                backgroundColor: activeTab === 'login' ? '#ffffff' : 'transparent',
-                color: activeTab === 'login' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                boxShadow: activeTab === 'login' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
-              }}
+              className="segmentado__opcion"
+              aria-pressed={activeTab === 'login'}
+              onClick={() => irA('login')}
             >
               Iniciar Sesión
             </button>
             <button
               type="button"
-              onClick={() => { setActiveTab('register'); setError(null); setSuccess(null); }}
-              style={{
-                padding: 'var(--space-2)',
-                border: 'none',
-                borderRadius: 'var(--radius-sm)',
-                cursor: 'pointer',
-                fontWeight: '600',
-                fontSize: '13px',
-                backgroundColor: activeTab === 'register' ? '#ffffff' : 'transparent',
-                color: activeTab === 'register' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                boxShadow: activeTab === 'register' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
-              }}
+              className="segmentado__opcion"
+              aria-pressed={activeTab === 'register'}
+              onClick={() => irA('register')}
             >
               Registrarse
             </button>
@@ -684,27 +453,15 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
         )}
 
         {error && (
-          <div role="alert" style={{
-            padding: '12px 14px',
-            backgroundColor: '#fef2f2',
-            color: '#991b1b',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: '13px',
-            border: '1px solid #fca5a5',
-            lineHeight: '1.4',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '10px'
-          }}>
-            <IconAlertTriangle size={16} />
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div role="alert" className="aviso-acceso aviso-acceso--error">
+            <IconAlertTriangle size={18} />
+            <div className="aviso-acceso__cuerpo">
               <div>{error}</div>
               {error.includes('verificar tu correo') && (
                 <button
                   type="button"
-                  className="btn btn--sm btn--primary"
-                  onClick={() => { setActiveTab('verify'); setError(null); setSuccess(null); }}
-                  style={{ alignSelf: 'flex-start', fontSize: '12px' }}
+                  className="btn btn--sm btn--primary aviso-acceso__accion"
+                  onClick={() => irA('verify')}
                 >
                   Ingresar código de verificación
                 </button>
@@ -714,22 +471,14 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
         )}
 
         {success && (
-          <div style={{
-            padding: 'var(--space-3) var(--space-4)',
-            backgroundColor: '#f0fdf4',
-            color: '#15803d',
-            borderRadius: 'var(--radius-sm)',
-            fontSize: 'var(--text-sm)',
-            border: '1px solid #bbf7d0',
-            lineHeight: 'var(--line-height-normal)'
-          }}>
+          <div role="status" className="aviso-acceso aviso-acceso--exito">
             {success}
           </div>
         )}
 
         {/* ── TAB 1: LOGIN ── */}
         {activeTab === 'login' && (
-          <form onSubmit={handleFormLogin} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          <form onSubmit={handleFormLogin} className="acceso__form">
             <div className="form-group">
               <label className="form-label" htmlFor="login-email">Email</label>
               <input
@@ -737,19 +486,17 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
                 type="email"
                 className="form-input"
                 placeholder="ejemplo@correo.com"
+                autoComplete="email"
+                inputMode="email"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 required
               />
             </div>
             <div className="form-group">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="acceso__fila-label">
                 <label className="form-label" htmlFor="login-password">Contraseña</label>
-                <button
-                  type="button"
-                  onClick={() => { setActiveTab('forgot'); setError(null); setSuccess(null); }}
-                  style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontSize: '12px', cursor: 'pointer', padding: 0 }}
-                >
+                <button type="button" className="acceso__link" onClick={() => irA('forgot')}>
                   ¿Olvidaste tu contraseña?
                 </button>
               </div>
@@ -758,580 +505,189 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
                 type="password"
                 className="form-input"
                 placeholder="********"
+                autoComplete="current-password"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 required
               />
             </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn btn--primary"
-              style={{ width: '100%', padding: '10px' }}
-            >
+            <button type="submit" disabled={loading} className="btn btn--primary btn--bloque">
               {loading ? 'Iniciando sesión...' : 'Iniciar Sesión'}
             </button>
 
             {GOOGLE_LOGIN_ENABLED && (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', margin: 'var(--space-2) 0' }}>
-                  <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--color-border)' }} />
-                  <span style={{ padding: '0 var(--space-3)', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>o ingresar con</span>
-                  <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--color-border)' }} />
-                </div>
-
-                <div id="google-signin-btn" style={{ display: 'flex', justifyContent: 'center' }} />
-                <p style={{ fontSize: '11px', color: 'var(--color-text-secondary)', textAlign: 'center', margin: 'var(--space-2) 0 0' }}>
+                <div className="acceso__separador"><span>o ingresar con</span></div>
+                <div id="google-signin-btn" className="acceso__google" />
+                <p className="acceso__legal">
                   Al continuar con Google, aceptás nuestra{' '}
-                  <a href="/privacidad" target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>
-                    Política de Privacidad
-                  </a>.
+                  <a href="/privacidad" target="_blank" rel="noreferrer">Política de Privacidad</a>.
                 </p>
               </>
             )}
+
+            <p className="login-demo">
+              ¿Sos profesional y querés ver el panel antes de registrarte?{' '}
+              <button type="button" className="login-demo__boton" onClick={() => entrarDemo()}>Probar panel</button>
+            </p>
           </form>
         )}
 
         {/* ── TAB 2: REGISTER ── */}
-        {activeTab === 'register' && (
-          <form onSubmit={handleFormRegister} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-1)' }}>
-              <span style={{ fontSize: 'var(--text-xs)', fontWeight: '600', color: 'var(--color-primary)' }}>
-                Paso {regStep} de {totalSteps}
-              </span>
-              <div style={{ display: 'flex', gap: '4px' }}>
-                {Array.from({ length: totalSteps }).map((_, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      width: '24px',
-                      height: '4px',
-                      borderRadius: '2px',
-                      backgroundColor: i + 1 <= regStep ? 'var(--color-primary)' : 'var(--neutral-200)',
-                      transition: 'background-color 0.2s'
-                    }}
-                  />
-                ))}
+        {activeTab === 'register' && pasoRegistro === 'elegir' && (
+          <div className="registro-paso registro-paso--elegir">
+            <h2 className="registro-titulo">¿Cómo vas a usar Tranqui?</h2>
+            <div className="registro-caminos">
+              <button type="button" className="registro-camino" onClick={() => elegirCamino('PACIENTE')}>
+                <span className="registro-camino__icono"><IconPatient size={22} /></span>
+                <span className="registro-camino__texto">
+                  <span className="registro-camino__nombre">Soy paciente</span>
+                  <span className="registro-camino__detalle">Busco un profesional y reservo turnos.</span>
+                </span>
+                <span className="registro-camino__flecha"><Chevron hacia="derecha" /></span>
+              </button>
+              <button type="button" className="registro-camino" onClick={() => elegirCamino('PSIQUIATRA')}>
+                <span className="registro-camino__icono"><IconStethoscope size={22} /></span>
+                <span className="registro-camino__texto">
+                  <span className="registro-camino__nombre">Soy profesional</span>
+                  <span className="registro-camino__detalle">Atiendo pacientes con Tranqui.</span>
+                </span>
+                <span className="registro-camino__flecha"><Chevron hacia="derecha" /></span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'register' && pasoRegistro === 'datos' && (
+          <form onSubmit={handleFormRegister} noValidate className="registro-paso registro-paso--datos">
+            <div className="registro-encabezado">
+              <h2 className="registro-titulo">{role === 'PACIENTE' ? 'Cuenta de paciente' : 'Cuenta de profesional'}</h2>
+              <button type="button" className="registro-volver" onClick={() => setPasoRegistro('elegir')}>
+                <Chevron hacia="izquierda" />Cambiar
+              </button>
+            </div>
+
+            {CAMPOS_REGISTRO.some(c => erroresReg[c.campo]) && (
+              <div className="registro-resumen-errores" role="alert">
+                <p className="registro-resumen-errores__titulo">Para crear la cuenta falta corregir:</p>
+                <ul>
+                  {CAMPOS_REGISTRO.filter(c => erroresReg[c.campo]).map(c => (
+                    <li key={c.campo}>
+                      <a href={`#${c.idCampo}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(c.idCampo)?.focus() }}>
+                        <strong>{c.nombre}:</strong> {erroresReg[c.campo]}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {role === 'PSIQUIATRA' && (
+              <div className="form-group">
+                <span className="form-label form-label--required" id="registro-profesion-label">Profesión</span>
+                <div className={`registro-profesion${erroresReg.profesion ? ' registro-profesion--error' : ''}`} role="radiogroup"
+                  aria-labelledby="registro-profesion-label" aria-invalid={!!erroresReg.profesion || undefined}
+                  aria-describedby={erroresReg.profesion ? 'registro-profesion-error' : undefined}>
+                  {([
+                    ['psicologo', 'Psicólogo/a'],
+                    ['psiquiatra', 'Psiquiatra'],
+                  ] as const).map(([valor, nombreProfesion]) => (
+                    <button
+                      key={valor}
+                      id={`registro-profesion-${valor}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={profesion === valor}
+                      className={`registro-profesion__opcion ${profesion === valor ? 'registro-profesion__opcion--activa' : ''}`}
+                      onClick={() => { setProfesion(valor); limpiarError('profesion') }}
+                    >
+                      {nombreProfesion}
+                    </button>
+                  ))}
+                </div>
+                {erroresReg.profesion && <span id="registro-profesion-error" className="registro-error-campo">{erroresReg.profesion}</span>}
+              </div>
+            )}
+
+            <div className="registro-nombre-apellido">
+              <div className="form-group">
+                <label className="form-label form-label--required" htmlFor="registro-nombre">Nombre</label>
+                <input id="registro-nombre" aria-invalid={!!erroresReg.nombre || undefined} aria-describedby={erroresReg.nombre ? 'registro-nombre-error' : undefined} type="text" className="form-input" autoComplete="given-name"
+                  value={nombre} onChange={(e) => { setNombre(e.target.value); limpiarError('nombre') }} required />
+                {erroresReg.nombre && <span id="registro-nombre-error" className="registro-error-campo">{erroresReg.nombre}</span>}
+              </div>
+              <div className="form-group">
+                <label className="form-label form-label--required" htmlFor="registro-apellido">Apellido</label>
+                <input id="registro-apellido" aria-invalid={!!erroresReg.apellido || undefined} aria-describedby={erroresReg.apellido ? 'registro-apellido-error' : undefined} type="text" className="form-input" autoComplete="family-name"
+                  value={apellido} onChange={(e) => { setApellido(e.target.value); limpiarError('apellido') }} required />
+                {erroresReg.apellido && <span id="registro-apellido-error" className="registro-error-campo">{erroresReg.apellido}</span>}
               </div>
             </div>
 
-            {regStep === 1 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                <div className="form-group">
-                  <label className="form-label form-label--required">Tipo de Usuario</label>
-                  <div className="role-select">
-                    <button
-                      type="button"
-                      className={`role-select__card ${role === 'PACIENTE' ? 'active' : ''}`}
-                      onClick={() => setRole('PACIENTE')}
-                    >
-                      <span className="role-select__icon"><IconPatient size={24} /></span>
-                      Paciente
-                    </button>
-                    <button
-                      type="button"
-                      className={`role-select__card ${role === 'PSIQUIATRA' ? 'active' : ''}`}
-                      onClick={() => setRole('PSIQUIATRA')}
-                    >
-                      <span className="role-select__icon"><IconStethoscope size={24} /></span>
-                      Profesional
-                    </button>
-                  </div>
-                </div>
+            <div className="form-group">
+              <label className="form-label form-label--required" htmlFor="registro-email">Email</label>
+              <input id="registro-email" aria-invalid={!!erroresReg.email || undefined} aria-describedby={erroresReg.email ? 'registro-email-error' : undefined} type="email" className="form-input" autoComplete="email" inputMode="email"
+                placeholder="ejemplo@correo.com" value={email} onChange={(e) => { setEmail(e.target.value); limpiarError('email') }} required />
+              {erroresReg.email && <span id="registro-email-error" className="registro-error-campo">{erroresReg.email}</span>}
+            </div>
 
-                <div className="form-group">
-                  <label className="form-label form-label--required">Email</label>
-                  <input
-                    type="email"
-                    className="form-input"
-                    placeholder="ejemplo@correo.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label form-label--required">Contraseña</label>
-                  <input
-                    type="password"
-                    className="form-input"
-                    placeholder="********"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label form-label--required">Confirmar Contraseña</label>
-                  <input
-                    type="password"
-                    className="form-input"
-                    placeholder="********"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <button type="button" className="btn btn--primary" onClick={handleNextStep} style={{ width: '100%', marginTop: 'var(--space-2)' }}>
-                  Siguiente <Icon.ArrowRight />
+            <div className="form-group">
+              <label className="form-label form-label--required" htmlFor="registro-password">Contraseña</label>
+              <div className="registro-password">
+                <input id="registro-password" aria-invalid={!!erroresReg.password || undefined} aria-describedby={erroresReg.password ? 'registro-password-error registro-password-ayuda' : 'registro-password-ayuda'} type={mostrarPassword ? 'text' : 'password'} className="form-input form-input--con-boton"
+                  autoComplete="new-password"
+                  value={password} onChange={(e) => { setPassword(e.target.value); limpiarError('password') }} required />
+                <button type="button" className="registro-ver-password"
+                  aria-label={mostrarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  aria-pressed={mostrarPassword} onClick={() => setMostrarPassword(v => !v)}>
+                  {mostrarPassword ? <Icon.EyeOff /> : <Icon.Eye />}
                 </button>
               </div>
-            )}
+              {erroresReg.password && <span id="registro-password-error" className="registro-error-campo">{erroresReg.password}</span>}
+              <span id="registro-password-ayuda" className="form-helper">Mínimo 8 caracteres, con una mayúscula, una minúscula y un número.</span>
+            </div>
 
-            {regStep === 2 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
-                  <div className="form-group">
-                    <label className="form-label form-label--required">Nombre</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={nombre}
-                      onChange={(e) => setNombre(e.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label form-label--required">Apellido</label>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={apellido}
-                      onChange={(e) => setApellido(e.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
+            <div className="form-group form-group--checkbox registro-terminos">
+              <input
+                id="acceptedTermsRegister"
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => { setAcceptedTerms(e.target.checked); limpiarError('terminos') }}
+                aria-invalid={!!erroresReg.terminos || undefined}
+                aria-describedby={erroresReg.terminos ? 'registro-terminos-error' : undefined}
+              />
+              <label htmlFor="acceptedTermsRegister">
+                Acepto los <a href="/terminos" target="_blank" rel="noreferrer">términos de servicio</a> y la{' '}
+                <a href="/privacidad" target="_blank" rel="noreferrer">política de privacidad</a> de Tranqui App.<span className="registro-requerido" aria-hidden="true"> *</span>
+              </label>
+            </div>
+            {erroresReg.terminos && <span id="registro-terminos-error" className="registro-error-campo registro-error-campo--terminos">{erroresReg.terminos}</span>}
 
-                <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
-                  <div className="form-group">
-                    <label className="form-label form-label--required">Sexo</label>
-                    <select className="form-select" value={sexo} onChange={(e) => setSexo(e.target.value)}>
-                      <option value="M">Masculino</option>
-                      <option value="F">Femenino</option>
-                      <option value="X">Otro / No especifica</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label form-label--required">Fecha de Nacimiento (DD/MM/AAAA)</label>
-                    <DateInputDDMMYYYY
-                      className="form-input"
-                      min="1900-01-01"
-                      max={new Date().toISOString().split('T')[0]}
-                      value={fechaNacimiento}
-                      onChange={setFechaNacimiento}
-                      required
-                    />
-                  </div>
-                </div>
+            <button type="submit" disabled={loading} className="btn btn--primary btn--bloque">
+              {loading ? 'Creando cuenta...' : 'Crear cuenta'}
+            </button>
 
-                <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 'var(--space-3)' }}>
-                  <div className="form-group">
-                    <label className="form-label form-label--required">Documento</label>
-                    <select className="form-select" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
-                      <option value="DNI">DNI</option>
-                      <option value="PASAPORTE">Pasaporte</option>
-                      <option value="LC">LC</option>
-                      <option value="LE">LE</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label form-label--required">Número</label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={8}
-                      className="form-input"
-                      placeholder="12345678"
-                      value={numeroDocumento}
-                      onChange={(e) => setNumeroDocumento(e.target.value.replace(/[^\d]/g, '').slice(0, 8))}
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="form-group">
-                  <label className="form-label form-label--required">Teléfono móvil</label>
-                  <div className="phone-input">
-                    <span className="phone-input__prefix">+54</span>
-                    <input
-                      type="tel"
-                      className="form-input phone-input__field"
-                      placeholder="1112345678"
-                      maxLength={11}
-                      value={telefono.replace(/^\+54\s*/, '')}
-                      onChange={(e) => setTelefono(e.target.value.replace(/[^\d]/g, '').slice(0, 11))}
-                      required
-                    />
-                  </div>
-                </div>
-
-                {role === 'PACIENTE' && (
-                  <div className="form-group">
-                    <label className={`check-chip ${hasObraSocial ? 'active' : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={hasObraSocial}
-                        onChange={(e) => setHasObraSocial(e.target.checked)}
-                      />
-                      Tengo Cobertura / Obra Social o Prepaga
-                    </label>
-                  </div>
-                )}
-
-                {totalSteps <= 2 && (
-                  <div className="form-group form-group--checkbox" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                    <input
-                      id="acceptedTermsRegisterStep2"
-                      type="checkbox"
-                      checked={acceptedTerms}
-                      onChange={(e) => setAcceptedTerms(e.target.checked)}
-                      style={{ marginTop: '3px' }}
-                    />
-                    <label htmlFor="acceptedTermsRegisterStep2" style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.4', cursor: 'pointer' }}>
-                      Acepto los <a href="/terminos" target="_blank" rel="noreferrer">términos de servicio</a> y la{' '}
-                      <a href="/privacidad" target="_blank" rel="noreferrer">política de privacidad</a> de Tranqui App.
-                    </label>
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
-                  <button type="button" className="btn btn--ghost" onClick={handlePrevStep} style={{ flex: 1 }}>
-                    <Icon.ArrowLeft /> Anterior
-                  </button>
-                  {totalSteps > 2 ? (
-                    <button type="button" className="btn btn--primary" onClick={handleNextStep} style={{ flex: 1 }}>
-                      Siguiente <Icon.ArrowRight />
-                    </button>
-                  ) : (
-                    <button type="submit" disabled={loading || !acceptedTerms} className="btn btn--primary" style={{ flex: 1 }}>
-                      {loading ? 'Creando cuenta...' : 'Finalizar Registro'}
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {regStep === 3 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                {role === 'PACIENTE' ? (
-                  <>
-                    <div className="form-group">
-                      <label className="form-label form-label--required">Obra Social / Prepaga</label>
-                      <select
-                        className="form-select"
-                        value={OBRAS_SOCIALES.includes(obraSocial) ? obraSocial : (obraSocial ? 'Otra' : '')}
-                        onChange={(e) => {
-                          const val = e.target.value
-                          setObraSocial(val)
-                          if (val !== 'Otra') {
-                            setCustomObraSocial('')
-                          }
-                        }}
-                        required
-                      >
-                        <option value="">Seleccionar Obra Social...</option>
-                        {OBRAS_SOCIALES.map((os) => (
-                          <option key={os} value={os}>{os}</option>
-                        ))}
-                      </select>
-                    </div>
-                    {(obraSocial === 'Otra' || (!OBRAS_SOCIALES.includes(obraSocial) && obraSocial !== '')) && (
-                      <div className="form-group">
-                        <label className="form-label form-label--required">Nombre de tu Obra Social</label>
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="Ej: OSAPM, Mutualidad, etc."
-                          value={customObraSocial || (OBRAS_SOCIALES.includes(obraSocial) ? '' : obraSocial)}
-                          onChange={(e) => {
-                            setCustomObraSocial(e.target.value)
-                            setObraSocial('Otra')
-                          }}
-                          required
-                        />
-                      </div>
-                    )}
-                    <div className="form-group">
-                      <label className="form-label form-label--required">Número de Afiliado</label>
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="Ej: 123456789/01"
-                        value={numAfiliado}
-                        onChange={(e) => setNumAfiliado(e.target.value)}
-                        required
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    {/* 1. Profesión y Plan Asociado (§6) */}
-                    <div className="form-group">
-                      <label className="form-label form-label--required">Profesión Principal</label>
-                      <select
-                        className="form-select"
-                        value={profession}
-                        onChange={(e) => {
-                          const prof = e.target.value as any
-                          setProfession(prof)
-                          if (prof === 'psiquiatra') {
-                            setTitulo('Médico Psiquiatra')
-                            setSpecialty('Psiquiatría')
-                          } else if (prof === 'psicologo') {
-                            setTitulo('Licenciado en Psicología')
-                            setSpecialty('Psicología Clínica')
-                          }
-                        }}
-                        required
-                      >
-                        <option value="psiquiatra">Médico Psiquiatra (Emisión de Recetas Electrónicas Oficiales QBI2)</option>
-                        <option value="psicologo">Licenciado en Psicología (Consultorio y Turnos)</option>
-                        <option value="otro">Otro Profesional de la Salud Mental</option>
-                      </select>
-                    </div>
-
-                    {/* Banner informativo de Plan y Cupos */}
-                    <div style={{ padding: '10px 14px', backgroundColor: 'var(--green-50)', border: '1px solid var(--green-200)', borderRadius: 'var(--radius-sm)', fontSize: '12px', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                      <span style={{ color: 'var(--color-primary)', marginTop: '2px' }}><IconSparkle size={14} /></span>
-                      <span><strong>Plan sugerido para tu profesión:</strong>{' '}
-                      {profession === 'psiquiatra' ? (
-                        <span>
-                          <strong>Plan Clínico{precioPlan('clinico')}</strong> · Incluye módulo oficial de Recetas Electrónicas QBI2 con psicofármacos y firma digital.
-                        </span>
-                      ) : (
-                        <span>
-                          <strong>Plan Consultorio{precioPlan('consultorio')}</strong> · Incluye adquisición de pacientes por zona geográfica, agenda y turnero online.
-                        </span>
-                      )}
-                      </span>
-                    </div>
-
-                    <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
-                      <div className="form-group">
-                        <label className="form-label form-label--required">Título Profesional</label>
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder={profession === 'psiquiatra' ? 'Médico Psiquiatra' : 'Lic. en Psicología'}
-                          value={titulo}
-                          onChange={(e) => setTitulo(e.target.value)}
-                          required
-                        />
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label form-label--required">Especialidad</label>
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="Psiquiatría Adultos / TCC / etc."
-                          value={specialty}
-                          onChange={(e) => setSpecialty(e.target.value)}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 'var(--space-2)' }}>
-                      <div className="form-group">
-                        <label className="form-label form-label--required">Tipo Matrícula</label>
-                        <select className="form-select" value={matriculaTipo} onChange={(e) => setMatriculaTipo(e.target.value)}>
-                          <option value="MN">MN - Matrícula Nacional</option>
-                          <option value="MP">MP - Matrícula Provincial</option>
-                          <option value="MP_psico">MP - Colegio de Psicólogos</option>
-                        </select>
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label form-label--required">Provincia / Jurisdicción</label>
-                        <select className="form-select" value={matriculaProvincia} onChange={(e) => setMatriculaProvincia(e.target.value)} required>
-                          <option value="">Provincia...</option>
-                          {PROVINCIAS_ARGENTINA.map((p) => (
-                            <option key={p} value={p}>{p}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="form-group">
-                        <label className="form-label form-label--required">N° Matrícula</label>
-                        <input
-                          type="text"
-                          className="form-input"
-                          placeholder="123456"
-                          value={matricula}
-                          onChange={(e) => setMatricula(e.target.value.replace(/[^\d]/g, '').slice(0, 10))}
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    {/* 2. Datos Fiscales Obligatorios ARCA RG 5616 (§6) */}
-                    <div style={{ padding: '12px', backgroundColor: '#F9FAFB', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-sm)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-                      <strong style={{ fontSize: '13px', color: 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 21h18M3 10h18M5 10v11M9 10v11M15 10v11M19 10v11M12 2 2 7h20z"/></svg>
-                        Datos Fiscales ARCA (Facturación Electrónica RG 5616)
-                      </strong>
-
-                      <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
-                        <div className="form-group">
-                          <label className="form-label form-label--required">CUIT / CUIL Fiscal</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="20123456789"
-                            maxLength={11}
-                            value={taxId || cuil}
-                            onChange={(e) => {
-                              const val = e.target.value.replace(/[^\d]/g, '').slice(0, 11)
-                              setTaxId(val)
-                              setCuil(val)
-                            }}
-                            required
-                          />
-                        </div>
-
-                        <div className="form-group">
-                          <label className="form-label form-label--required">Razón Social / Nombre Fiscal</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="Nombre como figura en AFIP/ARCA"
-                            value={legalName || (nombre ? `${nombre} ${apellido}` : '')}
-                            onChange={(e) => setLegalName(e.target.value)}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
-                        <div className="form-group">
-                          <label className="form-label form-label--required">Condición frente al IVA</label>
-                          <select
-                            className="form-select"
-                            value={ivaConditionId}
-                            onChange={(e) => setIvaConditionId(Number(e.target.value))}
-                          >
-                            <option value={6}>Responsable Monotributo</option>
-                            <option value={1}>IVA Responsable Inscripto</option>
-                            <option value={4}>IVA Sujeto Exento</option>
-                          </select>
-                        </div>
-
-                        <div className="form-group">
-                          <label className="form-label form-label--required">Domicilio Fiscal</label>
-                          <input
-                            type="text"
-                            className="form-input"
-                            placeholder="Domicilio registrado en ARCA"
-                            value={fiscalAddress || domicilioAtencion}
-                            onChange={(e) => setFiscalAddress(e.target.value)}
-                            required
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
-                      <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                        <label className="form-label form-label--required">Modalidades de Atención</label>
-                        <div style={{ display: 'flex', gap: 'var(--space-3)', marginTop: '4px' }}>
-                          <label className={`check-chip check-chip--auto ${ofreceOnline ? 'active' : ''}`}>
-                            <input type="checkbox" checked={ofreceOnline} onChange={(e) => setOfreceOnline(e.target.checked)} />
-                            <span className="check-chip__icon"><IconVideoCall size={16} /></span> Online / Telemedicina
-                          </label>
-                          <label className={`check-chip check-chip--auto ${ofrecePresencial ? 'active' : ''}`}>
-                            <input type="checkbox" checked={ofrecePresencial} onChange={(e) => setOfrecePresencial(e.target.checked)} />
-                            <span className="check-chip__icon"><IconBuilding size={16} /></span> Presencial
-                          </label>
-                        </div>
-                      </div>
-
-                      <div className="form-group" style={{ gridColumn: 'span 2' }}>
-                        <label className="form-label form-label--required">
-                          {ofrecePresencial ? 'Domicilio de Atención Presencial' : 'Dirección Profesional'}
-                        </label>
-                        {!ofrecePresencial && (
-                          <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '0 0 6px' }}>
-                            QBI2/Innovamed exige un domicilio profesional para emitir recetas electrónicas
-                            aunque atiendas 100% online (puede ser tu domicilio particular; no se muestra a pacientes).
-                          </p>
-                        )}
-                        <AddressMapPicker
-                          direccion={domicilioAtencion}
-                          onDireccionChange={setDomicilioAtencion}
-                          lat={domicilioLat}
-                          lng={domicilioLng}
-                          onLocationChange={(lat: number, lng: number) => {
-                            setDomicilioLat(lat)
-                            setDomicilioLng(lng)
-                          }}
-                        />
-                      </div>
-
-                      {ofrecePresencial && (
-                        <>
-                          <div className="form-group">
-                            <label className="form-label" htmlFor="reg-domicilio-torre">Torre</label>
-                            <input id="reg-domicilio-torre" className="form-input" type="text" maxLength={50} placeholder="Ej: B" value={domicilioAtencionTorre} onChange={(e) => setDomicilioAtencionTorre(e.target.value)} />
-                          </div>
-                          <div className="form-group">
-                            <label className="form-label" htmlFor="reg-domicilio-piso">Piso</label>
-                            <input id="reg-domicilio-piso" className="form-input" type="text" maxLength={20} placeholder="Ej: 3" value={domicilioAtencionPiso} onChange={(e) => setDomicilioAtencionPiso(e.target.value)} />
-                          </div>
-                          <div className="form-group">
-                            <label className="form-label" htmlFor="reg-domicilio-depto">Depto</label>
-                            <input id="reg-domicilio-depto" className="form-input" type="text" maxLength={20} placeholder="Ej: A" value={domicilioAtencionDepto} onChange={(e) => setDomicilioAtencionDepto(e.target.value)} />
-                          </div>
-                          <div className="form-group">
-                            <label className="form-label" htmlFor="reg-domicilio-barrio">Barrio</label>
-                            <input id="reg-domicilio-barrio" className="form-input" type="text" maxLength={100} placeholder="Ej: Nueva Córdoba" value={domicilioAtencionBarrio} onChange={(e) => setDomicilioAtencionBarrio(e.target.value)} />
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </>
-                )}
-
-                <div className="form-group form-group--checkbox" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
-                  <input
-                    id="acceptedTermsRegisterStep3"
-                    type="checkbox"
-                    checked={acceptedTerms}
-                    onChange={(e) => setAcceptedTerms(e.target.checked)}
-                    style={{ marginTop: '3px' }}
-                  />
-                  <label htmlFor="acceptedTermsRegisterStep3" style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.4', cursor: 'pointer' }}>
-                    Acepto los <a href="/terminos" target="_blank" rel="noreferrer">términos de servicio</a> y la{' '}
-                    <a href="/privacidad" target="_blank" rel="noreferrer">política de privacidad</a> de Tranqui App.
-                  </label>
-                </div>
-
-                <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
-                  <button type="button" className="btn btn--ghost" onClick={handlePrevStep} style={{ flex: 1 }}>
-                    <Icon.ArrowLeft /> Anterior
-                  </button>
-                  <button type="submit" disabled={loading || !acceptedTerms} className="btn btn--primary" style={{ flex: 1 }}>
-                    {loading ? 'Creando cuenta...' : 'Finalizar Registro'}
-                  </button>
-                </div>
-              </div>
+            {role === 'PACIENTE' ? (
+              <p className="form-helper registro-pie">
+                Tu DNI y tu obra social te los pedimos recién cuando reserves tu primer turno.
+              </p>
+            ) : (
+              <p className="form-helper registro-pie">
+                Después elegís tu plan y completás tu matrícula y tu perfil desde el panel.{' '}
+                <button type="button" className="login-demo__boton" onClick={() => entrarDemo()}>Probar panel</button>
+              </p>
             )}
           </form>
         )}
 
         {/* ── TAB 3: VERIFY EMAIL ── */}
         {activeTab === 'verify' && (
-          <form onSubmit={handleVerifyEmail} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div style={{ textAlign: 'center', padding: '10px 0' }}>
-              <div style={{ display: 'inline-flex', padding: '12px', backgroundColor: '#e0f2fe', borderRadius: '50%', marginBottom: '8px' }}>
-                <IconMail size={32} />
-              </div>
-              <h3 style={{ margin: '4px 0', fontSize: '16px', color: 'var(--color-primary)' }}>Confirmación de Email</h3>
-              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: '1.4' }}>
-                Ingresá el código de 6 dígitos enviado a tu casilla:
-              </p>
-              <div style={{ backgroundColor: '#f1f5f9', padding: '8px 12px', borderRadius: '8px', border: '1px solid #e2e8f0', marginTop: '8px', fontSize: '13px', fontWeight: 'bold', color: '#1e293b', wordBreak: 'break-all' }}>
+          <form onSubmit={handleVerifyEmail} className="acceso__form">
+            <div className="acceso__cabecera">
+              <span className="acceso__icono acceso__icono--azul"><IconMail size={28} /></span>
+              <h3 className="acceso__titulo">Confirmación de Email</h3>
+              <p className="acceso__texto">Ingresá el código de 6 dígitos enviado a tu casilla:</p>
+              <div className="acceso__email">
                 {pendingEmail || loginEmail || email || 'tu casilla de correo'}
               </div>
             </div>
@@ -1341,34 +697,26 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
               <input
                 id="verify-code"
                 type="text"
-                className="form-input"
+                className="form-input form-input--codigo"
                 placeholder="123456"
                 maxLength={6}
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 value={verifyCode}
                 onChange={(e) => setVerifyCode(e.target.value)}
-                style={{ textAlign: 'center', fontSize: '20px', letterSpacing: '6px', fontWeight: 'bold' }}
                 required
               />
             </div>
 
-            <button type="submit" disabled={loading} className="btn btn--primary" style={{ width: '100%', padding: '10px' }}>
+            <button type="submit" disabled={loading} className="btn btn--primary btn--bloque">
               {loading ? 'Verificando...' : 'Verificar y Activar Cuenta'}
             </button>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
-              <button
-                type="button"
-                onClick={handleResendCode}
-                disabled={loading}
-                style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontSize: '12px', cursor: 'pointer', padding: 0, fontWeight: '600' }}
-              >
+            <div className="acceso__links">
+              <button type="button" onClick={handleResendCode} disabled={loading} className="acceso__link">
                 {loading ? 'Enviando...' : 'Reenviar código'}
               </button>
-              <button
-                type="button"
-                onClick={() => { setActiveTab('login'); }}
-                style={{ background: 'none', border: 'none', color: 'var(--color-text-secondary)', fontSize: '12px', cursor: 'pointer', padding: 0 }}
-              >
+              <button type="button" onClick={() => { setActiveTab('login'); }} className="acceso__link acceso__link--gris">
                 Volver a Iniciar Sesión
               </button>
             </div>
@@ -1377,13 +725,11 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
 
         {/* ── TAB 4: FORGOT PASSWORD ── */}
         {activeTab === 'forgot' && (
-          <form onSubmit={handleForgotPassword} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div style={{ textAlign: 'center', padding: '10px 0' }}>
-              <div style={{ display: 'inline-flex', padding: '12px', backgroundColor: '#eff6ff', borderRadius: '50%', marginBottom: '8px' }}>
-                <IconKey size={32} />
-              </div>
-              <h3 style={{ margin: '4px 0', fontSize: '16px', color: 'var(--color-primary)' }}>Recuperar Contraseña</h3>
-              <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: '1.4' }}>
+          <form onSubmit={handleForgotPassword} className="acceso__form">
+            <div className="acceso__cabecera">
+              <span className="acceso__icono acceso__icono--azul"><IconKey size={28} /></span>
+              <h3 className="acceso__titulo">Recuperar Contraseña</h3>
+              <p className="acceso__texto">
                 Ingresá la dirección de correo con la que te registraste para enviarte un código de recuperación.
               </p>
             </div>
@@ -1395,21 +741,19 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
                 type="email"
                 className="form-input"
                 placeholder="ejemplo@correo.com"
+                autoComplete="email"
+                inputMode="email"
                 value={forgotEmail}
                 onChange={(e) => setForgotEmail(e.target.value)}
                 required
               />
             </div>
 
-            <button type="submit" disabled={loading} className="btn btn--primary" style={{ width: '100%', padding: '10px' }}>
+            <button type="submit" disabled={loading} className="btn btn--primary btn--bloque">
               {loading ? 'Enviando...' : 'Enviar Código de Recuperación'}
             </button>
 
-            <button
-              type="button"
-              onClick={() => { setActiveTab('login'); }}
-              style={{ background: 'none', border: 'none', color: 'var(--color-text-secondary)', fontSize: '12px', cursor: 'pointer', padding: 0, textAlign: 'center' }}
-            >
+            <button type="button" onClick={() => { setActiveTab('login'); }} className="acceso__link acceso__link--gris acceso__link--centro">
               <Icon.ArrowLeft /> Volver a Iniciar Sesión
             </button>
           </form>
@@ -1417,15 +761,11 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
 
         {/* ── TAB 5: RESET PASSWORD ── */}
         {activeTab === 'reset' && (
-          <form onSubmit={handleResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <div style={{ textAlign: 'center', padding: '6px 0' }}>
-              <div style={{ display: 'inline-flex', padding: '12px', backgroundColor: '#f0fdf4', borderRadius: '50%', marginBottom: '8px' }}>
-                <IconLock size={32} />
-              </div>
-              <h3 style={{ margin: '4px 0', fontSize: '16px', color: 'var(--color-primary)' }}>Restablecer Contraseña</h3>
-              <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
-                Ingresá el código de 6 dígitos recibido y definí tu nueva clave.
-              </p>
+          <form onSubmit={handleResetPassword} className="acceso__form">
+            <div className="acceso__cabecera">
+              <span className="acceso__icono"><IconLock size={28} /></span>
+              <h3 className="acceso__titulo">Restablecer Contraseña</h3>
+              <p className="acceso__texto">Ingresá el código de 6 dígitos recibido y definí tu nueva clave.</p>
             </div>
 
             <div className="form-group">
@@ -1433,22 +773,25 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
               <input
                 id="reset-code"
                 type="text"
-                className="form-input"
+                className="form-input form-input--codigo"
                 placeholder="123456"
                 maxLength={6}
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 value={resetCode}
                 onChange={(e) => setResetCode(e.target.value)}
-                style={{ textAlign: 'center', fontSize: '18px', letterSpacing: '4px', fontWeight: 'bold' }}
                 required
               />
             </div>
 
             <div className="form-group">
-              <label className="form-label form-label--required">Nueva Contraseña</label>
+              <label className="form-label form-label--required" htmlFor="reset-password">Nueva Contraseña</label>
               <input
+                id="reset-password"
                 type="password"
                 className="form-input"
                 placeholder="********"
+                autoComplete="new-password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
@@ -1456,30 +799,28 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
             </div>
 
             <div className="form-group">
-              <label className="form-label form-label--required">Confirmar Nueva Contraseña</label>
+              <label className="form-label form-label--required" htmlFor="reset-password-confirmar">Confirmar Nueva Contraseña</label>
               <input
+                id="reset-password-confirmar"
                 type="password"
                 className="form-input"
                 placeholder="********"
+                autoComplete="new-password"
                 value={confirmNewPassword}
                 onChange={(e) => setConfirmNewPassword(e.target.value)}
                 required
               />
             </div>
 
-            <div style={{ backgroundColor: '#f8fafc', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', fontSize: '11px', color: '#64748b' }}>
+            <p className="acceso__nota">
               <strong>Requisitos:</strong> Mínimo 8 caracteres, al menos una mayúscula, una minúscula y un número.
-            </div>
+            </p>
 
-            <button type="submit" disabled={loading} className="btn btn--primary" style={{ width: '100%', padding: '10px', marginTop: '4px' }}>
+            <button type="submit" disabled={loading} className="btn btn--primary btn--bloque">
               {loading ? 'Restableciendo...' : 'Restablecer Contraseña'}
             </button>
 
-            <button
-              type="button"
-              onClick={() => { setActiveTab('login'); }}
-              style={{ background: 'none', border: 'none', color: 'var(--color-text-secondary)', fontSize: '12px', cursor: 'pointer', padding: 0, textAlign: 'center' }}
-            >
+            <button type="button" onClick={() => { setActiveTab('login'); }} className="acceso__link acceso__link--gris acceso__link--centro">
               <Icon.ArrowLeft /> Cancelar y volver a Iniciar Sesión
             </button>
           </form>

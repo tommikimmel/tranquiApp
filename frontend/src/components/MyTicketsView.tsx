@@ -5,7 +5,7 @@ import { useAlert } from '../context/AlertContext'
 
 function IconClose({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" width={size} height={size} aria-hidden="true">
       <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
     </svg>
   )
@@ -112,80 +112,52 @@ export default function MyTicketsView({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      backdropFilter: 'blur(4px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 9999,
-      padding: 'var(--space-4)'
-    }}>
-      <div className="card mobile-modal-card" style={{
-        maxWidth: '600px',
-        width: '100%',
-        maxHeight: '85vh',
-        overflow: 'hidden',
-        position: 'relative',
-        padding: 'var(--space-6)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-4)'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', paddingBottom: 'var(--space-3)' }}>
-          <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>
+    <div className="dialogo-fondo">
+      <div className="mobile-modal-card tickets" role="dialog" aria-modal="true" aria-labelledby="tickets-titulo">
+        <div className="modal-form__cabecera">
+          <h3 className="dialogo__titulo" id="tickets-titulo">
             {view === 'detail' && selected ? selected.asunto : view === 'new' ? 'Nuevo ticket' : 'Mis Tickets'}
           </h3>
-          <button onClick={onClose} className="btn btn--ghost btn--sm mobile-modal-close" style={{ fontSize: '16px', padding: '4px' }}><IconClose /></button>
+          <button onClick={onClose} className="hoja__cerrar mobile-modal-close" aria-label="Cerrar"><IconClose /></button>
         </div>
 
         {view === 'list' && (
           <>
             <button
               type="button"
-              className="btn btn--primary btn--sm"
-              style={{ alignSelf: 'flex-start' }}
+              className="btn btn--primary btn--sm alinear-inicio"
               onClick={() => setView('new')}
             >
               + Nuevo ticket
             </button>
             {loading ? (
-              <div style={{ textAlign: 'center', padding: 'var(--space-8)' }}><div className="checkout-spinner" style={{ margin: 'auto' }} /></div>
+              <div className="panel-cargando" role="status"><div className="checkout-spinner" /></div>
             ) : tickets.length === 0 ? (
-              <p style={{ textAlign: 'center', color: 'var(--color-text-secondary)', padding: 'var(--space-6)' }}>
+              <p className="inicio-vacio">
                 No tenés tickets abiertos. Si tenés una consulta o un problema, creá uno nuevo.
               </p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', overflowY: 'auto' }}>
+              <div className="tickets__lista">
                 {tickets.map((t) => {
                   const e = ESTADO_LABEL[t.estado] || { label: t.estado, cls: 'badge--neutral' }
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={t.id}
                       onClick={() => abrirDetalle(t.id)}
-                      style={{
-                        padding: 'var(--space-3)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 'var(--radius-md)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '4px'
-                      }}
+                      className="tickets__item"
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: 'var(--text-sm)' }}>{t.asunto}</strong>
-                        <span className={`badge ${e.cls}`} style={{ fontSize: '9px' }}>{e.label}</span>
+                      <div className="fila-entre">
+                        <strong className="texto-sm-fuerte">{t.asunto}</strong>
+                        <span className={`badge ${e.cls}`}>{e.label}</span>
                       </div>
                       {t.ultimoMensaje && (
-                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <div className="tickets__ultimo">
                           {t.ultimoMensaje}
                         </div>
                       )}
-                      <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{formatFecha(t.fechaActualizacion)}</div>
-                    </div>
+                      <div className="tickets__fecha">{formatFecha(t.fechaActualizacion)}</div>
+                    </button>
                   )
                 })}
               </div>
@@ -194,15 +166,15 @@ export default function MyTicketsView({ onClose }: { onClose: () => void }) {
         )}
 
         {view === 'new' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <button className="btn btn--ghost btn--sm" style={{ alignSelf: 'flex-start' }} onClick={() => setView('list')}><Icon.ArrowLeft /> Volver</button>
+          <div className="pila pila--3">
+            <button className="btn btn--ghost btn--sm alinear-inicio" onClick={() => setView('list')}><Icon.ArrowLeft /> Volver</button>
             <div>
-              <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: '4px' }}>Asunto</label>
-              <input className="form-input" value={asunto} onChange={(e) => setAsunto(e.target.value)} placeholder="Ej: Problema con un pago" style={{ width: '100%' }} />
+              <label className="form-label" htmlFor="ticket-asunto">Asunto</label>
+              <input id="ticket-asunto" className="form-input" value={asunto} onChange={(e) => setAsunto(e.target.value)} placeholder="Ej: Problema con un pago" />
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: '4px' }}>Mensaje</label>
-              <textarea className="form-input" value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={5} placeholder="Contanos qué necesitás..." style={{ width: '100%', resize: 'vertical' }} />
+              <label className="form-label" htmlFor="ticket-mensaje">Mensaje</label>
+              <textarea id="ticket-mensaje" className="form-input textarea-vertical" value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={5} placeholder="Contanos qué necesitás..." />
             </div>
             <button className="btn btn--primary" disabled={sending} onClick={handleCrearTicket}>
               {sending ? 'Enviando...' : 'Enviar ticket'}
@@ -211,45 +183,39 @@ export default function MyTicketsView({ onClose }: { onClose: () => void }) {
         )}
 
         {view === 'detail' && selected && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', flex: 1, minHeight: 0 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="tickets__detalle">
+            <div className="fila-entre">
               <button className="btn btn--ghost btn--sm" onClick={() => { setView('list'); cargarLista() }}><Icon.ArrowLeft /> Volver</button>
               {(() => { const e = ESTADO_LABEL[selected.estado] || { label: selected.estado, cls: 'badge--neutral' }; return (
-                <span className={`badge ${e.cls}`} style={{ fontSize: '9px' }}>{e.label}</span>
+                <span className={`badge ${e.cls}`}>{e.label}</span>
               ) })()}
             </div>
-            <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', padding: 'var(--space-2)' }}>
+            <div className="tickets__mensajes">
               {selected.mensajes.map((m: any) => (
-                <div key={m.id} style={{ display: 'flex', justifyContent: m.deAdmin ? 'flex-start' : 'flex-end' }}>
-                  <div style={{
-                    maxWidth: '75%',
-                    padding: 'var(--space-2) var(--space-3)',
-                    borderRadius: 'var(--radius-md)',
-                    backgroundColor: m.deAdmin ? 'var(--neutral-100)' : 'var(--color-primary)',
-                    color: m.deAdmin ? 'var(--color-text-primary)' : 'white',
-                  }}>
-                    <div style={{ fontSize: '10px', opacity: 0.8, marginBottom: '2px' }}>
+                <div key={m.id} className={`chat-mensaje${m.deAdmin ? '' : ' chat-mensaje--mio'}`}>
+                  <div>
+                    <div className="chat-mensaje__autor">
                       {m.deAdmin ? `Soporte · ${m.autorNombre}` : 'Vos'} · {formatFecha(m.fechaEnvio)}
                     </div>
-                    <div style={{ fontSize: 'var(--text-sm)', whiteSpace: 'pre-wrap' }}>{m.contenido}</div>
+                    <div className="chat-mensaje__texto">{m.contenido}</div>
                   </div>
                 </div>
               ))}
               <div ref={messagesEndRef} />
             </div>
             {selected.estado === 'RESUELTO' && (
-              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', textAlign: 'center', margin: 0 }}>
+              <p className="nota tickets__resuelto">
                 Este ticket está resuelto. Si escribís un mensaje, se vuelve a abrir.
               </p>
             )}
-            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <div className="fila">
               <input
-                className="form-input chat-reply-input"
+                className="form-input chat-reply-input crece"
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !sending) handleResponder() }}
                 placeholder={selected.estado === 'RESUELTO' ? 'Reabrir con un nuevo mensaje...' : 'Escribí tu mensaje...'}
-                style={{ flex: 1 }}
+                aria-label="Mensaje"
               />
               <button className="btn btn--primary btn--sm" disabled={sending || !reply.trim()} onClick={handleResponder}>
                 {selected.estado === 'RESUELTO' ? 'Reabrir' : 'Enviar'}

@@ -321,7 +321,7 @@ export default function FeesServicesView({
             <div className="honorarios-nombre">
               {t.label || 'Servicio sin nombre'}
               {!t.enabled && (
-                <span className="tenue" style={{ fontSize: '13px', color: '#617268', fontWeight: 'normal' }}>
+                <span className="tenue">
                   {' · oculto'}
                 </span>
               )}
@@ -329,7 +329,7 @@ export default function FeesServicesView({
             <div className="honorarios-chips">
               <span className="honorarios-chip">{t.obraSocial || 'Particular'}</span>
               {t.requiereAgenda === false && (
-                <span className="honorarios-chip" style={{ background: '#ECFDF5', color: '#065F46', border: '1px solid #A7F3D0' }}>
+                <span className="honorarios-chip honorarios-chip--verde">
                   {t.esReceta ? 'Receta' : 'Documento'}
                 </span>
               )}
@@ -352,7 +352,7 @@ export default function FeesServicesView({
             )}
           </div>
 
-          <div style={{ color: '#617268', marginLeft: '6px', display: 'flex', alignItems: 'center' }}>
+          <div className="honorarios-chevron">
             {openTariffId === t.id ? (
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2"><path d="m18 15-6-6-6 6"/></svg>
             ) : (
@@ -498,7 +498,7 @@ export default function FeesServicesView({
                 <label>Modalidad de atención</label>
                 {isPricingExp ? (
                   <div>
-                    <div className="honorarios-campos" style={{ paddingTop: '4px' }}>
+                    <div className="honorarios-campos honorarios-campos--arriba">
                       <div className="honorarios-campo-angosto">
                         <label htmlFor={`pres-${t.id}`}>Presencial (ARS)</label>
                         <input
@@ -524,8 +524,7 @@ export default function FeesServicesView({
                     </div>
                     <button
                       type="button"
-                      className="btn btn--secondary btn--sm"
-                      style={{ marginTop: '10px' }}
+                      className="btn btn--secondary btn--sm honorarios-virtual-btn"
                       onClick={() => togglePricingExpanded(t.id)}
                     >
                       Usar un precio único
@@ -536,7 +535,6 @@ export default function FeesServicesView({
                     type="button"
                     className="btn btn--secondary btn--sm"
                     onClick={() => togglePricingExpanded(t.id)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     Cobrar distinto si es virtual
@@ -565,7 +563,7 @@ export default function FeesServicesView({
                 >
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg>
                 </button>
-                <span className="tenue" style={{ fontSize: '13px', color: '#617268', marginLeft: '6px' }}>
+                <span className="tenue tenue--aire">
                   {categoryIdx + 1} de {categoryList.length}
                 </span>
               </div>
@@ -591,7 +589,7 @@ export default function FeesServicesView({
                   Eliminar
                 </button>
               </div>
-              <span style={{ fontSize: '13px', color: '#227A3C', display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: '500' }}>
+              <span className="honorarios-ok">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>
                 Listo para guardar
               </span>
@@ -603,8 +601,8 @@ export default function FeesServicesView({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-      <div className="card" style={{ overflow: 'visible' }}>
+    <div className="pila">
+      <div className="card card--visible">
         {/* Header */}
         <div className="honorarios-cabecera">
           <div>
@@ -619,7 +617,6 @@ export default function FeesServicesView({
               className={`btn btn--secondary btn--sm ${showBulkAdjust ? 'active' : ''}`}
               onClick={() => setShowBulkAdjust(!showBulkAdjust)}
               aria-expanded={showBulkAdjust}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
               Ajustar precios
@@ -628,7 +625,6 @@ export default function FeesServicesView({
               type="button"
               className="btn btn--secondary btn--sm"
               onClick={() => setShowPatientPreview(true)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
               Ver como paciente
@@ -638,7 +634,6 @@ export default function FeesServicesView({
               className="btn btn--primary btn--sm"
               onClick={handleSave}
               disabled={saving}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 'bold' }}
             >
               <SaveIcon size={14} /> {saving ? 'Guardando...' : 'Guardar honorarios'}
             </button>
@@ -711,7 +706,7 @@ export default function FeesServicesView({
                 <option value={1}>sin redondear</option>
               </select>
             </div>
-            <div className="honorarios-ajuste-lin" style={{ marginTop: '14px' }}>
+            <div className="honorarios-ajuste-lin honorarios-ajuste-lin--aire">
               <button
                 type="button"
                 className="btn btn--primary btn--sm"
@@ -731,7 +726,7 @@ export default function FeesServicesView({
               >
                 Cancelar
               </button>
-              <span className="tenue" style={{ fontSize: '13px', color: '#617268', marginLeft: '6px' }}>
+              <span className="tenue tenue--aire">
                 {bulkPct == null
                   ? 'Elegí un porcentaje para ver el resultado en la lista'
                   : (firstValidTariff
@@ -760,7 +755,7 @@ export default function FeesServicesView({
                 />
               </div>
               {tariffSearch && (
-                <span className="tenue" style={{ fontSize: '13px', color: '#617268' }}>
+                <span className="tenue">
                   {filteredConsultas.length + filteredDocs.length} de {vivos.length}
                 </span>
               )}
@@ -768,7 +763,7 @@ export default function FeesServicesView({
           )}
 
           {/* Section 1: Consultas */}
-          <div className="honorarios-seccion" style={{ marginTop: 0 }}>
+          <div className="honorarios-seccion honorarios-seccion--primera">
             <div className="honorarios-seccion-tit">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>
               <h2>Consultas</h2>
@@ -815,9 +810,9 @@ export default function FeesServicesView({
               <div className="honorarios-lista">
                 {archivados.map(t => (
                   <div key={t.id} className="honorarios-fila">
-                    <div className="honorarios-resumen" style={{ cursor: 'default' }}>
+                    <div className="honorarios-resumen honorarios-resumen--fijo">
                       <div className="honorarios-datos">
-                        <div className="honorarios-nombre" style={{ color: '#5D7166' }}>{t.label}</div>
+                        <div className="honorarios-nombre honorarios-nombre--apagado">{t.label}</div>
                         <div className="honorarios-chips">
                           <span className="honorarios-chip">{money(t.price)}</span>
                         </div>
@@ -850,28 +845,28 @@ export default function FeesServicesView({
         {/* Quick Suggestions / Add Service Shortcuts */}
         <div className="honorarios-sugeridos">
           {showAddTariff ? (
-            <div style={{ width: '100%', display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+            <div className="honorarios-alta">
               <input
-                className="form-input"
                 type="text"
                 placeholder="Nombre del servicio (ej. Consulta domiciliaria)"
                 value={newTariffName}
                 onChange={(e) => setNewTariffName(e.target.value)}
-                style={{ flex: 1, minWidth: '200px' }}
+                aria-label="Nombre del servicio"
+                className="form-input honorarios-alta__nombre"
               />
               <input
-                className="form-input"
                 type="text"
                 placeholder="Valor ARS (ej: 90k)"
                 value={newTariffPrice}
                 onChange={(e) => setNewTariffPrice(e.target.value)}
-                style={{ width: '140px' }}
+                aria-label="Valor en pesos"
+                className="form-input honorarios-alta__precio"
               />
               <select
-                className="form-input"
                 value={newTariffObraSocial}
                 onChange={(e) => setNewTariffObraSocial(e.target.value)}
-                style={{ width: '170px' }}
+                aria-label="Obra social"
+                className="form-input honorarios-alta__obra"
               >
                 <option value="">Particular</option>
                 {OBRAS_SOCIALES.filter(os => os !== 'Otra').map((os) => (
@@ -893,23 +888,21 @@ export default function FeesServicesView({
                 type="button"
                 className="btn btn--secondary btn--sm"
                 onClick={() => setShowAddTariff(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               >
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 Agregar servicio
               </button>
               {frecuentesSugeridos.length > 0 && (
                 <>
-                  <span className="tenue" style={{ fontSize: '13px', color: '#617268', margin: '0 4px 0 8px' }}>
+                  <span className="tenue tenue--entre">
                     Frecuentes:
                   </span>
                   {frecuentesSugeridos.map(item => (
                     <button
                       key={item.label}
                       type="button"
-                      className="btn btn--ghost btn--sm"
+                      className="btn btn--sm honorarios-frecuente"
                       onClick={() => addTariff(item.label, item.price, '', item.tipo)}
-                      style={{ background: '#fff', border: '1px solid #CFDBD2', borderRadius: 'var(--radius-md)' }}
                     >
                       {item.label}
                     </button>
@@ -921,52 +914,46 @@ export default function FeesServicesView({
         </div>
 
         {/* Bottom Save & Note */}
-        <div style={{ marginTop: 'var(--space-6)', display: 'flex', alignItems: 'center', gap: 'var(--space-4)' }}>
+        <div className="honorarios-pie">
           <button className="btn btn--primary" onClick={handleSave} disabled={saving} id="btn-save-tariffs">
             {saving ? 'Guardando...' : 'Guardar honorarios'}
           </button>
-          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+          <span className="honorarios-pie__nota">
             Tranqui es 100% libre de comisiones, por lo que recibís la totalidad de tus honorarios.
           </span>
         </div>
 
         {/* Patient Preview Modal */}
         {showPatientPreview && (
-          <div style={{
-            position: 'fixed', inset: 0,
-            backgroundColor: 'rgba(22, 49, 31, 0.45)',
-            backdropFilter: 'blur(3px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: '20px', zIndex: 9999
-          }}>
-            <div className="card mobile-modal-card mobile-modal-card--flush" style={{ maxWidth: '480px', width: '100%', maxHeight: '86vh', overflowY: 'auto', padding: 0 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', padding: '18px 22px 14px', borderBottom: '1px solid var(--color-border)' }}>
+          <div className="dialogo-fondo dialogo-fondo--hoja">
+            <div className="hoja hoja--angosta mobile-modal-card mobile-modal-card--flush" role="dialog" aria-modal="true" aria-labelledby="vista-paciente-titulo">
+              <div className="hoja__cabecera">
                 <div>
-                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 'bold', fontFamily: 'var(--font-heading)' }}>Lo que ve el paciente</h3>
-                  <p style={{ margin: '4px 0 0', fontSize: '12.5px', color: 'var(--color-text-secondary)' }}>Al reservar un turno, en este orden</p>
+                  <h3 className="hoja__titulo" id="vista-paciente-titulo">Lo que ve el paciente</h3>
+                  <p className="hoja__subtitulo">Al reservar un turno, en este orden</p>
                 </div>
                 <button className="btn btn--ghost btn--sm mobile-modal-close" onClick={() => setShowPatientPreview(false)} aria-label="Cerrar"><Icon.X /></button>
               </div>
-              <div style={{ padding: '18px 22px' }}>
+              <div className="hoja__cuerpo hoja__cuerpo--lista">
                 {vivos.filter((t: any) => t.enabled).length === 0 ? (
-                  <p style={{ textAlign: 'center', color: 'var(--color-text-secondary)', padding: '20px 0' }}>
+                  <p className="inicio-vacio">
                     No tenés servicios habilitados actualmente.
                   </p>
                 ) : (
                   vivos.filter((t: any) => t.enabled).map((t: any) => (
-                    <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 0', borderBottom: '1px solid var(--color-border)' }}>
+                    <div key={t.id} className="vista-servicio">
                       <div>
-                        <div style={{ fontWeight: '600', fontSize: '14px', color: 'var(--color-text-primary)' }}>{t.label}</div>
-                        <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                        <div className="vista-servicio__nombre">{t.label}</div>
+                        <div className="vista-servicio__tipo">
                           {t.obraSocial || 'Particular'} · {t.requiereAgenda === false ? (t.esReceta ? 'Receta' : 'Documento') : 'Consulta'}
                         </div>
                       </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={{ fontWeight: '700', fontSize: '15px', color: 'var(--color-primary)' }}>
+                      <div className="vista-servicio__precios">
+                        <div className="vista-servicio__precio">
                           {money(t.price)}
                         </div>
                         {expandedPricingIds.has(t.id) && t.precioOnline != null && (
-                          <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                          <div className="vista-servicio__tipo">
                             {money(t.precioOnline)} virtual
                           </div>
                         )}

@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { useAutoguardado } from '../hooks/useAutoguardado'
+import EstadoGuardado from './EstadoGuardado'
 import '../styles/privacy.css'
 
 type MiCuentaTab = 'datos' | 'suscripcion' | 'password' | 'notificaciones' | 'privacidad' | 'eliminar'
@@ -14,86 +16,86 @@ type MiCuentaTab = 'datos' | 'suscripcion' | 'password' | 'notificaciones' | 'pr
 // need to import from App.tsx's private Icon object.
 const MCIcon = {
   User: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
     </svg>
   ),
   CreditCard: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" />
     </svg>
   ),
   Lock: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
     </svg>
   ),
   Bell: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" width={size} height={size}>
       <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.73 21a2 2 0 0 1-3.46 0" />
     </svg>
   ),
   Shield: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
     </svg>
   ),
   Trash: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
       <line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" />
     </svg>
   ),
   Phone: ({ size = 14 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
     </svg>
   ),
   CalendarIcon: ({ size = 14 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
     </svg>
   ),
   IdCard: ({ size = 14 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <rect x="2" y="5" width="20" height="14" rx="2" /><circle cx="8.5" cy="12" r="2" /><line x1="14" y1="10" x2="19" y2="10" /><line x1="14" y1="14" x2="19" y2="14" />
     </svg>
   ),
   HeartPulse: ({ size = 14 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M20.42 4.58a5.4 5.4 0 0 0-7.65 0l-.77.78-.77-.78a5.4 5.4 0 0 0-7.65 0C1.46 6.7 1.33 10.28 4 13l8 8 8-8c2.67-2.72 2.54-6.3.42-8.42z" />
       <polyline points="4 11 7 11 9 8 11 14 13 11 16 11" />
     </svg>
   ),
   Mail: ({ size = 14 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <rect x="2" y="4" width="20" height="16" rx="2" /><polyline points="2 6 12 13 22 6" />
     </svg>
   ),
   Save: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
       <polyline points="17 21 17 13 7 13 7 21" /><polyline points="7 3 7 8 15 8" />
     </svg>
   ),
   Key: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <circle cx="7.5" cy="15.5" r="5.5" /><path d="M21 2l-9.6 9.6M15.5 7.5L18 10M13 10l2.5 2.5" />
     </svg>
   ),
   AlertTriangle: ({ size = 16 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" width={size} height={size}>
       <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
       <line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" />
     </svg>
   ),
   Download: ({ size = 14 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
     </svg>
   ),
   ExternalLink: ({ size = 14 }: { size?: number } = {}) => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size}>
       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" />
     </svg>
   ),
@@ -111,8 +113,8 @@ const TABS: { id: MiCuentaTab; label: string; Icon: (props?: { size?: number }) 
 // Small helper so field labels can carry a leading icon without repeating this markup everywhere.
 function FieldLabel({ htmlFor, icon, children }: { htmlFor: string; icon: React.JSX.Element; children: ReactNode }) {
   return (
-    <label className="form-label" htmlFor={htmlFor} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-      <span style={{ color: 'var(--color-text-secondary)', display: 'inline-flex' }}>{icon}</span>
+    <label className="form-label u-d-flex u-ai-center u-gap-6px" htmlFor={htmlFor}>
+      <span className="u-c-color-text-secondary u-d-inline-flex">{icon}</span>
       {children}
     </label>
   )
@@ -141,7 +143,6 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
   const [tieneObraSocial, setTieneObraSocial] = useState(false)
   const [obraSocial, setObraSocial] = useState('')
   const [numAfiliado, setNumAfiliado] = useState('')
-  const [savingDatos, setSavingDatos] = useState(false)
 
   // Password form state
   const [currentPassword, setCurrentPassword] = useState('')
@@ -225,25 +226,35 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
     }
   }
 
-  const handleSaveDatos = async () => {
-    setSavingDatos(true)
-    try {
-      const updated = await api.actualizarMiCuenta({
-        ...cuenta,
-        nombre, apellido, telefono, sexo,
-        fechaNacimiento: fechaNacimiento || null,
-        tipoDocumento,
-        numeroDocumento: numeroDocumento ? Number(numeroDocumento) : null,
-        obraSocial: tieneObraSocial ? obraSocial : null,
-        numAfiliado: tieneObraSocial ? numAfiliado : null,
-      })
+  // "Mis datos" se guarda solo (ver useAutoguardado). No se habilita hasta tener la cuenta cargada:
+  // si no, el primer llenado del formulario contaría como un cambio y se mandaría de vuelta.
+  const datosPersonales = {
+    nombre, apellido, telefono, sexo,
+    fechaNacimiento: fechaNacimiento || null,
+    tipoDocumento,
+    numeroDocumento: numeroDocumento ? Number(numeroDocumento) : null,
+    obraSocial: tieneObraSocial ? obraSocial : null,
+    numAfiliado: tieneObraSocial ? numAfiliado : null,
+  }
+  const autoguardadoDatos = useAutoguardado({
+    valores: datosPersonales,
+    habilitado: !loading && cuenta != null,
+    inmediatos: ['sexo', 'fechaNacimiento', 'tipoDocumento', 'obraSocial', 'numAfiliado'],
+    guardar: async (datos) => {
+      const updated = await api.actualizarMiCuenta({ ...cuenta, ...datos })
       setCuenta(updated)
       onUserUpdated?.((prev: any) => ({ ...prev, nombre: updated.nombre, telefono: updated.telefono }))
-      showAlert('Tus datos se guardaron correctamente', 'success')
-    } catch (err: any) {
-      showAlert(err.message || 'No pudimos guardar tus datos. Intentá de nuevo.', 'error')
-    } finally {
-      setSavingDatos(false)
+    },
+  })
+
+  const cambiarTab = (tab: MiCuentaTab) => {
+    void autoguardadoDatos.guardarAhora()
+    setActiveTab(tab)
+  }
+
+  const handleBlurDatos = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      void autoguardadoDatos.guardarAhora()
     }
   }
 
@@ -331,8 +342,8 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
   if (loading) {
     return (
       <div className="privacy-page">
-        <div className="privacy-page__main" style={{ textAlign: 'center' }}>
-          <div className="checkout-spinner" style={{ margin: '0 auto var(--space-4)' }} />
+        <div className="privacy-page__main u-ta-center">
+          <div className="checkout-spinner u-m-0-auto-space-4" />
         </div>
       </div>
     )
@@ -351,7 +362,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
       </header>
 
       <main className="privacy-page__main">
-        <div className="privacy-doc" style={{ maxWidth: '900px' }}>
+        <div className="privacy-doc privacy-doc--panel u-maxw-900px">
           <h1>Mi Cuenta</h1>
           <p className="privacy-doc__updated">Gestioná tus datos personales, tu contraseña y tus preferencias.</p>
 
@@ -362,7 +373,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                   key={id}
                   type="button"
                   className={`settings-submenu-item ${activeTab === id ? 'active' : ''}`}
-                  onClick={() => setActiveTab(id)}
+                  onClick={() => cambiarTab(id)}
                   aria-current={activeTab === id ? 'true' : undefined}
                 >
                   <span className="settings-submenu-icon"><TabIcon /></span>
@@ -375,27 +386,25 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
 
             <div className="settings-content">
               {activeTab === 'datos' && (
-                <div className="card">
-                  <div className="card__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+                <div className="card" onBlurCapture={handleBlurDatos}>
+                  <div className="card__header u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-space-3">
                     <div>
-                      <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <h2 className="card__title u-d-flex u-ai-center u-gap-8px">
                         <MCIcon.User size={18} /> Datos personales
                       </h2>
-                      <p className="card__subtitle" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <p className="card__subtitle u-d-flex u-ai-center u-gap-6px">
                         <MCIcon.Mail /> {cuenta?.email}
                       </p>
                     </div>
-                    <button className="btn btn--primary btn--sm" onClick={handleSaveDatos} disabled={savingDatos} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 'bold' }}>
-                      <MCIcon.Save size={14} /> {savingDatos ? 'Guardando...' : 'Guardar cambios'}
-                    </button>
+                    <EstadoGuardado estado={autoguardadoDatos.estado} mensajeError={autoguardadoDatos.mensajeError} onReintentar={() => void autoguardadoDatos.reintentar()} />
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', marginTop: 'var(--space-5)' }}>
+                  <div className="u-d-flex u-fd-column u-gap-space-6 u-mt-space-5">
                   <div>
-                  <div className="settings-section-label" style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: '0 0 var(--space-3)' }}>
+                  <div className="settings-section-label u-d-flex u-ai-center u-gap-6px u-m-0-0-space-3">
                     <MCIcon.User size={13} /> Información personal
                   </div>
-                  <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-5)' }}>
+                  <div className="stack-mobile-grid u-d-grid u-gtc-1fr-1fr u-gap-space-5">
                     <div className="form-group">
                       <FieldLabel htmlFor="mc-nombre" icon={<MCIcon.User size={13} />}>Nombre</FieldLabel>
                       <input id="mc-nombre" className="form-input" type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} />
@@ -425,10 +434,10 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                   </div>
 
                   <div>
-                  <div className="settings-section-label" style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: '0 0 var(--space-3)' }}>
+                  <div className="settings-section-label u-d-flex u-ai-center u-gap-6px u-m-0-0-space-3">
                     <MCIcon.IdCard size={13} /> Documento de identidad
                   </div>
-                  <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-5)' }}>
+                  <div className="stack-mobile-grid u-d-grid u-gtc-1fr-1fr u-gap-space-5">
                     <div className="form-group">
                       <FieldLabel htmlFor="mc-tipo-doc" icon={<MCIcon.IdCard />}>Tipo de documento</FieldLabel>
                       <select id="mc-tipo-doc" className="form-input" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
@@ -447,29 +456,18 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                   </div>
 
                   <div>
-                  <div className="settings-section-label" style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: '0 0 var(--space-3)' }}>
+                  <div className="settings-section-label u-d-flex u-ai-center u-gap-6px u-m-0-0-space-3">
                     <MCIcon.HeartPulse size={13} /> Obra social
                   </div>
-                  <div
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-4)',
-                      background: 'var(--neutral-50)', border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-md)', padding: 'var(--space-4)',
-                    }}
+                  <div className="u-d-flex u-ai-center u-jc-space-between u-gap-space-4 u-bg-neutral-50 u-b-1px-solid-color-border u-r-radius-md u-p-space-4"
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <span style={{
-                        width: '34px', height: '34px', borderRadius: 'var(--radius-sm)',
-                        background: tieneObraSocial ? 'var(--color-primary)' : 'var(--neutral-100)',
-                        color: tieneObraSocial ? 'white' : 'var(--color-primary-hover)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                        transition: 'background var(--transition-fast), color var(--transition-fast)',
-                      }}>
+                    <div className="u-d-flex u-ai-center u-gap-10px">
+                      <span className={`obra-social-icono${tieneObraSocial ? ' obra-social-icono--activa' : ''}`}>
                         <MCIcon.HeartPulse size={18} />
                       </span>
                       <div>
-                        <strong style={{ fontSize: 'var(--text-sm)' }}>¿Tenés obra social o prepaga?</strong>
-                        <p style={{ margin: '4px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                        <strong className="u-fs-text-sm">¿Tenés obra social o prepaga?</strong>
+                        <p className="u-m-4px-0-0 u-fs-text-xs u-c-color-text-secondary">
                           Activá esta opción solo si contás con cobertura médica.
                         </p>
                       </div>
@@ -481,7 +479,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                   </div>
 
                   {tieneObraSocial && (
-                    <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-5)', marginTop: 'var(--space-4)' }}>
+                    <div className="stack-mobile-grid u-d-grid u-gtc-1fr-1fr u-gap-space-5 u-mt-space-4">
                       <div className="form-group">
                         <FieldLabel htmlFor="mc-obra-social" icon={<MCIcon.HeartPulse />}>Obra Social</FieldLabel>
                         <input id="mc-obra-social" className="form-input" type="text" value={obraSocial} onChange={(e) => setObraSocial(e.target.value)} placeholder="Ej: OSDE" />
@@ -493,12 +491,6 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                     </div>
                   )}
                   </div>
-
-                  <div>
-                    <button className="btn btn--primary" onClick={handleSaveDatos} disabled={savingDatos} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                      <MCIcon.Save size={15} /> {savingDatos ? 'Guardando...' : 'Guardar cambios'}
-                    </button>
-                  </div>
                   </div>
                 </div>
               )}
@@ -506,7 +498,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
               {activeTab === 'suscripcion' && (
                 <div className="card">
                   <div className="card__header">
-                    <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <h2 className="card__title u-d-flex u-ai-center u-gap-8px">
                       <MCIcon.CreditCard size={18} /> Mi Suscripción
                     </h2>
                     <p className="card__subtitle">
@@ -515,57 +507,35 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                   </div>
 
                   {mySub ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-                      <div style={{
-                        padding: 'var(--space-4)',
-                        backgroundColor: 'var(--green-50)',
-                        border: '1px solid var(--green-200)',
-                        borderRadius: 'var(--radius-md)',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 'var(--space-3)'
-                      }}>
+                    <div className="u-d-flex u-fd-column u-gap-space-5">
+                      <div className="u-p-space-4 u-bg-green-50 u-b-1px-solid-green-200 u-r-radius-md u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-space-3">
                         <div>
-                          <span style={{ fontSize: '11px', color: 'var(--color-primary-hover)', fontWeight: 'bold', display: 'block' }}>PLAN PROFESIONAL</span>
-                          <strong style={{ fontSize: '18px', color: 'var(--color-primary)' }}>{mySub.plan?.name || 'Plan Profesional'}</strong>
-                          <span style={{ display: 'block', fontSize: '13px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                          <span className="u-fs-12px u-c-color-primary-hover u-fw-bold u-d-block">PLAN PROFESIONAL</span>
+                          <strong className="u-fs-18px u-c-color-primary">{mySub.plan?.name || 'Plan Profesional'}</strong>
+                          <span className="u-d-block u-fs-13px u-c-color-text-secondary u-mt-2px">
                             {mySub.currentPeriodEnd ? `Período cubierto hasta el ${new Date(mySub.currentPeriodEnd).toLocaleDateString('es-AR')}` : 'Sin fecha de vencimiento'}
                           </span>
                         </div>
-                        <span className={`badge ${mySub.status === 'ACTIVE' ? 'badge--success' : 'badge--warning'}`} style={{ fontSize: '13px', padding: '6px 12px' }}>
+                        <span className={`u-fs-13px u-p-6px-12px badge ${mySub.status === 'ACTIVE' ? 'badge--success' : 'badge--warning'}`}>
                           {mySub.status === 'ACTIVE' ? 'Suscripción Activa' : mySub.status}
                         </span>
                       </div>
 
                       {mySub.cancelAtPeriodEnd ? (
-                        <div style={{
-                          padding: 'var(--space-3) var(--space-4)',
-                          backgroundColor: '#fffbeb',
-                          border: '1px solid #fde68a',
-                          borderRadius: 'var(--radius-md)',
-                          color: '#92400e',
-                          fontSize: '13px',
-                          lineHeight: 1.5,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '10px'
-                        }}>
-                          <span style={{ display: 'inline-flex', flexShrink: 0 }}><Icon.AlertTriangle size={18} /></span>
+                        <div className="u-p-space-3-space-4 u-bg-color-warning-bg u-b-1px-solid-tono-pendiente-bg u-r-radius-md u-c-color-warning-texto u-fs-13px u-lh-1_5 u-d-flex u-ai-center u-gap-10px">
+                          <span className="u-d-inline-flex u-fsh-0"><Icon.AlertTriangle size={18} /></span>
                           <div>
                             <strong>Renovación automática cancelada:</strong> No se realizarán más cobros en Mercado Pago.
                             Mantendrás acceso total a todas las funciones profesionales hasta el <strong>{mySub.currentPeriodEnd ? new Date(mySub.currentPeriodEnd).toLocaleDateString('es-AR') : ''}</strong>.
                           </div>
                         </div>
                       ) : mySub.status === 'ACTIVE' && (
-                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <div className="u-d-flex u-jc-flex-end">
                           <button
                             type="button"
-                            className="btn btn--outline-danger btn--sm"
+                            className="btn btn--outline-danger btn--sm u-fs-12px u-p-6px-12px"
                             onClick={handleCancelarSuscripcion}
                             disabled={cancellingSub}
-                            style={{ fontSize: '12px', padding: '6px 12px' }}
                           >
                             {cancellingSub ? 'Cancelando...' : 'Cancelar renovación automática'}
                           </button>
@@ -579,9 +549,9 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                       onConfirm={confirmarCancelacionSuscripcion}
                       onClose={() => setShowCancelSubDialog(false)}
                     >
-                      <p style={{ margin: '0 0 8px' }}>No se te va a cobrar ningún período nuevo en Mercado Pago.</p>
-                      <p style={{ margin: '0 0 8px' }}>Mantenés el acceso completo a tu cuenta y tu agenda hasta el <strong>{fechaFinSuscripcion}</strong>.</p>
-                      <p style={{ margin: 0 }}>Después de esa fecha, tu perfil deja de aparecer en el buscador.</p>
+                      <p className="u-m-0-0-8px">No se te va a cobrar ningún período nuevo en Mercado Pago.</p>
+                      <p className="u-m-0-0-8px">Mantenés el acceso completo a tu cuenta y tu agenda hasta el <strong>{fechaFinSuscripcion}</strong>.</p>
+                      <p className="u-m-0">Después de esa fecha, tu perfil deja de aparecer en el buscador.</p>
                     </ConfirmDialog>
                   )}
                         </div>
@@ -589,10 +559,10 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
 
                       {mySub.activeFeatures && mySub.activeFeatures.length > 0 && (
                         <div>
-                          <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px' }}>Funcionalidades habilitadas:</strong>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                          <strong className="u-fs-13px u-d-block u-mb-8px">Funcionalidades habilitadas:</strong>
+                          <div className="u-d-flex u-fwr-wrap u-gap-6px">
                             {mySub.activeFeatures.map((feat: string) => (
-                              <span key={feat} className="badge badge--neutral" style={{ fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <span key={feat} className="badge badge--neutral u-fs-12px u-d-inline-flex u-ai-center u-gap-4px">
                                 <Icon.Check size={12} /> {feat.replace(/_/g, ' ')}
                               </span>
                             ))}
@@ -602,7 +572,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
 
                     </div>
                   ) : (
-                    <div style={{ textAlign: 'center', padding: 'var(--space-6)', color: 'var(--color-text-secondary)' }}>
+                    <div className="u-ta-center u-p-space-6 u-c-color-text-secondary">
                       No contás con una suscripción profesional activa.
                     </div>
                   )}
@@ -613,7 +583,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                 <div className="card">
                   <div className="card__header">
                     <div>
-                      <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <h2 className="card__title u-d-flex u-ai-center u-gap-8px">
                         <MCIcon.Lock size={18} /> Cambiar contraseña
                       </h2>
                       <p className="card__subtitle">
@@ -623,7 +593,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                       </p>
                     </div>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', maxWidth: '360px' }}>
+                  <div className="u-d-flex u-fd-column u-gap-space-4 u-maxw-360px">
                     {cuenta?.tienePassword && (
                       <div className="form-group">
                         <FieldLabel htmlFor="mc-current-password" icon={<MCIcon.Key />}>Contraseña actual</FieldLabel>
@@ -640,10 +610,9 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                     </div>
                     <div>
                       <button
-                        className="btn btn--primary"
+                        className="btn btn--primary u-d-inline-flex u-ai-center u-gap-8px"
                         onClick={handleChangePassword}
                         disabled={savingPassword || !newPassword || !confirmPassword || (cuenta?.tienePassword && !currentPassword)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                       >
                         <MCIcon.Save size={15} /> {savingPassword ? 'Guardando...' : 'Actualizar contraseña'}
                       </button>
@@ -655,19 +624,19 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
               {activeTab === 'notificaciones' && (
                 <div className="card">
                   <div className="card__header">
-                    <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <h2 className="card__title u-d-flex u-ai-center u-gap-8px">
                       <MCIcon.Bell size={18} /> Preferencias de notificaciones
                     </h2>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-4)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ width: '34px', height: '34px', borderRadius: 'var(--radius-sm)', background: 'var(--neutral-100)', color: 'var(--color-primary-hover)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <div className="u-d-flex u-fd-column u-gap-space-5">
+                    <div className="u-d-flex u-ai-center u-jc-space-between u-gap-space-4">
+                      <div className="u-d-flex u-ai-center u-gap-10px">
+                        <span className="u-w-34px u-h-34px u-r-radius-sm u-bg-neutral-100 u-c-color-primary-hover u-d-flex u-ai-center u-jc-center u-fsh-0">
                           <MCIcon.Mail size={16} />
                         </span>
                         <div>
-                          <strong style={{ fontSize: 'var(--text-sm)' }}>Notificaciones por email</strong>
-                          <p style={{ margin: '4px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                          <strong className="u-fs-text-sm">Notificaciones por email</strong>
+                          <p className="u-m-4px-0-0 u-fs-text-xs u-c-color-text-secondary">
                             Confirmaciones y recordatorios relacionados a tus turnos.
                           </p>
                         </div>
@@ -677,14 +646,14 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                         <span className="toggle__track" />
                       </label>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-4)' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span style={{ width: '34px', height: '34px', borderRadius: 'var(--radius-sm)', background: 'var(--neutral-100)', color: 'var(--color-primary-hover)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <div className="u-d-flex u-ai-center u-jc-space-between u-gap-space-4">
+                      <div className="u-d-flex u-ai-center u-gap-10px">
+                        <span className="u-w-34px u-h-34px u-r-radius-sm u-bg-neutral-100 u-c-color-primary-hover u-d-flex u-ai-center u-jc-center u-fsh-0">
                           <MCIcon.Bell size={16} />
                         </span>
                         <div>
-                          <strong style={{ fontSize: 'var(--text-sm)' }}>Novedades de Tranqui</strong>
-                          <p style={{ margin: '4px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                          <strong className="u-fs-text-sm">Novedades de Tranqui</strong>
+                          <p className="u-m-4px-0-0 u-fs-text-xs u-c-color-text-secondary">
                             Un mail breve cuando sumamos mejoras a la app. Podés darte de baja cuando quieras.
                           </p>
                         </div>
@@ -701,25 +670,24 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
               {activeTab === 'privacidad' && (
                 <div className="card">
                   <div className="card__header">
-                    <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <h2 className="card__title u-d-flex u-ai-center u-gap-8px">
                       <MCIcon.Shield size={18} /> Acceso a mis datos
                     </h2>
                     <p className="card__subtitle">De acuerdo a la Ley N° 25.326, tenés derecho a acceder, rectificar y suprimir tus datos personales.</p>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-                    <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', lineHeight: 1.6, margin: 0 }}>
+                  <div className="u-d-flex u-fd-column u-gap-space-4">
+                    <p className="u-fs-text-sm u-c-color-text-secondary u-lh-1_6 u-m-0">
                       Podés editar o corregir tus datos desde la pestaña "Datos personales", y eliminar tu
                       cuenta en cualquier momento desde "Eliminar cuenta". Para pedir una copia de tus
                       datos, tocá el botón de abajo: le avisamos a nuestro equipo de soporte con tu
                       email de contacto y te responden por ese medio.
                     </p>
-                    <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                    <div className="u-d-flex u-gap-space-3 u-fwr-wrap">
                       <button
                         type="button"
-                        className="btn btn--secondary btn--sm"
+                        className="btn btn--secondary btn--sm u-d-inline-flex u-ai-center u-gap-6px"
                         onClick={handleSolicitarCopiaDatos}
                         disabled={solicitandoCopiaDatos || copiaDatosSolicitada}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                       >
                         <MCIcon.Download />
                         {copiaDatosSolicitada
@@ -728,7 +696,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                             ? 'Enviando...'
                             : 'Solicitar una copia de mis datos'}
                       </button>
-                      <a className="btn btn--ghost btn--sm" href="/privacidad" target="_blank" rel="noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <a className="btn btn--ghost btn--sm u-d-inline-flex u-ai-center u-gap-6px" href="/privacidad" target="_blank" rel="noreferrer">
                         <MCIcon.ExternalLink /> Ver Política de Privacidad completa
                       </a>
                     </div>
@@ -739,32 +707,29 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
               {activeTab === 'eliminar' && (
                 <div className="card">
                   <div className="card__header">
-                    <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-danger, #dc2626)' }}>
+                    <h2 className="card__title u-d-flex u-ai-center u-gap-8px u-c-var---color-danger-color-error">
                       <MCIcon.AlertTriangle size={18} /> Eliminar cuenta
                     </h2>
                     <p className="card__subtitle">Esta acción es permanente y no se puede deshacer.</p>
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
-                    <div style={{
-                      backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: 'var(--radius-md)',
-                      padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)'
-                    }}>
+                  <div className="u-d-flex u-fd-column u-gap-space-5">
+                    <div className="u-bg-color-error-bg u-b-1px-solid-neutral-300 u-r-radius-md u-p-space-4 u-d-flex u-fd-column u-gap-space-3">
                       <div>
-                        <strong style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-sm)', color: '#991b1b' }}>
+                        <strong className="u-d-flex u-ai-center u-gap-6px u-fs-text-sm u-c-color-warning-texto">
                           <MCIcon.Trash size={14} /> Qué pasa al eliminar tu cuenta
                         </strong>
-                        <ul style={{ margin: '8px 0 0', paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: 'var(--text-sm)', color: '#7f1d1d' }}>
+                        <ul className="u-m-8px-0-0 u-pl-20px u-d-flex u-fd-column u-gap-4px u-fs-text-sm u-c-color-warning-texto">
                           <li>Se anonimizan tus datos personales: nombre, email, teléfono y documento dejan de estar asociados a vos.</li>
                           <li>Perdés el acceso a la cuenta de inmediato — no vas a poder volver a iniciar sesión con este email.</li>
                           <li>Cualquier turno futuro que tengas agendado queda cancelado.</li>
                         </ul>
                       </div>
-                      <div style={{ borderTop: '1px solid #fecaca', paddingTop: 'var(--space-3)' }}>
-                        <strong style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: 'var(--text-sm)', color: '#166534' }}>
+                      <div className="u-bt-1px-solid-neutral-300 u-pt-space-3">
+                        <strong className="u-d-flex u-ai-center u-gap-6px u-fs-text-sm u-c-green-700">
                           <MCIcon.Shield size={14} /> Qué se conserva (por ley)
                         </strong>
-                        <p style={{ margin: '6px 0 0', fontSize: 'var(--text-sm)', color: '#166534', lineHeight: '1.4' }}>
+                        <p className="u-m-6px-0-0 u-fs-text-sm u-c-green-700 u-lh-1_4">
                           Tu historia clínica y el historial de turnos ya realizados se conservan de forma anonimizada, tal como lo exige la normativa vigente — sin ningún dato que te identifique.
                         </p>
                       </div>
@@ -772,18 +737,13 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
 
                     {!confirmingDelete ? (
                       <button
-                        className="btn btn--danger"
+                        className="btn btn--danger u-d-inline-flex u-ai-center u-gap-8px u-as-flex-start"
                         onClick={() => setConfirmingDelete(true)}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', alignSelf: 'flex-start' }}
                       >
                         <MCIcon.Trash size={15} /> Quiero eliminar mi cuenta
                       </button>
                     ) : (
-                      <div style={{
-                        display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', maxWidth: '400px',
-                        backgroundColor: 'var(--neutral-50)', border: '1px solid var(--color-border)',
-                        borderRadius: 'var(--radius-md)', padding: 'var(--space-4)'
-                      }}>
+                      <div className="u-d-flex u-fd-column u-gap-space-4 u-maxw-400px u-bg-neutral-50 u-b-1px-solid-color-border u-r-radius-md u-p-space-4">
                         <div className="form-group">
                           <FieldLabel htmlFor="mc-delete-confirm-text" icon={<MCIcon.AlertTriangle size={13} />}>
                             Escribí <strong>ELIMINAR</strong> para confirmar
@@ -804,12 +764,11 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                             <input id="mc-delete-password" className="form-input" type="password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)} />
                           </div>
                         )}
-                        <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
+                        <div className="u-d-flex u-gap-space-3">
                           <button
-                            className="btn btn--danger"
+                            className="btn btn--danger u-d-inline-flex u-ai-center u-gap-8px"
                             onClick={handleDeleteAccount}
                             disabled={deleting || deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR' || (cuenta?.tienePassword && !deletePassword)}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                           >
                             <MCIcon.Trash size={15} /> {deleting ? 'Eliminando...' : 'Eliminar definitivamente'}
                           </button>

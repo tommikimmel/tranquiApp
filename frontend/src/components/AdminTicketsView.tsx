@@ -90,25 +90,17 @@ export default function AdminTicketsView() {
   const ticketsFiltrados = filtroEstado === 'TODOS' ? tickets : tickets.filter(t => t.estado === filtroEstado)
 
   return (
-    <div className="card" style={{
-      padding: 'var(--space-6)',
-      border: '1px solid var(--color-border)',
-      borderRadius: 'var(--radius-lg)',
-      backgroundColor: 'var(--color-surface)',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: 'var(--space-4)'
-    }}>
+    <div className="card u-p-space-6 u-b-1px-solid-color-border u-r-radius-lg u-bg-color-surface u-d-flex u-fd-column u-gap-space-4">
       <div>
-        <h2 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+        <h2 className="u-m-0 u-fs-text-lg u-fw-bold u-c-color-text-primary">
           Tickets de Soporte
         </h2>
-        <p style={{ margin: '2px 0 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+        <p className="u-m-2px-0-0-0 u-fs-text-xs u-c-color-text-secondary">
           Consultas de pacientes y profesionales. Respondé desde acá — se les avisa por mail.
         </p>
       </div>
 
-      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+      <div className="u-d-flex u-gap-6px u-fwr-wrap">
         {(['TODOS', 'PENDIENTE', 'ACTIVO', 'RESUELTO'] as const).map(f => (
           <button
             key={f}
@@ -120,13 +112,13 @@ export default function AdminTicketsView() {
         ))}
       </div>
 
-      <div className="ticket-columns" style={{ display: 'flex', gap: 'var(--space-4)', minHeight: '400px', flexWrap: 'wrap' }}>
+      <div className="ticket-columns u-d-flex u-gap-space-4 u-minh-400px u-fwr-wrap">
         {/* Lista */}
-        <div className="ticket-list-panel" style={{ flex: '1 1 280px', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxHeight: '520px', overflowY: 'auto' }}>
+        <div className="ticket-list-panel u-flex-1-1-280px u-d-flex u-fd-column u-gap-space-2 u-maxh-520px u-ovy-auto">
           {loading ? (
-            <div style={{ textAlign: 'center', padding: 'var(--space-6)' }}><div className="checkout-spinner" style={{ margin: 'auto' }} /></div>
+            <div className="u-ta-center u-p-space-6"><div className="checkout-spinner u-m-auto" /></div>
           ) : ticketsFiltrados.length === 0 ? (
-            <p style={{ textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)' }}>
+            <p className="u-ta-center u-c-color-text-secondary u-fs-text-sm u-p-space-6">
               No hay tickets{filtroEstado !== 'TODOS' ? ' en este estado' : ''}.
             </p>
           ) : (
@@ -134,103 +126,88 @@ export default function AdminTicketsView() {
               const e = ESTADO_LABEL[t.estado] || { label: t.estado, cls: 'badge--neutral' }
               const activo = selected?.id === t.id
               return (
-                <div
+                <button
+                  type="button"
                   key={t.id}
                   onClick={() => abrirDetalle(t.id)}
-                  style={{
-                    padding: 'var(--space-3)',
-                    border: activo ? '2px solid var(--color-primary)' : '1px solid var(--color-border)',
-                    borderRadius: 'var(--radius-md)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px',
-                    backgroundColor: activo ? 'var(--green-50)' : 'transparent'
-                  }}
+                  aria-pressed={activo}
+                  className={`tickets__item${activo ? ' tickets__item--activo' : ''}`}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: 'var(--text-sm)' }}>{t.asunto}</strong>
-                    <span className={`badge ${e.cls}`} style={{ fontSize: '9px' }}>{e.label}</span>
+                  <div className="u-d-flex u-jc-space-between u-ai-center">
+                    <strong className="u-fs-text-sm">{t.asunto}</strong>
+                    <span className={`u-fs-12px badge ${e.cls}`}>{e.label}</span>
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                    <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                      {t.creadorNombre} <span style={{ fontWeight: 'normal', color: 'var(--color-text-secondary)' }}>({t.creadorRol === 'PSIQUIATRA' ? 'Profesional' : 'Paciente'})</span>
+                  <div className="u-fs-12px u-c-color-text-secondary u-d-flex u-fd-column u-gap-2px">
+                    <span className="u-fw-600 u-c-color-text-primary">
+                      {t.creadorNombre} <span className="u-fw-normal u-c-color-text-secondary">({t.creadorRol === 'PSIQUIATRA' ? 'Profesional' : 'Paciente'})</span>
                     </span>
                     {t.creadorEmail && (
-                      <span style={{ color: 'var(--color-primary)', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px' }}>
+                      <span className="u-c-color-primary u-d-inline-flex u-ai-center u-gap-4px u-fs-12px">
                         <Icon.Mail size={12} /> <strong>{t.creadorEmail}</strong>
                       </span>
                     )}
                   </div>
                   {t.ultimoMensaje && (
-                    <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div className="u-fs-text-xs u-c-color-text-secondary u-ov-hidden u-tov-ellipsis u-ws-nowrap">
                       {t.ultimoMensaje}
                     </div>
                   )}
-                  <div style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{formatFecha(t.fechaActualizacion)}</div>
-                </div>
+                  <div className="u-fs-12px u-c-color-text-secondary">{formatFecha(t.fechaActualizacion)}</div>
+                </button>
               )
             })
           )}
         </div>
 
         {/* Detalle / chat */}
-        <div className="ticket-detail-panel" style={{ flex: '2 1 340px', display: 'flex', flexDirection: 'column', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', minHeight: '400px', maxHeight: '520px' }}>
+        <div className="ticket-detail-panel u-flex-2-1-340px u-d-flex u-fd-column u-b-1px-solid-color-border u-r-radius-md u-minh-400px u-maxh-520px">
           {!selected ? (
-            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+            <div className="u-flex-1 u-d-flex u-ai-center u-jc-center u-c-color-text-secondary u-fs-text-sm">
               Elegí un ticket para ver la conversación.
             </div>
           ) : (
             <>
-              <div style={{ padding: 'var(--space-3) var(--space-4)', borderBottom: '1px solid var(--color-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <div className="u-p-space-3-space-4 u-bb-1px-solid-color-border u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-8px">
                 <div>
-                  <strong style={{ fontSize: 'var(--text-sm)', display: 'block' }}>{selected.asunto}</strong>
-                  <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
+                  <strong className="u-fs-text-sm u-d-block">{selected.asunto}</strong>
+                  <div className="u-fs-12px u-c-color-text-secondary u-d-flex u-ai-center u-gap-6px u-fwr-wrap u-mt-2px">
                     <span><strong>{selected.creadorNombre}</strong> ({selected.creadorRol === 'PSIQUIATRA' ? 'Profesional' : 'Paciente'})</span>
                     {selected.creadorEmail && (
-                      <a href={`mailto:${selected.creadorEmail}`} style={{ color: 'var(--color-primary)', fontWeight: 'bold', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <a className="u-c-color-primary u-fw-bold u-td-underline u-d-inline-flex u-ai-center u-gap-4px" href={`mailto:${selected.creadorEmail}`}>
                         <Icon.Mail size={14} /> {selected.creadorEmail}
                       </a>
                     )}
                   </div>
                 </div>
-                <select
+                <select className="u-p-4px-8px u-r-radius-sm u-b-1px-solid-color-border u-fs-12px u-fw-600 u-cur-pointer"
                   value={selected.estado}
                   onChange={(e) => handleCambiarEstado(e.target.value as any)}
-                  style={{ padding: '4px 8px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--color-border)', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
                 >
                   <option value="PENDIENTE">Pendiente</option>
                   <option value="ACTIVO">En curso</option>
                   <option value="RESUELTO">Resuelto</option>
                 </select>
               </div>
-              <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', padding: 'var(--space-3)' }}>
+              <div className="u-flex-1 u-ovy-auto u-d-flex u-fd-column u-gap-space-2 u-p-space-3">
                 {selected.mensajes.map((m: any) => (
-                  <div key={m.id} style={{ display: 'flex', justifyContent: m.deAdmin ? 'flex-end' : 'flex-start' }}>
-                    <div style={{
-                      maxWidth: '75%',
-                      padding: 'var(--space-2) var(--space-3)',
-                      borderRadius: 'var(--radius-md)',
-                      backgroundColor: m.deAdmin ? 'var(--color-primary)' : 'var(--neutral-100)',
-                      color: m.deAdmin ? 'white' : 'var(--color-text-primary)',
-                    }}>
-                      <div style={{ fontSize: '10px', opacity: 0.8, marginBottom: '2px' }}>
+                  <div key={m.id} className={`chat-mensaje${m.deAdmin ? ' chat-mensaje--mio' : ''}`}>
+                    <div>
+                      <div className="chat-mensaje__autor">
                         {m.deAdmin ? `Vos (soporte) · ${m.autorNombre}` : m.autorNombre} · {formatFecha(m.fechaEnvio)}
                       </div>
-                      <div style={{ fontSize: 'var(--text-sm)', whiteSpace: 'pre-wrap' }}>{m.contenido}</div>
+                      <div className="chat-mensaje__texto">{m.contenido}</div>
                     </div>
                   </div>
                 ))}
                 <div ref={messagesEndRef} />
               </div>
-              <div style={{ display: 'flex', gap: 'var(--space-2)', padding: 'var(--space-3)', borderTop: '1px solid var(--color-border)' }}>
+              <div className="u-d-flex u-gap-space-2 u-p-space-3 u-bt-1px-solid-color-border">
                 <input
-                  className="form-input chat-reply-input"
+                  className="form-input chat-reply-input u-flex-1"
                   value={reply}
                   onChange={(e) => setReply(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !sending) handleResponder() }}
                   placeholder="Responder..."
-                  style={{ flex: 1 }}
                 />
                 <button className="btn btn--primary btn--sm" disabled={sending || !reply.trim()} onClick={handleResponder}>
                   Enviar

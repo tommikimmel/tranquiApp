@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { Client } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
 import { api, getBackendOrigin } from '../api/api'
+import { estaEnDemo } from '../demo/modoDemo'
 
 export interface Message {
   id?: number
@@ -13,7 +14,8 @@ export interface Message {
 
 export function useChat(activeContactId: number | null, onMessageReceived?: (msg: Message) => void) {
   const [messages, setMessages] = useState<Message[]>([])
-  const [connected, setConnected] = useState(false)
+  // En la demo no hay WebSocket: el chat está "conectado" desde el principio (ver sendMessage).
+  const [connected, setConnected] = useState(() => estaEnDemo())
   const stompClientRef = useRef<Client | null>(null)
   const activeContactIdRef = useRef<number | null>(null)
   const onMessageReceivedRef = useRef(onMessageReceived)
@@ -74,6 +76,8 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
 
   // Connect to STOMP Broker
   useEffect(() => {
+    // En la demo el chat no se conecta: los mensajes quedan en memoria (ver sendMessage).
+    if (estaEnDemo()) return
     const socketUrl = `${getBackendOrigin()}/ws-tranqui`;
     const client = new Client({
       // Un SockJS nuevo en cada intento: con el mismo objeto, la reconexión (reconnectDelay) reusaba
@@ -149,6 +153,14 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
   }, [])
 
   const sendMessage = useCallback((destId: number, content: string) => {
+    if (estaEnDemo()) {
+      import('../demo/demoApi').then(({ guardarMensajeDemo }) => {
+        const msg = guardarMensajeDemo(destId, content)
+        onMessageReceivedRef.current?.(msg)
+        if (activeContactIdRef.current === destId) setMessages((prev) => [...prev, msg])
+      })
+      return true
+    }
     const client = stompClientRef.current
     if (client && client.connected) {
       const messageBody = {

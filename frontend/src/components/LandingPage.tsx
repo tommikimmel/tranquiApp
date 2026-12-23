@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react'
 import { Icon } from './Icon'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+import { entrarDemo } from '../demo/modoDemo'
+import '../styles/tarjeta-profesional.css'
 import '../styles/landing.css'
 import { api, getBackendOrigin, ENDPOINTS_AVISOS_EN_VIVO } from '../api/api'
 import { useChat } from '../hooks/useChat'
@@ -45,7 +47,7 @@ const getTurnoBadge = (appt: { status?: string; ocupaAgenda?: boolean; documento
 // ── Icons ────────────────────────────────────────────────────────
 function IconCheck({ size = 12 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <polyline points="20 6 9 17 4 12" />
     </svg>
   )
@@ -53,7 +55,7 @@ function IconCheck({ size = 12 }: { size?: number }) {
 
 function IconClose({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
     </svg>
   )
@@ -61,7 +63,7 @@ function IconClose({ size = 16 }: { size?: number }) {
 
 function IconSend({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
     </svg>
   )
@@ -69,7 +71,7 @@ function IconSend({ size = 16 }: { size?: number }) {
 
 function IconCalendar({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" />
       <line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
     </svg>
@@ -78,7 +80,7 @@ function IconCalendar({ size = 16 }: { size?: number }) {
 
 function IconLocationPin({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z" />
       <circle cx="12" cy="10" r="2.5" />
     </svg>
@@ -87,7 +89,7 @@ function IconLocationPin({ size = 16 }: { size?: number }) {
 
 function IconVideoCam({ size = 15 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <rect x="2" y="6" width="14" height="12" rx="2" />
       <path d="M16 10l6-3v10l-6-3" />
     </svg>
@@ -96,7 +98,7 @@ function IconVideoCam({ size = 15 }: { size?: number }) {
 
 function IconPhone({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
     </svg>
   )
@@ -104,7 +106,7 @@ function IconPhone({ size = 16 }: { size?: number }) {
 
 function IconMailSmall({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <rect x="2" y="4" width="20" height="16" rx="2" /><polyline points="2 6 12 13 22 6" />
     </svg>
   )
@@ -112,7 +114,7 @@ function IconMailSmall({ size = 16 }: { size?: number }) {
 
 function IconClipboard({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z" />
       <rect x="5" y="6" width="14" height="16" rx="2" />
       <line x1="8" y1="12" x2="16" y2="12" /><line x1="8" y1="16" x2="16" y2="16" />
@@ -122,7 +124,7 @@ function IconClipboard({ size = 16 }: { size?: number }) {
 
 function IconTicket({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <path d="M21 12a2 2 0 0 0-2-2V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3a2 2 0 0 1 0 4v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2z" />
       <line x1="12" y1="6" x2="12" y2="18" strokeDasharray="1.5 2" />
     </svg>
@@ -131,7 +133,7 @@ function IconTicket({ size = 16 }: { size?: number }) {
 
 function IconChevronRight({ size = 18 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <path d="M9 18l6-6-6-6" />
     </svg>
   )
@@ -139,7 +141,7 @@ function IconChevronRight({ size = 18 }: { size?: number }) {
 
 function IconHelp({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-linea" aria-hidden="true">
       <circle cx="12" cy="12" r="10" />
       <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
       <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -255,7 +257,7 @@ function CrisisModal({ onClose }: { onClose: () => void }) {
           </a>
         </div>
 
-        <button className="btn btn--ghost" onClick={onClose} style={{ width: '100%' }}>
+        <button className="btn btn--ghost crisis-modal__volver" onClick={onClose}>
           Volver a buscar turno
         </button>
       </div>
@@ -268,22 +270,21 @@ function SkeletonCard() {
   return (
     <div className="pro-card pro-card--skeleton" aria-hidden="true">
       <div className="pro-card__header">
-        <div className="skeleton" style={{ width: 64, height: 64, borderRadius: 'var(--radius-lg)' }} />
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-          <div className="skeleton" style={{ height: 20, width: '70%' }} />
-          <div className="skeleton" style={{ height: 14, width: '50%' }} />
-          <div className="skeleton" style={{ height: 20, width: '40%', borderRadius: '999px' }} />
+        <div className="skeleton skeleton--avatar" />
+        <div className="skeleton-stack">
+          <div className="skeleton skeleton--linea skeleton--w70" />
+          <div className="skeleton skeleton--linea-sm skeleton--w50" />
+          <div className="skeleton skeleton--pill skeleton--w40" />
         </div>
       </div>
-      <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-        {[80, 60, 70].map((w) => (
-          <div key={w} className="skeleton" style={{ height: 24, width: w, borderRadius: '999px' }} />
-        ))}
+      <div className="skeleton-fila">
+        <div className="skeleton skeleton--pill skeleton--chip" />
+        <div className="skeleton skeleton--pill skeleton--chip" />
+        <div className="skeleton skeleton--pill skeleton--chip" />
       </div>
-      <div className="pro-card__divider" />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div className="skeleton" style={{ height: 28, width: 100 }} />
-        <div className="skeleton" style={{ height: 48, width: 90, borderRadius: 'var(--radius-md)' }} />
+      <div className="skeleton-fila skeleton-fila--pie">
+        <div className="skeleton skeleton--precio" />
+        <div className="skeleton skeleton--boton" />
       </div>
     </div>
   )
@@ -306,12 +307,12 @@ function ProCard({ pro, onBook, onChat, currentUser, availabilityDateLabel, avai
     >
       <div className="doc-row">
         <div
-          className="avatar"
-          style={{ background: pro.fotoUrl ? 'none' : pro.color, overflow: 'hidden' }}
+          className={`avatar${pro.fotoUrl ? ' avatar--foto' : ''}`}
+          style={pro.fotoUrl ? undefined : { background: pro.color }}
           aria-hidden="true"
         >
           {pro.fotoUrl ? (
-            <img src={pro.fotoUrl} alt={pro.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            <img src={pro.fotoUrl} alt={pro.name} />
           ) : (
             pro.initials
           )}
@@ -319,9 +320,9 @@ function ProCard({ pro, onBook, onChat, currentUser, availabilityDateLabel, avai
 
         <div className="doc-info">
           <div className="doc-name-row">
-            <span className="doc-name sora">{pro.name}</span>
+            <h3 className="doc-name">{pro.name}</h3>
             <span className="badge-mn">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>
               {pro.matricula}
             </span>
           </div>
@@ -338,23 +339,23 @@ function ProCard({ pro, onBook, onChat, currentUser, availabilityDateLabel, avai
           </div>
 
           {(pro.telefono || pro.emailContacto) && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
+            <div className="doc-contacto">
               {pro.telefono && (
                 <a
                   href={`tel:${pro.telefono.replace(/\s+/g, '')}`}
                   onClick={(e) => e.stopPropagation()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--color-text-secondary)', textDecoration: 'none' }}
+                  className="doc-contacto__link"
                 >
-                  <IconPhone size={12} /> {pro.telefono}
+                  <IconPhone size={14} /> {pro.telefono}
                 </a>
               )}
               {pro.emailContacto && (
                 <a
                   href={`mailto:${pro.emailContacto}`}
                   onClick={(e) => e.stopPropagation()}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--color-text-secondary)', textDecoration: 'none' }}
+                  className="doc-contacto__link"
                 >
-                  <IconMailSmall size={12} /> {pro.emailContacto}
+                  <IconMailSmall size={14} /> {pro.emailContacto}
                 </a>
               )}
             </div>
@@ -367,16 +368,15 @@ function ProCard({ pro, onBook, onChat, currentUser, availabilityDateLabel, avai
             <div className="val">Desde ${pro.price.toLocaleString('es-AR')}</div>
             <div className="per">50 min · {pro.ofreceOnline ? 'Online' : 'Presencial'}</div>
           </div>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div className="doc-acciones">
             <button
-              className="btn btn--secondary btn--sm"
+              className="btn btn--secondary btn--sm doc-acciones__chat"
               onClick={(e) => { e.stopPropagation(); onChat(pro) }}
-              style={{ whiteSpace: 'nowrap', padding: 'var(--space-2) var(--space-3)' }}
             >
               Chatear
             </button>
             <span className="go" id={`btn-book-${pro.id}`}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ width: 16, height: 16 }}><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
               Pedir turno
             </span>
           </div>
@@ -384,7 +384,7 @@ function ProCard({ pro, onBook, onChat, currentUser, availabilityDateLabel, avai
       </div>
 
       <div className="card-hint">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5E51" strokeWidth="2"><path d="M9 18l6-6-6-6"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
         Tocá para elegir día y horario
       </div>
     </article>
@@ -395,7 +395,7 @@ function ProCard({ pro, onBook, onChat, currentUser, availabilityDateLabel, avai
 // ── Public Header ──────────────────────────────────────────────
 function PublicHeader({ 
   currentUser, 
-  onCrisis, 
+  onCrearCuenta, 
   onProLogin,
   onLogout,
   onGoToDashboard,
@@ -404,7 +404,7 @@ function PublicHeader({
   onOpenHelp
 }: { 
   currentUser: any; 
-  onCrisis: () => void; 
+  onCrearCuenta: () => void; 
   onProLogin: () => void;
   onLogout: () => void;
   onGoToDashboard: () => void;
@@ -430,7 +430,7 @@ function PublicHeader({
   }, []);
 
   return (
-    <header className="public-header" role="banner" style={{ position: 'relative', zIndex: 1000 }}>
+    <header className="public-header" role="banner">
       <div className="public-header__inner">
         <a href="/" className="public-header__logo" aria-label="Tranqui App - Inicio">
           <img src="/tranqui-icon.png" alt="" aria-hidden="true" className="public-header__logo-icon" />
@@ -451,24 +451,10 @@ function PublicHeader({
             <span className="btn-faq-text">Ayuda / FAQ</span>
           </button>
 
-          <button
-            className="btn-crisis"
-            onClick={onCrisis}
-            id="btn-crisis-trigger"
-            title="Líneas de ayuda urgente y contención en crisis"
-            aria-label="Ayuda urgente"
-          >
-            <span className="btn-crisis__dot" aria-hidden="true" />
-            <span className="btn-crisis-text">
-              <span className="btn-crisis-text--full">Ayuda urgente</span>
-              <span className="btn-crisis-text--short">Urgente</span>
-            </span>
-          </button>
-
           {currentUser ? (
             isDoctor ? (
-              <div className="header-pro-actions" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                <span className="header-pro-name" style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', fontWeight: 'var(--font-weight-medium)' }}>
+              <div className="header-pro-actions">
+                <span className="header-pro-name">
                   {currentUser.nombre}
                 </span>
                 <button 
@@ -486,7 +472,7 @@ function PublicHeader({
               </div>
             ) : (
               /* Patient Profile Dropdown / ComboBox */
-              <div ref={dropdownRef} style={{ position: 'relative' }}>
+              <div ref={dropdownRef} className="header-user-menu">
                 <button
                   onClick={() => setShowDropdown(!showDropdown)}
                   className="header-user-btn"
@@ -498,7 +484,7 @@ function PublicHeader({
                     {currentUser.nombre.substring(0, 2).toUpperCase()}
                   </div>
                   <span className="header-user-name">{currentUser.nombre}</span>
-                  <span className="header-user-chevron">▼</span>
+                  <svg className="header-user-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                 </button>
 
                 {showDropdown && (
@@ -508,23 +494,9 @@ function PublicHeader({
                         setShowDropdown(false);
                         onOpenMyAppointments?.();
                       }}
-                      style={{
-                        padding: 'var(--space-3) var(--space-4)',
-                        textAlign: 'left',
-                        background: 'none',
-                        border: 'none',
-                        borderBottom: '1px solid #f0f2f5',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        color: 'var(--color-text-primary)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px'
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f8fafc'}
-                      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                      className="header-user-dropdown__item"
                     >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15, flexShrink: 0, color: 'var(--color-text-secondary)' }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="header-user-dropdown__icon" aria-hidden="true">
                         <rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" />
                       </svg>
                       Mis Turnos
@@ -534,23 +506,9 @@ function PublicHeader({
                         setShowDropdown(false);
                         onOpenMyClinicalHistory?.();
                       }}
-                      style={{
-                        padding: 'var(--space-3) var(--space-4)',
-                        textAlign: 'left',
-                        background: 'none',
-                        border: 'none',
-                        borderBottom: '1px solid #f0f2f5',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        color: 'var(--color-text-primary)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px'
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f8fafc'}
-                      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                      className="header-user-dropdown__item"
                     >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15, flexShrink: 0, color: 'var(--color-text-secondary)' }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="header-user-dropdown__icon" aria-hidden="true">
                         <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                         <polyline points="14 2 14 8 20 8" />
                         <path d="M9 15l2 2 4-4" />
@@ -560,24 +518,9 @@ function PublicHeader({
                     <a
                       href="/mi-cuenta"
                       onClick={() => setShowDropdown(false)}
-                      style={{
-                        padding: 'var(--space-3) var(--space-4)',
-                        textAlign: 'left',
-                        background: 'none',
-                        border: 'none',
-                        borderBottom: '1px solid #f0f2f5',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        color: 'var(--color-text-primary)',
-                        textDecoration: 'none',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px'
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
-                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                      className="header-user-dropdown__item"
                     >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15, flexShrink: 0, color: 'var(--color-text-secondary)' }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="header-user-dropdown__icon" aria-hidden="true">
                         <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
                       </svg>
                       Mi Cuenta
@@ -587,24 +530,9 @@ function PublicHeader({
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => setShowDropdown(false)}
-                      style={{
-                        padding: 'var(--space-3) var(--space-4)',
-                        textAlign: 'left',
-                        background: 'none',
-                        border: 'none',
-                        borderBottom: '1px solid #f0f2f5',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        color: 'var(--color-text-primary)',
-                        textDecoration: 'none',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px'
-                      }}
-                      onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f8fafc')}
-                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                      className="header-user-dropdown__item"
                     >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15, flexShrink: 0, color: 'var(--color-text-secondary)' }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="header-user-dropdown__icon" aria-hidden="true">
                         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                       </svg>
                       Privacidad y mis datos
@@ -614,23 +542,9 @@ function PublicHeader({
                         setShowDropdown(false);
                         setShowTicketsView(true);
                       }}
-                      style={{
-                        padding: 'var(--space-3) var(--space-4)',
-                        textAlign: 'left',
-                        background: 'none',
-                        border: 'none',
-                        borderBottom: '1px solid #f0f2f5',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        color: 'var(--color-text-primary)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px'
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f8fafc'}
-                      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                      className="header-user-dropdown__item"
                     >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15, flexShrink: 0, color: 'var(--color-text-secondary)' }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="header-user-dropdown__icon" aria-hidden="true">
                         <rect x="2" y="4" width="20" height="16" rx="2" /><path d="M22 6l-10 7L2 6" />
                       </svg>
                       Soporte
@@ -640,22 +554,9 @@ function PublicHeader({
                         setShowDropdown(false);
                         onLogout();
                       }}
-                      style={{
-                        padding: 'var(--space-3) var(--space-4)',
-                        textAlign: 'left',
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        fontSize: '13px',
-                        color: 'var(--color-danger)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '10px'
-                      }}
-                      onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#fdf2f2'}
-                      onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
+                      className="header-user-dropdown__item header-user-dropdown__item--peligro"
                     >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15, flexShrink: 0 }}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="header-user-dropdown__icon" aria-hidden="true">
                         <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
                       </svg>
                       Cerrar sesión
@@ -665,16 +566,33 @@ function PublicHeader({
               </div>
             )
           ) : (
+            <>
+            <button
+              className="btn-probar-panel"
+              onClick={() => entrarDemo()}
+              id="btn-probar-panel"
+              title="Mirá el panel de profesionales con datos ficticios, sin registrarte"
+            >
+              Probar panel
+            </button>
+            <button
+              className="btn-crear-cuenta"
+              onClick={onCrearCuenta}
+              id="btn-crear-cuenta"
+            >
+              Crear cuenta
+            </button>
             <button
               className="btn-pro-login"
               onClick={onProLogin}
               id="btn-pro-access"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: 15, height: 15 }}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
               </svg>
-              Iniciar sesión
+              <span className="btn-pro-login__texto">Iniciar sesión</span>
             </button>
+            </>
           )}
         </div>
       </div>
@@ -689,34 +607,22 @@ function PublicHeader({
 
 // ── Trust Strip ────────────────────────────────────────────────
 const TRUST_ITEMS = [
-  { icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '16px', height: '16px' }}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>, text: 'Profesionales con matrícula verificada' },
-  { icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '16px', height: '16px' }}><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>, text: 'Transacciones 100% encriptadas' },
-  { icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: '16px', height: '16px' }}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>, text: 'Turnos disponibles en menos de 24hs' },
+  { icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" /></svg>, text: 'Profesionales con matrícula verificada' },
+  { icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>, text: 'Transacciones 100% encriptadas' },
+  { icon: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>, text: 'Turnos disponibles en menos de 24hs' },
 ]
 
 function TrustStrip() {
+  // Antes era una marquesina que se movía sin parar; ahora las tres garantías quedan quietas.
   return (
-    <div className="trust-strip" aria-label="Garantías de servicio">
-      <div className="trust-carousel">
-        <div className="trust-carousel__track">
-          {Array.from({ length: 3 }).map((_, copyIdx) => (
-            <div
-              className="trust-carousel__group"
-              key={copyIdx}
-              role={copyIdx === 0 ? 'list' : undefined}
-              aria-hidden={copyIdx > 0}
-            >
-              {TRUST_ITEMS.map((item, idx) => (
-                <div className="trust-carousel__item" key={idx} role={copyIdx === 0 ? 'listitem' : undefined}>
-                  <span className="trust-carousel__icon" aria-hidden="true">{item.icon}</span>
-                  <span className="trust-carousel__text">{item.text}</span>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+    <ul className="trust-strip" aria-label="Garantías de servicio">
+      {TRUST_ITEMS.map((item) => (
+        <li className="trust-strip__item" key={item.text}>
+          <span className="trust-strip__icon" aria-hidden="true">{item.icon}</span>
+          <span>{item.text}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -758,10 +664,12 @@ export default function LandingPage({
   onNavigateToDashboard, 
   onBook,
   onLogout,
-  onGoToDashboard
+  onGoToDashboard,
+  onCrearCuenta
 }: { 
   currentUser: any; 
   onNavigateToDashboard: () => void; 
+  onCrearCuenta?: () => void; 
   onBook?: (pro: BookTarget) => void;
   onLogout: () => void;
   onGoToDashboard: () => void;
@@ -1171,7 +1079,7 @@ export default function LandingPage({
 
       <PublicHeader
         currentUser={currentUser}
-        onCrisis={() => setShowCrisis(true)}
+        onCrearCuenta={onCrearCuenta ?? onNavigateToDashboard}
         onProLogin={onNavigateToDashboard}
         onLogout={onLogout}
         onGoToDashboard={onGoToDashboard}
@@ -1180,14 +1088,9 @@ export default function LandingPage({
         onOpenHelp={() => setShowHelpModal(true)}
       />
 
-      <TrustStrip />
-
       {/* Hero with Search box directly visible for everyone */}
       <section className="hero" aria-labelledby="hero-title">
-        <div className="hero__inner" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <div className="hero__eyebrow">
-            Psicólogos y psiquiatras en Córdoba
-          </div>
+        <div className="hero__inner">
           <h1 className="hero__title" id="hero-title">
             Encontrá tu espacio<br />para estar <em>tranqui</em>
           </h1>
@@ -1197,16 +1100,19 @@ export default function LandingPage({
               : 'Elegí un psicólogo o psiquiatra, mirá su disponibilidad real y reservá en minutos.'
             }
           </p>
+          <p className="hero__lugar">
+            <IconLocationPin size={16} />
+            Psicólogos y psiquiatras en Córdoba
+          </p>
 
           {/* Search box directly in Hero */}
           <div
             className="search-box"
             role="search"
             aria-label="Buscar profesionales de salud mental"
-            style={{ width: '100%', maxWidth: '600px', margin: 'var(--space-4) auto var(--space-2)' }}
           >
             <span className="search-box__icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 20, height: 20 }}>
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
               </svg>
             </span>
@@ -1225,13 +1131,7 @@ export default function LandingPage({
               <button
                 type="button"
                 onClick={() => setShowDatePicker(v => !v)}
-                className="search-box__filter"
-                style={{
-                  backgroundColor: availabilityDate ? 'var(--green-100)' : 'transparent',
-                  borderColor: availabilityDate ? 'var(--color-primary)' : 'var(--color-border)',
-                  color: availabilityDate ? 'var(--color-primary)' : 'var(--color-text-primary)',
-                  fontWeight: availabilityDate ? 'bold' : 'normal',
-                }}
+                className={`search-box__filter${availabilityDate ? ' search-box__filter--activo' : ''}`}
                 aria-label="Filtrar por disponibilidad en una fecha"
                 aria-expanded={showDatePicker}
               >
@@ -1288,7 +1188,7 @@ export default function LandingPage({
           </div>
 
           {/* Profession type chips: Psicólogos / Psiquiatras — segmentación fija del buscador */}
-          <div className="profession-chips" role="group" aria-label="Filtrar por tipo de profesional" style={{ margin: 'var(--space-2) auto 0' }}>
+          <div className="profession-chips" role="group" aria-label="Filtrar por tipo de profesional">
             {PROFESSION_TYPES.map(({ id, label }) => (
               <button
                 key={id}
@@ -1304,7 +1204,7 @@ export default function LandingPage({
 
           {/* Motivo/tratamiento chips — dinámicos, según lo que los profesionales cargados eligieron */}
           {dynamicTags.length > 1 && (
-            <div className="specialty-chips" role="group" aria-label="Filtrar por motivo de consulta" style={{ margin: 'var(--space-3) auto var(--space-6)' }}>
+            <div className="specialty-chips" role="group" aria-label="Filtrar por motivo de consulta">
               {dynamicTags.map((s) => (
                 <button
                   key={s}
@@ -1360,6 +1260,8 @@ export default function LandingPage({
               </button>
             </div>
           )}
+
+          <TrustStrip />
         </div>
       </section>
 
@@ -1392,42 +1294,48 @@ export default function LandingPage({
 
         const activeView = homeCardView ?? (upcomingTurnos.length === 0 && pendingDocuments.length > 0 ? 'documentos' : 'turnos');
 
+        const cancelar = (appt: any) => (
+          <button
+            type="button"
+            className="btn btn--ghost btn--sm"
+            onClick={(e) => { e.stopPropagation(); handleCancelAppointmentByPatient(appt.id) }}
+          >
+            Cancelar
+          </button>
+        );
+        const abrirConTeclado = (appt: any) => (e: React.KeyboardEvent) => {
+          if (e.key === 'Enter' || e.key === ' ') setDetailTurno(appt)
+        };
+
         return (
-          <div style={{ width: '100%', maxWidth: '1200px', margin: 'var(--space-4) auto', padding: '0 var(--space-6)' }}>
-            <div className="card" style={{
-              backgroundColor: 'var(--neutral-100)',
-              border: '1px solid var(--color-border)',
-              borderRadius: 'var(--radius-lg)',
-              padding: 'var(--space-5)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-4)',
-              fontFamily: 'var(--font-body)'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+          <section className="mis-turnos" aria-labelledby="mis-turnos-titulo">
+            <div className="mis-turnos__tarjeta">
+              <div className="mis-turnos__encabezado">
                 <div>
-                  <h4 style={{ margin: 0, fontSize: 'var(--text-sm)', fontWeight: 'bold', color: 'var(--green-600)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                  <h2 className="mis-turnos__titulo" id="mis-turnos-titulo">
                     {activeView === 'turnos' ? 'Mis Próximos Turnos' : 'Mis Documentos Pendientes'}
-                  </h4>
-                  <p style={{ margin: '4px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                  </h2>
+                  <p className="mis-turnos__texto">
                     {activeView === 'turnos'
                       ? 'Tenés turnos programados en Tranqui App. Podés pagar consultas pendientes o unirte a la videollamada el día de la sesión.'
                       : 'Recetas fuera de turno, certificados e informes que solicitaste y todavía no recibiste.'}
                   </p>
                 </div>
                 {pendingDocuments.length > 0 && upcomingTurnos.length > 0 && (
-                  <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                  <div className="segmentado" role="group" aria-label="Qué mostrar">
                     <button
                       type="button"
                       onClick={() => setHomeCardView('turnos')}
-                      className={`btn btn--sm ${activeView === 'turnos' ? 'btn--primary' : 'btn--ghost'}`}
+                      className="segmentado__opcion"
+                      aria-pressed={activeView === 'turnos'}
                     >
                       Turnos ({upcomingTurnos.length})
                     </button>
                     <button
                       type="button"
                       onClick={() => setHomeCardView('documentos')}
-                      className={`btn btn--sm ${activeView === 'documentos' ? 'btn--primary' : 'btn--ghost'}`}
+                      className="segmentado__opcion"
+                      aria-pressed={activeView === 'documentos'}
                     >
                       Documentos Pendientes ({pendingDocuments.length})
                     </button>
@@ -1435,58 +1343,41 @@ export default function LandingPage({
                 )}
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+              <div className="mis-turnos__lista">
                 {activeView === 'turnos' ? upcomingTurnos.map(appt => {
                   const isTodayAppt = isToday(appt.fecha);
                   const isConfirmed = appt.status === 'confirmed';
                   const isOnline = appt.modalidad ? appt.modalidad === 'ONLINE' : !!appt.meetLink;
+                  const b = getTurnoBadge(appt);
                   return (
                     <div
                       key={appt.id}
+                      className="mis-turnos__fila"
                       onClick={() => setDetailTurno(appt)}
                       role="button"
                       tabIndex={0}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setDetailTurno(appt) }}
-                      style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 'var(--space-4)',
-                      backgroundColor: 'var(--color-surface)',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-md)',
-                      padding: 'var(--space-3) var(--space-4)',
-                      flexWrap: 'wrap',
-                      cursor: 'pointer'
-                    }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1, minWidth: 220 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                          <span style={{ color: 'var(--color-text-secondary)' }}><IconCalendar size={16} /></span>
-                          <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
-                            {formatDateDDMMYYYY(appt.fecha)} · {appt.hour} hs
-                          </span>
-                        </div>
-
-                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                          <span style={{ fontWeight: 500, color: 'var(--color-text-primary)' }}>{appt.patientName}</span>
+                      onKeyDown={abrirConTeclado(appt)}
+                    >
+                      <div className="mis-turnos__datos">
+                        <span className="mis-turnos__cuando">
+                          <IconCalendar size={16} />
+                          {formatDateDDMMYYYY(appt.fecha)} · {appt.hour} hs
+                        </span>
+                        <span className="mis-turnos__detalle">
+                          <strong>{appt.patientName}</strong>
                           {' · '}
                           {isOnline ? 'Consulta virtual' : 'Consulta presencial'}
-                        </div>
-
+                        </span>
                         {!isOnline && appt.domicilioAtencion && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
-                            <span style={{ color: 'var(--color-text-secondary)' }}><IconLocationPin size={16} /></span>
-                            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>{appt.domicilioAtencion}</span>
-                          </div>
+                          <span className="mis-turnos__detalle mis-turnos__direccion">
+                            <IconLocationPin size={16} />
+                            {appt.domicilioAtencion}
+                          </span>
                         )}
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                        {(() => { const b = getTurnoBadge(appt); return (
-                          <span className={`badge ${b.cls}`} style={{ fontSize: '11px' }}>
-                            {b.label}
-                          </span>
-                        ) })()}
+                      <div className="mis-turnos__acciones">
+                        <span className={`badge ${b.cls}`}>{b.label}</span>
 
                         {isOnline && appt.meetLink && isConfirmed && isTodayAppt && (
                           <a
@@ -1494,19 +1385,7 @@ export default function LandingPage({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              background: 'var(--green-500)',
-                              color: '#fff',
-                              fontSize: 'var(--text-xs)',
-                              fontWeight: 600,
-                              padding: '8px 14px',
-                              borderRadius: 'var(--radius-md)',
-                              textDecoration: 'none',
-                              whiteSpace: 'nowrap'
-                            }}
+                            className="btn btn--primary btn--sm"
                           >
                             <IconVideoCam size={15} /> Unirse
                           </a>
@@ -1518,84 +1397,41 @@ export default function LandingPage({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            style={{
-                              fontSize: 'var(--text-xs)',
-                              fontWeight: 'bold',
-                              padding: '8px 14px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              backgroundColor: '#009fe3',
-                              color: 'white',
-                              textDecoration: 'none',
-                              borderRadius: 'var(--radius-md)',
-                              boxShadow: '0 2px 4px rgba(0, 158, 227, 0.15)',
-                              whiteSpace: 'nowrap'
-                            }}
+                            className="btn btn--primary btn--sm"
                           >
                             {appt.type === 'Copago OSDE' || appt.type === 'Obra Social' ? 'Pagar Copago' : 'Pagar Consulta'}
                           </a>
                         )}
 
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleCancelAppointmentByPatient(appt.id) }}
-                          style={{
-                            background: 'transparent',
-                            border: '1px solid var(--color-border)',
-                            color: 'var(--color-text-secondary)',
-                            fontSize: 'var(--text-xs)',
-                            fontWeight: 600,
-                            padding: '8px 14px',
-                            borderRadius: 'var(--radius-md)',
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap'
-                          }}
-                        >
-                          Cancelar
-                        </button>
+                        {cancelar(appt)}
                       </div>
                     </div>
                   );
                 }) : pendingDocuments.map(appt => {
                   const isConfirmed = appt.status === 'confirmed';
+                  const b = getTurnoBadge(appt);
                   return (
                     <div
                       key={appt.id}
+                      className="mis-turnos__fila"
                       onClick={() => setDetailTurno(appt)}
                       role="button"
                       tabIndex={0}
-                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setDetailTurno(appt) }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 'var(--space-4)',
-                        backgroundColor: 'var(--color-surface)',
-                        border: '1px solid var(--color-border)',
-                        borderRadius: 'var(--radius-md)',
-                        padding: 'var(--space-3) var(--space-4)',
-                        flexWrap: 'wrap',
-                        cursor: 'pointer'
-                      }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', flex: 1, minWidth: 220 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                          <span style={{ color: 'var(--color-text-secondary)' }}><IconClipboard size={16} /></span>
-                          <span style={{ fontSize: 'var(--text-sm)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
-                            {appt.type}
-                          </span>
-                        </div>
-                        <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                          Profesional: <span style={{ fontWeight: 500, color: 'var(--color-text-primary)' }}>{appt.patientName}</span>
+                      onKeyDown={abrirConTeclado(appt)}
+                    >
+                      <div className="mis-turnos__datos">
+                        <span className="mis-turnos__cuando">
+                          <IconClipboard size={16} />
+                          {appt.type}
+                        </span>
+                        <span className="mis-turnos__detalle">
+                          Profesional: <strong>{appt.patientName}</strong>
                           {' · '}Solicitado el {formatDateDDMMYYYY(appt.fecha)}
-                        </div>
+                        </span>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                        {(() => { const b = getTurnoBadge(appt); return (
-                          <span className={`badge ${b.cls}`} style={{ fontSize: '11px' }}>
-                            {b.label}
-                          </span>
-                        ) })()}
+                      <div className="mis-turnos__acciones">
+                        <span className={`badge ${b.cls}`}>{b.label}</span>
 
                         {appt.checkoutUrl && !isConfirmed && (
                           <a
@@ -1603,54 +1439,27 @@ export default function LandingPage({
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            style={{
-                              fontSize: 'var(--text-xs)',
-                              fontWeight: 'bold',
-                              padding: '8px 14px',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                              backgroundColor: '#009fe3',
-                              color: 'white',
-                              textDecoration: 'none',
-                              borderRadius: 'var(--radius-md)',
-                              boxShadow: '0 2px 4px rgba(0, 158, 227, 0.15)',
-                              whiteSpace: 'nowrap'
-                            }}
+                            className="btn btn--primary btn--sm"
                           >
                             Pagar
                           </a>
                         )}
 
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleCancelAppointmentByPatient(appt.id) }}
-                          style={{
-                            background: 'transparent',
-                            border: '1px solid var(--color-border)',
-                            color: 'var(--color-text-secondary)',
-                            fontSize: 'var(--text-xs)',
-                            fontWeight: 600,
-                            padding: '8px 14px',
-                            borderRadius: 'var(--radius-md)',
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap'
-                          }}
-                        >
-                          Cancelar
-                        </button>
+                        {cancelar(appt)}
                       </div>
                     </div>
                   );
                 })}
               </div>
             </div>
-          </div>
+          </section>
         );
       })()}
 
       {/* Results (Displayed to everyone) */}
       {(!currentUser || currentUser.rol === 'PACIENTE') && (
-        <section className="results-section" aria-labelledby="results-heading" style={{ maxWidth: '1200px', margin: '0 auto var(--space-8)', padding: '0 var(--space-6)' }}>
+        <section className="results-section" aria-labelledby="results-heading">
+          <div className="results-section__inner">
           <div className="results-header">
             <h2 id="results-heading" className="results-count">
               {loading ? 'Buscando profesionales...' : (
@@ -1664,7 +1473,7 @@ export default function LandingPage({
           </div>
 
           {/* Modality Filter segmented buttons */}
-          <div className="modality-filter-row">
+          <div className="modality-filter-row segmentado" role="group" aria-label="Filtrar por modalidad">
             {(['Todos', 'Online', 'Presencial'] as const).map((mode) => {
               const isActive = activeModality === mode;
               const label = mode === 'Todos' ? 'Todas las modalidades' : mode === 'Online' ? 'Citas Online' : 'Citas Presenciales';
@@ -1672,15 +1481,10 @@ export default function LandingPage({
               return (
                 <button
                   key={mode}
-                  className="modality-chip"
+                  type="button"
+                  className="modality-chip segmentado__opcion"
                   onClick={() => setActiveModality(mode)}
-                  style={{
-                    borderColor: isActive ? 'var(--color-primary)' : 'var(--color-border)',
-                    backgroundColor: isActive ? 'var(--color-primary)' : 'white',
-                    color: isActive ? 'white' : 'var(--color-text-primary)',
-                    fontWeight: isActive ? 'bold' : 'normal',
-                    boxShadow: isActive ? 'var(--shadow-sm)' : 'none',
-                  }}
+                  aria-pressed={isActive}
                 >
                   {icon}
                   {label}
@@ -1725,13 +1529,17 @@ export default function LandingPage({
                 ))
             }
           </div>
+          </div>
         </section>
       )}
 
       <footer className="site-footer">
         <div className="site-footer__inner">
           <span>© {new Date().getFullYear()} Tranqui App — por Tranqui Neurociencias</span>
-          <div style={{ display: 'flex', gap: 'var(--space-4)' }}>
+          <div className="site-footer__links">
+            <button type="button" className="site-footer__crisis" id="btn-crisis-trigger" onClick={() => setShowCrisis(true)}>
+              Líneas de ayuda en crisis
+            </button>
             <a href="/privacidad">Política de Privacidad</a>
             <a href="/terminos">Términos y Condiciones</a>
           </div>
@@ -1813,7 +1621,7 @@ export default function LandingPage({
             aria-label="Abrir chat con profesionales"
           >
             {/* Tranqui chat icon: speech bubble with a calm pulse, not a borrowed brand mark */}
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ width: 28, height: 28 }}>
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
               <circle cx="8.5" cy="11.5" r="1" fill="currentColor" stroke="none" />
               <circle cx="12" cy="11.5" r="1" fill="currentColor" stroke="none" />
@@ -1821,75 +1629,24 @@ export default function LandingPage({
             </svg>
             {chatChannels.some((c: any) => (c.mensajesSinLeer || 0) > 0) && (
               <span
+                className="aviso-no-leido aviso-no-leido--fab"
+                role="status"
                 aria-label="Tenés mensajes nuevos"
                 title="Tenés mensajes nuevos"
-                style={{
-                  position: 'absolute',
-                  top: -2,
-                  right: -2,
-                  width: '18px',
-                  height: '18px',
-                  borderRadius: '50%',
-                  backgroundColor: 'var(--color-danger, #D64545)',
-                  border: '2px solid var(--color-surface, #fff)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" style={{ width: 9, height: 9 }}>
-                  <line x1="12" y1="8" x2="12" y2="13" />
-                  <circle cx="12" cy="16.5" r="0.5" fill="white" stroke="white" />
-                </svg>
-              </span>
+              />
             )}
           </button>
 
           {/* Chat Window */}
           {showFloatingChat && (
-            <div
-              className="chat-window"
-              style={{
-                position: 'fixed',
-                bottom: '96px',
-                right: '24px',
-                width: '380px',
-                height: '520px',
-                borderRadius: 'var(--radius-lg)',
-                boxShadow: 'var(--shadow-lg)',
-                backgroundColor: 'var(--color-bg)',
-                display: 'flex',
-                flexDirection: 'column',
-                overflow: 'hidden',
-                zIndex: 1000,
-                fontFamily: 'var(--font-body)',
-                border: '1px solid var(--color-border)'
-              }}
-            >
+            <div className="chat-window" role="dialog" aria-label="Chat con profesionales">
               {/* Header */}
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, var(--green-400), var(--color-primary-hover))',
-                  color: 'white',
-                  padding: 'var(--space-3) var(--space-4)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-2)'
-                }}
-              >
+              <div className="chat-window__encabezado">
                 {chatSubView === 'chat' && (
                   <button
+                    type="button"
                     onClick={() => setChatSubView('list')}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: 'white',
-                      fontSize: '18px',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      padding: '4px'
-                    }}
+                    className="chat-window__icono-btn"
                     aria-label="Volver a la lista de chats"
                   >
                     <Icon.ArrowLeft size={16} />
@@ -1905,47 +1662,27 @@ export default function LandingPage({
                     };
                     const initials = activeDoc.name.split(' ').map(n => n[0]).join('').slice(0, 2);
                     return (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flex: 1 }}>
-                        <div style={{
-                          width: '36px',
-                          height: '36px',
-                          borderRadius: 'var(--radius-full)',
-                          backgroundColor: 'rgba(255,255,255,0.22)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontWeight: 'bold',
-                          fontSize: '13px'
-                        }}>
-                          {initials}
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column' }}>
-                          <span style={{ fontSize: '13px', fontWeight: 'bold' }}>{activeDoc.name}</span>
-                          <span style={{ fontSize: '10px', opacity: 0.85 }}>Disponible</span>
+                      <div className="chat-window__persona">
+                        <div className="chat-window__avatar" aria-hidden="true">{initials}</div>
+                        <div className="chat-window__titulos">
+                          <span className="chat-window__nombre">{activeDoc.name}</span>
+                          <span className="chat-window__sub">Disponible</span>
                         </div>
                       </div>
                     )
                   })()
                 ) : (
                   // List view header
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                    <span style={{ fontSize: '14px', fontWeight: 'bold', fontFamily: 'var(--font-heading)' }}>Mis Chats</span>
-                    <span style={{ fontSize: '10px', opacity: 0.85 }}>Conversación segura y cifrada</span>
+                  <div className="chat-window__titulos">
+                    <span className="chat-window__nombre chat-window__nombre--lista">Mis Chats</span>
+                    <span className="chat-window__sub">Conversación segura y cifrada</span>
                   </div>
                 )}
 
                 <button
+                  type="button"
                   onClick={() => setShowFloatingChat(false)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'white',
-                    fontSize: '18px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    padding: '4px'
-                  }}
+                  className="chat-window__icono-btn"
                   aria-label="Cerrar chat"
                 >
                   <IconClose />
@@ -1955,82 +1692,43 @@ export default function LandingPage({
               {/* Body */}
               {chatSubView === 'list' ? (
                 // Chat List View
-                <div style={{ flex: 1, overflowY: 'auto', backgroundColor: 'var(--color-surface)' }}>
+                <div className="chat-window__cuerpo">
                   {chatChannels.length === 0 ? (
-                    <p style={{ textAlign: 'center', color: 'var(--color-text-secondary)', padding: 'var(--space-8)', fontSize: '12px' }}>
+                    <p className="chat-window__vacio">
                       No tenés chats activos aún. ¡Iniciá un chat desde el perfil de un profesional!
                     </p>
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    <div className="chat-window__canales">
                       {chatChannels.map((chan) => {
                         const initials = chan.nombre.split(' ').map((n: string) => n[0]).join('').slice(0, 2);
                         const tieneNuevos = (chan.mensajesSinLeer || 0) > 0;
                         return (
-                          <div
+                          <button
+                            type="button"
                             key={chan.id}
+                            className={`chat-canal${tieneNuevos ? ' chat-canal--nuevo' : ''}`}
                             onClick={() => {
                               setActiveDoctorId(Number(chan.id));
                               setChatSubView('chat');
                             }}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 'var(--space-3)',
-                              padding: 'var(--space-3) var(--space-4)',
-                              borderBottom: '1px solid var(--color-border)',
-                              cursor: 'pointer',
-                              transition: 'background-color var(--transition-fast)'
-                            }}
-                            onMouseEnter={(e) => e.currentTarget.style.backgroundColor = 'var(--green-50)'}
-                            onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'transparent'}
                           >
-                            <div style={{ position: 'relative', flexShrink: 0 }}>
-                              <div style={{
-                                width: '40px',
-                                height: '40px',
-                                borderRadius: '50%',
-                                backgroundColor: 'var(--green-50)',
-                                color: 'var(--color-primary)',
-                                border: '1px solid var(--green-100)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                fontWeight: 'bold',
-                                fontSize: '13px'
-                              }}>
-                                {initials}
-                              </div>
+                            <span className="chat-canal__avatar-wrap">
+                              <span className="chat-canal__avatar" aria-hidden="true">{initials}</span>
                               {tieneNuevos && (
                                 <span
+                                  className="aviso-no-leido"
+                                  role="status"
                                   aria-label="Mensaje nuevo"
                                   title="Mensaje nuevo"
-                                  style={{
-                                    position: 'absolute',
-                                    top: -2,
-                                    right: -2,
-                                    width: '16px',
-                                    height: '16px',
-                                    borderRadius: '50%',
-                                    backgroundColor: 'var(--color-danger, #D64545)',
-                                    border: '2px solid var(--color-surface, #fff)',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center'
-                                  }}
-                                >
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3.5" strokeLinecap="round" style={{ width: 8, height: 8 }}>
-                                    <line x1="12" y1="8" x2="12" y2="13" />
-                                    <circle cx="12" cy="16.5" r="0.5" fill="white" stroke="white" />
-                                  </svg>
-                                </span>
+                                />
                               )}
-                            </div>
-                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
-                              <span style={{ fontSize: '13px', fontWeight: tieneNuevos ? 'bold' : 'normal', color: 'var(--color-text-primary)' }}>{chan.nombre}</span>
-                              <span style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>{chan.email}</span>
-                            </div>
-                            <span style={{ fontSize: '10px', color: 'var(--color-primary)', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '2px' }}>Chat <Icon.ArrowRight size={10} /></span>
-                          </div>
+                            </span>
+                            <span className="chat-canal__texto">
+                              <span className="chat-canal__nombre">{chan.nombre}</span>
+                              <span className="chat-canal__email">{chan.email}</span>
+                            </span>
+                            <span className="chat-canal__ir">Chat <Icon.ArrowRight size={12} /></span>
+                          </button>
                         );
                       })}
                     </div>
@@ -2040,26 +1738,9 @@ export default function LandingPage({
                 // Chat conversation view
                 <>
                   {/* Messages Area */}
-                  <div style={{
-                    flex: 1,
-                    padding: 'var(--space-4)',
-                    overflowY: 'auto',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 'var(--space-3)'
-                  }}>
+                  <div className="chat-window__mensajes">
                     {chatMessages.length === 0 ? (
-                      <div style={{
-                        margin: 'auto',
-                        backgroundColor: 'var(--green-50)',
-                        padding: '8px 12px',
-                        borderRadius: 'var(--radius-md)',
-                        fontSize: '11px',
-                        color: 'var(--color-primary-hover)',
-                        textAlign: 'center',
-                        maxWidth: '85%',
-                        boxShadow: 'var(--shadow-sm)'
-                      }}>
+                      <div className="chat-window__aviso">
                         Las conversaciones en Tranqui están cifradas. Escribí un mensaje para iniciar la consulta.
                       </div>
                     ) : (
@@ -2068,20 +1749,7 @@ export default function LandingPage({
                         return (
                           <div
                             key={msg.id || index}
-                            style={{
-                              alignSelf: isMe ? 'flex-end' : 'flex-start',
-                              maxWidth: '75%',
-                              background: isMe ? 'linear-gradient(180deg, var(--green-400), var(--color-primary))' : 'var(--neutral-100)',
-                              color: isMe ? 'var(--color-text-on-primary)' : 'var(--color-text-primary)',
-                              padding: '7px 12px',
-                              borderRadius: 'var(--radius-md)',
-                              boxShadow: 'var(--shadow-sm)',
-                              fontSize: '12px',
-                              lineHeight: '1.4',
-                              wordBreak: 'break-word',
-                              position: 'relative',
-                              textAlign: 'left'
-                            }}
+                            className={`chat-burbuja${isMe ? ' chat-burbuja--mia' : ''}`}
                           >
                             {msg.contenido}
                           </div>
@@ -2092,48 +1760,16 @@ export default function LandingPage({
                   </div>
 
                   {/* Input form */}
-                  <form
-                    onSubmit={handleSendPatientChat}
-                    style={{
-                      padding: '8px 12px',
-                      backgroundColor: 'var(--color-bg)',
-                      borderTop: '1px solid var(--color-border)',
-                      display: 'flex',
-                      gap: 'var(--space-2)',
-                      alignItems: 'center'
-                    }}
-                  >
+                  <form onSubmit={handleSendPatientChat} className="chat-window__form">
                     <input
                       type="text"
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
                       placeholder="Escribí un mensaje..."
-                      style={{
-                        flex: 1,
-                        padding: '8px 16px',
-                        borderRadius: 'var(--radius-full)',
-                        border: '1px solid var(--color-border)',
-                        fontSize: '12px',
-                        outline: 'none',
-                        backgroundColor: 'var(--color-surface)'
-                      }}
+                      aria-label="Mensaje"
+                      className="chat-window__input"
                     />
-                    <button
-                      type="submit"
-                      style={{
-                        background: 'linear-gradient(180deg, var(--green-400), var(--color-primary))',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: 'var(--radius-full)',
-                        width: '32px',
-                        height: '32px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer'
-                      }}
-                      aria-label="Enviar"
-                    >
+                    <button type="submit" className="chat-window__enviar" aria-label="Enviar">
                       <IconSend />
                     </button>
                   </form>
