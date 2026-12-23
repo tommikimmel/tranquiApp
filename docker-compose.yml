@@ -275,7 +275,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      # Con 0.5 CPU el monolito tarda más de 80 s en arrancar en el VPS (deploy de la v2.0.0).
+      start_period: 240s
     depends_on:
       tranqui-db:
         condition: service_healthy
