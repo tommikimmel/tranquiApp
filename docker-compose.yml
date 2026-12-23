@@ -170,11 +170,13 @@ services:
       dockerfile: backend/Dockerfile
     container_name: tranqui-backend
     restart: always
-    mem_limit: 512m
+    mem_limit: 768m
+    # El monolito no entra en 96m de Metaspace (OutOfMemoryError: Metaspace en el deploy de la v2.0.0):
+    # 192m de Metaspace + ~420m de heap (55 %) + code cache caben en 768m.
     cpus: 0.5
     environment:
       TZ: America/Argentina/Buenos_Aires
-      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:MaxRAMPercentage=65 -Xss256k -XX:ReservedCodeCacheSize=48m -XX:MaxMetaspaceSize=96m"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:MaxRAMPercentage=55 -Xss256k -XX:ReservedCodeCacheSize=48m -XX:MaxMetaspaceSize=192m"
       SPRING_DATASOURCE_URL: jdbc:postgresql://tranqui-db:5432/${DB_NAME:-tranqui_app}
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-tomaskimmel}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
