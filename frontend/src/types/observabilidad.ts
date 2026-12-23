@@ -35,9 +35,9 @@ export interface SerieMetrica {
 export interface MetricasRecursos {
   cpuVps: PuntoMetrica[];
   ramVps: PuntoMetrica[];
-  discoLibreGb: number;
-  discoTotalGb: number;
-  discoPorcentajeLibre: number;
+  discoLibreGb: number | null;
+  discoTotalGb: number | null;
+  discoPorcentajeLibre: number | null;
   contenedoresCpu: SerieMetrica[];
   contenedoresRam: SerieMetrica[];
 }

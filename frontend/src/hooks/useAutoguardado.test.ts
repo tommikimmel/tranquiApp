@@ -142,6 +142,24 @@ describe('useAutoguardado', () => {
     expect(guardar).toHaveBeenCalledWith({ nombre: 'Carla', activo: false })
   })
 
+  it('al desmontar con un guardado en curso, espera a que termine y recién ahí guarda lo último', async () => {
+    let terminarPrimero: () => void = () => {}
+    const guardar = vi.fn()
+      .mockImplementationOnce(() => new Promise<void>(resolve => { terminarPrimero = resolve }))
+      .mockResolvedValue(undefined)
+    const { rerender, unmount } = montar(guardar)
+    rerender({ valores: { nombre: 'Ana', activo: true }, habilitado: true })
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    rerender({ valores: { nombre: 'Carla', activo: true }, habilitado: true })
+    unmount()
+    expect(guardar).toHaveBeenCalledTimes(1)
+
+    terminarPrimero()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(guardar).toHaveBeenCalledTimes(2)
+    expect(guardar).toHaveBeenLastCalledWith({ nombre: 'Carla', activo: true })
+  })
+
   it('avisa antes de cerrar la página si queda algo sin guardar', () => {
     const guardar = vi.fn().mockResolvedValue(undefined)
     const { rerender } = montar(guardar)

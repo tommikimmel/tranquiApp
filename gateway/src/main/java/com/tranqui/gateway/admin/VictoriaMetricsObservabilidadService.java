@@ -112,13 +112,11 @@ public class VictoriaMetricsObservabilidadService {
 
             Double discoLibreBytes = extraerValorVectorPrimero((JsonNode) objects[2]);
             Double discoTotalBytes = extraerValorVectorPrimero((JsonNode) objects[3]);
-            double discoLibreGb = discoLibreBytes != null ? discoLibreBytes / (1024.0 * 1024.0 * 1024.0) : 52.0;
-            double discoTotalGb = discoTotalBytes != null ? discoTotalBytes / (1024.0 * 1024.0 * 1024.0) : 96.0;
-            double discoPorcentajeLibre = discoTotalGb > 0 ? (discoLibreGb / discoTotalGb) * 100.0 : 54.0;
-
-            metricas.put("discoLibreGb", Math.round(discoLibreGb * 10.0) / 10.0);
-            metricas.put("discoTotalGb", Math.round(discoTotalGb * 10.0) / 10.0);
-            metricas.put("discoPorcentajeLibre", Math.round(discoPorcentajeLibre * 10.0) / 10.0);
+            // Sin medición va null: el panel muestra "Sin datos" en vez de un valor inventado.
+            metricas.put("discoLibreGb", bytesAGb(discoLibreBytes));
+            metricas.put("discoTotalGb", bytesAGb(discoTotalBytes));
+            metricas.put("discoPorcentajeLibre", discoLibreBytes != null && discoTotalBytes != null && discoTotalBytes > 0
+                    ? redondear(discoLibreBytes / discoTotalBytes * 100.0) : null);
 
             metricas.put("contenedoresCpu", extraerSeriesPorLabel((JsonNode) objects[4], "name"));
             metricas.put("contenedoresRam", extraerSeriesPorLabelBytesAMb((JsonNode) objects[5], "name"));
@@ -431,6 +429,14 @@ public class VictoriaMetricsObservabilidadService {
         return null;
     }
 
+    private static Double bytesAGb(Double bytes) {
+        return bytes == null ? null : redondear(bytes / (1024.0 * 1024.0 * 1024.0));
+    }
+
+    private static Double redondear(double valor) {
+        return Math.round(valor * 10.0) / 10.0;
+    }
+
     private Map<String, Object> crearRespuestaVacia(String categoria, String rango, long timestamp) {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("categoria", categoria);
@@ -442,9 +448,9 @@ public class VictoriaMetricsObservabilidadService {
         if ("recursos".equals(categoria)) {
             metricas.put("cpuVps", Collections.emptyList());
             metricas.put("ramVps", Collections.emptyList());
-            metricas.put("discoLibreGb", 52.0);
-            metricas.put("discoTotalGb", 96.0);
-            metricas.put("discoPorcentajeLibre", 54.0);
+            metricas.put("discoLibreGb", null);
+            metricas.put("discoTotalGb", null);
+            metricas.put("discoPorcentajeLibre", null);
             metricas.put("contenedoresCpu", Collections.emptyList());
             metricas.put("contenedoresRam", Collections.emptyList());
         } else if ("trafico".equals(categoria)) {

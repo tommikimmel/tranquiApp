@@ -5,6 +5,8 @@
  * (`demoApi.ts`): nada llega al servidor. El modo vive en sessionStorage para sobrevivir a un F5,
  * y se apaga al salir de la demo o al cerrar la pestaña.
  */
+import { DEMO_ACTIVA } from '../constants/features'
+
 const CLAVE = 'tranqui_demo'
 // El panel guarda el usuario en localStorage; la demo lo pisa con el usuario ficticio, así que el
 // real se aparta al entrar y se devuelve al salir.
@@ -23,6 +25,7 @@ export type EscenarioDemo = 'completa' | 'nueva'
 const VALOR_ESCENARIO: Record<EscenarioDemo, string> = { completa: '1', nueva: 'nueva' }
 
 export function escenarioDemo(): EscenarioDemo | null {
+  if (!DEMO_ACTIVA) return null
   try {
     const v = sessionStorage.getItem(CLAVE)
     return v === '1' ? 'completa' : v === 'nueva' ? 'nueva' : null

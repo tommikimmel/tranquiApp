@@ -4,7 +4,7 @@ import { api } from '../api/api'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useAlert } from '../context/AlertContext'
 import ChoosePlanView from './ChoosePlanView'
-import { GOOGLE_LOGIN_ENABLED } from '../constants/features'
+import { GOOGLE_LOGIN_ENABLED, DEMO_ACTIVA } from '../constants/features'
 import { entrarDemo } from '../demo/modoDemo'
 
 interface LoginPageProps {
@@ -526,10 +526,12 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
               </>
             )}
 
-            <p className="login-demo">
-              ¿Sos profesional y querés ver el panel antes de registrarte?{' '}
-              <button type="button" className="login-demo__boton" onClick={() => entrarDemo()}>Probar panel</button>
-            </p>
+            {DEMO_ACTIVA && (
+              <p className="login-demo">
+                ¿Sos profesional y querés ver el panel antes de registrarte?{' '}
+                <button type="button" className="login-demo__boton" onClick={() => entrarDemo()}>Probar panel</button>
+              </p>
+            )}
           </form>
         )}
 
@@ -674,7 +676,7 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
             ) : (
               <p className="form-helper registro-pie">
                 Después elegís tu plan y completás tu matrícula y tu perfil desde el panel.{' '}
-                <button type="button" className="login-demo__boton" onClick={() => entrarDemo()}>Probar panel</button>
+                {DEMO_ACTIVA && <button type="button" className="login-demo__boton" onClick={() => entrarDemo()}>Probar panel</button>}
               </p>
             )}
           </form>

@@ -109,7 +109,7 @@ describe('AdminObservabilidadView', () => {
     vi.mocked(api.getAdminObservabilidad).mockReturnValue(new Promise(() => {}))
 
     render(<AdminObservabilidadView />)
-    expect(screen.getByText(/Cargando métricas de observabilidad/i)).toBeInTheDocument()
+    expect(screen.getByText(/Cargando el estado de la plataforma/i)).toBeInTheDocument()
   })
 
   it('renderiza con datos completos de servicios, recursos, tráfico y latencia', async () => {
@@ -125,25 +125,17 @@ describe('AdminObservabilidadView', () => {
 
     // Esperar a que desaparezca el loading
     await waitFor(() => {
-      expect(screen.queryByText(/Cargando métricas de observabilidad/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Cargando el estado de la plataforma/i)).not.toBeInTheDocument()
     })
 
-    // Título y estado
-    expect(screen.getByText(/Observabilidad de la Plataforma/i)).toBeInTheDocument()
-    expect(screen.getByText(/Consul conectado/i)).toBeInTheDocument()
-
-    // Servicios
-    expect(screen.getByText('gateway')).toBeInTheDocument()
-    expect(screen.getByText('backend')).toBeInTheDocument()
-    expect(screen.getAllByText(/Activo/i).length).toBeGreaterThan(0)
-
-    // Recursos
-    expect(screen.getByText(/52.4 GB/i)).toBeInTheDocument()
-    expect(screen.getByText(/18.2 %/i)).toBeInTheDocument()
-
-    // Latencia
-    expect(screen.getByText(/85 ms/i)).toBeInTheDocument()
-    expect(screen.getByText('/api/turnos/reservar')).toBeInTheDocument()
+    expect(screen.getByText('Todo funciona bien')).toBeInTheDocument()
+    expect(screen.getByText('2 de 2')).toBeInTheDocument()
+    expect(screen.getByText('18 %')).toBeInTheDocument()
+    expect(screen.getByText('ocupado; quedan 52 GB libres')).toBeInTheDocument()
+    expect(screen.getByText('Rápida')).toBeInTheDocument()
+    expect(screen.getByText('Al día')).toBeInTheDocument()
+    // Nada de jerga: ni servicios internos, ni rutas, ni colas.
+    expect(document.body.textContent).not.toMatch(/Consul|RabbitMQ|Outbox|DLQ|p95|5xx|429|gateway|\/api\//i)
   })
 
   it('renderiza estado vacío correctamente cuando no hay métricas ni servicios', async () => {
@@ -159,9 +151,9 @@ describe('AdminObservabilidadView', () => {
       metricas: {
         cpuVps: [],
         ramVps: [],
-        discoLibreGb: 0,
-        discoTotalGb: 0,
-        discoPorcentajeLibre: 0,
+        discoLibreGb: null,
+        discoTotalGb: null,
+        discoPorcentajeLibre: null,
         contenedoresCpu: [],
         contenedoresRam: []
       }
@@ -171,11 +163,14 @@ describe('AdminObservabilidadView', () => {
     render(<AdminObservabilidadView />)
 
     await waitFor(() => {
-      expect(screen.queryByText(/Cargando métricas de observabilidad/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Cargando el estado de la plataforma/i)).not.toBeInTheDocument()
     })
 
-    expect(screen.getByText(/No se encontraron servicios registrados en Consul/i)).toBeInTheDocument()
-    expect(screen.getAllByText(/No hay datos disponibles en este rango/i).length).toBeGreaterThan(0)
+    // Sin mediciones no inventa valores ni dice que todo está bien.
+    expect(screen.getAllByText('Todavía no hay mediciones').length).toBeGreaterThan(1)
+    expect(screen.queryByText('Todo funciona bien')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Partes de la plataforma' }))
+    expect(screen.getByText(/No pudimos consultar el estado/)).toBeInTheDocument()
   })
 
   it('muestra mensaje de error y permite reintentar cuando falla la API', async () => {
@@ -185,7 +180,7 @@ describe('AdminObservabilidadView', () => {
     render(<AdminObservabilidadView />)
 
     await waitFor(() => {
-      expect(screen.getByText(/No pudimos cargar algunas métricas/i)).toBeInTheDocument()
+      expect(screen.getByText(/No pudimos cargar las mediciones/i)).toBeInTheDocument()
     })
 
     const retryBtn = screen.getByRole('button', { name: /Reintentar/i })
@@ -198,7 +193,7 @@ describe('AdminObservabilidadView', () => {
     await userEvent.click(retryBtn)
 
     await waitFor(() => {
-      expect(screen.getByText('gateway')).toBeInTheDocument()
+      expect(screen.getByText('2 de 2')).toBeInTheDocument()
     })
   })
 
@@ -209,7 +204,7 @@ describe('AdminObservabilidadView', () => {
     render(<AdminObservabilidadView />)
 
     await waitFor(() => {
-      expect(screen.queryByText(/Cargando métricas de observabilidad/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Cargando el estado de la plataforma/i)).not.toBeInTheDocument()
     })
 
     const btn1h = screen.getByRole('button', { name: '1 hora' })
@@ -237,23 +232,54 @@ describe('AdminObservabilidadView', () => {
     render(<AdminObservabilidadView />)
 
     await waitFor(() => {
-      expect(screen.queryByText(/Cargando métricas de observabilidad/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Cargando el estado de la plataforma/i)).not.toBeInTheDocument()
     })
 
-    // Pestaña Eventos
-    const tabEventos = screen.getByRole('button', { name: /Eventos & RabbitMQ/i })
-    await userEvent.click(tabEventos)
+    await userEvent.click(screen.getByRole('button', { name: 'Avisos entre partes' }))
+    expect(screen.getByText('Avisos en espera')).toBeInTheDocument()
+    expect(screen.getAllByText('Avisos y correos')).toHaveLength(2)
 
-    expect(screen.getByText(/Mensajería de Eventos/i)).toBeInTheDocument()
-    expect(screen.getByText('notificaciones.eventos')).toBeInTheDocument()
-    expect(screen.getByText('notificaciones.dlq')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Velocidad' }))
+    expect(screen.getByText('Lo que más tarda')).toBeInTheDocument()
+    expect(screen.getByText('Turnos y agenda')).toBeInTheDocument()
 
-    // Pestaña Latencia
-    const tabLatencia = screen.getByRole('button', { name: /Latencia & Rutas/i })
-    await userEvent.click(tabLatencia)
+    await userEvent.click(screen.getByRole('button', { name: 'Partes de la plataforma' }))
+    expect(screen.getByText('Entrada a la plataforma')).toBeInTheDocument()
+    expect(screen.getAllByText('Funciona')).toHaveLength(2)
+  })
 
-    expect(screen.getByText(/Latencia de Peticiones y Rutas Más Lentas/i)).toBeInTheDocument()
-    expect(screen.getByText(/Percentiles de Latencia/i)).toBeInTheDocument()
+  it('avisa en palabras simples todo lo que hay que revisar', async () => {
+    const punto = (valor: number) => [{ timestamp: 1774380000, valor }]
+    vi.mocked(api.getAdminSalud).mockResolvedValue({
+      ...mockSalud,
+      servicios: [mockSalud.servicios[0], { ...mockSalud.servicios[1], nombre: 'pagos', estado: 'DOWN' }, { ...mockSalud.servicios[1], nombre: 'chat' }, { ...mockSalud.servicios[1], nombre: 'chat-management', estado: 'DEGRADADO' }, { ...mockSalud.servicios[1], estado: 'NO_REGISTRADO' }]
+    })
+    vi.mocked(api.getAdminObservabilidad).mockImplementation((cat) => {
+      const metricas = cat === 'recursos' ? { ...mockRecursos.metricas, cpuVps: punto(97), ramVps: punto(91), discoPorcentajeLibre: 5 }
+        : cat === 'trafico' ? { ...mockTrafico.metricas, errores5xx: punto(3) }
+          : cat === 'latencia' ? { ...mockLatencia.metricas, p95: punto(2300) }
+            : { ...mockEventos.metricas, outboxPendientes: punto(4), outboxAntiguedadSegundos: punto(300), dlqRabbitMQ: [{ cola: 'pagos.dlq', mensajes: 2 }] }
+      return Promise.resolve({ categoria: cat, rango: '24h', timestamp: 1774390000, metricas } as never)
+    })
+
+    render(<AdminObservabilidadView />)
+
+    expect(await screen.findByText('Hay cosas para revisar')).toBeInTheDocument()
+    expect(screen.getByText('No funciona bien: Pagos, Mensajes.')).toBeInTheDocument()
+    expect(screen.getByText('1 de 3')).toBeInTheDocument()
+    expect(screen.getByText(/procesador del servidor está casi al límite/)).toBeInTheDocument()
+    expect(screen.getByText(/memoria del servidor está casi llena/)).toBeInTheDocument()
+    expect(screen.getByText(/poco espacio en el disco/)).toBeInTheDocument()
+    expect(screen.getByText(/más lento de lo normal/)).toBeInTheDocument()
+    expect(screen.getByText('la app responde en 2,3 s')).toBeInTheDocument()
+    expect(screen.getByText('2 sin entregar')).toBeInTheDocument()
+    expect(screen.getByText('Hay avisos internos demorados.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Partes de la plataforma' }))
+    expect(screen.getByText('No funciona')).toBeInTheDocument()
+    expect(screen.getByText('Con problemas')).toBeInTheDocument()
+    expect(screen.getByText('Nombre técnico: chat, chat-management')).toBeInTheDocument()
+    expect(screen.getByText('Sin datos')).toBeInTheDocument()
   })
   it('muestra las series por contenedor y por servicio, el valor al pasar el mouse y actualiza a pedido', async () => {
     const serie = [{ nombre: 'tranqui-gateway', puntos: [{ timestamp: 1774380000, valor: 12 }, { timestamp: 1774383600, valor: 20 }] }]
@@ -267,13 +293,15 @@ describe('AdminObservabilidadView', () => {
 
     const { container } = render(<AdminObservabilidadView />)
     await waitFor(() => {
-      expect(screen.queryByText(/Cargando métricas de observabilidad/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Cargando el estado de la plataforma/i)).not.toBeInTheDocument()
     })
 
-    expect(screen.getByText('Tráfico Desglosado por Servicio / Ruta')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Recursos VPS / Docker' }))
-    expect(screen.getByText('CPU por Contenedor (cAdvisor)')).toBeInTheDocument()
-    expect(screen.getByText('RAM por Contenedor (MB)')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Uso y fallas' }))
+    expect(screen.getByText('Lo más usado')).toBeInTheDocument()
+    expect(screen.getByText('16 por minuto')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Servidor' }))
+    expect(screen.getByText('20 MB')).toBeInTheDocument()
+    expect(screen.getAllByText('Entrada a la plataforma')).toHaveLength(2)
 
     const punto = container.querySelector('circle')!
     await userEvent.hover(punto)

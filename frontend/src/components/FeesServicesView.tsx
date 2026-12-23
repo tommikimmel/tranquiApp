@@ -240,7 +240,6 @@ export default function FeesServicesView({
     setSaving(true)
     try {
       await onSave({
-        ...medicoInfo,
         // El servicio genérico legado Obra Social/OSDE siempre requiere cobertura + n° de
         // afiliado, y por defecto usa OSDE si el médico nunca lo editó — pero queda totalmente
         // editable, así que un médico que lo redirigió a otra obra social mantiene esa elección

@@ -41,6 +41,7 @@ public class CargaInicial implements EsperaAntesDeConsumir {
     private final TransactionTemplate tx;
     private final boolean habilitada;
     private volatile boolean terminada;
+    private volatile boolean profesionalesCopiados;
 
     public CargaInicial(Profesionales profesionales, Personas personas, TurnosAtendidos turnosAtendidos,
                         Copias copias, ClienteInterno interno, SincronizacionMonolito sincronizacion,
@@ -55,6 +56,7 @@ public class CargaInicial implements EsperaAntesDeConsumir {
         this.habilitada = habilitada;
         // Sin carga inicial (tests) no hay nada que esperar.
         this.terminada = !habilitada;
+        this.profesionalesCopiados = !habilitada;
         if (!habilitada) {
             sincronizacion.habilitar();
         }
@@ -63,6 +65,11 @@ public class CargaInicial implements EsperaAntesDeConsumir {
     @Override
     public boolean listo() {
         return terminada;
+    }
+
+    /** Antes que {@link #listo()}: turnos los necesita para su propia copia, y esta carga espera después los turnos. */
+    public boolean profesionalesCopiados() {
+        return profesionalesCopiados;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -95,6 +102,7 @@ public class CargaInicial implements EsperaAntesDeConsumir {
                     tx.executeWithoutResult(estado -> cargar());
                     primerArranqueProfesionales = false;
                 }
+                profesionalesCopiados = true;
                 if (primerArranquePersonas) {
                     tx.executeWithoutResult(estado -> copias.copiarPersonas());
                     primerArranquePersonas = false;

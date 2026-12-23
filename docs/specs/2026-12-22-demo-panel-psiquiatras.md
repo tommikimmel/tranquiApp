@@ -185,3 +185,8 @@ Cómo se verificó:
 - La banda tiene un botón para pasar de un escenario al otro ("Ver cuenta recién creada" / "Ver con pacientes").
 - `sessionStorage['tranqui_demo']` vale `'1'` (completa) o `'nueva'`. Test en `demoApi.test.ts`.
 
+
+## Agregado posterior: solo en desarrollo (2026-12-23)
+
+Por pedido del dueño del producto, la demo no sale en producción: `DEMO_ACTIVA` (`frontend/src/constants/features.ts`)
+vale `import.meta.env.DEV` y controla los botones "Probar panel", las rutas `/demo` y el interceptor de la API.

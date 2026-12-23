@@ -294,7 +294,7 @@ export default function ConfiguracionInicial({
         label: consultaNombre.trim(), price: Number(consultaPrecio.replace(/\D/g, '')), enabled: true,
         requiereObraSocial: false, requiereAgenda: true, esReceta: false,
       }
-      await onGuardarPerfil({ ...m, tariffs: [...tarifas, nueva] })
+      await onGuardarPerfil({ tariffs: [...tarifas, nueva] })
     }
   }
 
@@ -319,7 +319,7 @@ export default function ConfiguracionInicial({
     setErrorGuardado(null)
     try {
       if (paso === 'agenda') await guardarAgenda()
-      else await onGuardarPerfil({ ...m, ...cambiosDelPaso() })
+      else await onGuardarPerfil(cambiosDelPaso())
       if (indice < ORDEN.length - 1) irA(ORDEN[indice + 1])
       else {
         // Terminó el último paso pero quedó algo pendiente en uno anterior: lo lleva ahí.

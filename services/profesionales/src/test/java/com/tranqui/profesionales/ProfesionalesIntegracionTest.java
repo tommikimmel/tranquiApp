@@ -218,6 +218,20 @@ class ProfesionalesIntegracionTest {
     // ------------------------------------------------------------------ perfil
 
     @Test
+    void buscador_unProfesionalSinPerfilCargado_noLoRompeParaElResto() throws Exception {
+        LocalDateTime futuro = LocalDateTime.now().plusDays(10);
+        alta(1L, "visible@mail.com", "ACTIVE", futuro, true);
+        profesionales.alta(new Profesionales.DatosMonolito(2L, 1, "sinperfil@mail.com", "PSIQUIATRA", "psiquiatra", "Carlos",
+                "Pérez", null, "M", LocalDate.of(1985, 8, 20), 20321234567L, "DNI", 32123456, null, null, true, true, "ACTIVE",
+                futuro, false), null);
+
+        ResponseEntity<String> r = pedir(HttpMethod.GET, "/api/medicos", null, null);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(mapper.readTree(r.getBody()).findValuesAsText("email")).containsExactly("visible@mail.com");
+    }
+
+    @Test
     void perfil_exigeSesionYRolDeProfesional() {
         alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
 

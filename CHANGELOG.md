@@ -27,15 +27,32 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
   lado y ya no frena el guardado del resto. Hook reutilizable `useAutoguardado`
   (ver `docs/specs/2026-12-22-autoguardado-configuracion.md`).
 - **Datos del paciente en la primera reserva:** el checkout pide solo lo que falta en la cuenta (apellido, sexo,
-  fecha de nacimiento, documento), lo guarda y después reserva. A partir del segundo turno no pide nada.
-
-- **Demo del panel de psiquiatras:** el botón "Probar panel" (landing y login) abre el panel con datos
+  fecha de nacimiento, documento), lo guarda y después reserva. A partir del segundo turno no pide nada. El servicio de
+  turnos también rechaza la reserva si faltan, salvo que la cargue el profesional en su propia agenda.
+- **Datos obligatorios que no se pierden:** en Configuración, borrar un dato obligatorio ya no lo guarda vacío (el
+  profesional desaparecía del buscador), y nada queda elegido sin que la persona lo elija. Configuración, Honorarios y
+  Agenda ya no se pisan al guardar.
+- **Buscador público:** un profesional sin perfil cargado ya no lo hace fallar para todos.
+- **Mails en el primer arranque:** si alguien se registraba mientras notificaciones esperaba para copiar los contactos, no se
+  copiaba ninguno y los usuarios existentes no recibían mails.
+- **Datos de demo locales:** con los servicios separados, una base nueva quedaba sin cuentas de demo ni planes.
+- **Login que se repetía sin fin:** si la sesión no servía, el panel volvía al login y el login al panel, con cientos de
+  pedidos por minuto. Ahora vuelve una sola vez y explica por qué.
+- **Primer arranque de los servicios:** cada uno espera a que el otro termine de copiar sus datos; antes podía quedar sin
+  profesionales, horarios o chats.
+- **Textos largos sin espacios:** ya no se salen de su tarjeta.
+- **Observabilidad sin mediciones:** muestra "Sin datos" en lugar de valores inventados.
+- **Demo del panel de psiquiatras (solo en desarrollo, no sale en producción):** el botón "Probar panel" (landing y login) abre el panel con datos
   ficticios de la "Dra. Laura Demo", sin registrarse. Todo corre en el navegador: nada llega al servidor, y las
   acciones que salen de Tranqui (recetas, Mercado Pago, Google, cobros, soporte) muestran "En la demo no se…"
   (ver `docs/specs/2026-12-22-demo-panel-psiquiatras.md`).
 
 ### Cambiado
 
+- **Página principal más ancha:** el contenido llega a 1320 px y la presentación ocupa la mitad de la pantalla.
+- **Panel de administrador con el menú y el encabezado del panel de profesionales**, también en celular.
+- **Observabilidad en palabras simples:** el resumen dice si todo funciona bien o qué hay que revisar, y entra casi todo en
+  una pantalla. Los nombres técnicos se reemplazan por la parte de la app a la que pertenecen.
 - **Sistema visual nuevo (rediseño B0):**
   - fuente del sistema en lugar de Sora e Inter, sin cargar Google Fonts;
   - grises neutros y fondo #F5F5F7;

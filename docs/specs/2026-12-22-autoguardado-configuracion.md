@@ -43,6 +43,15 @@ Si la persona cambiaba de sección o cerraba la página sin tocar el botón, per
 Alternativa descartada: guardar campo por campo con un endpoint por dato. El backend ya recibe el perfil
 completo (`PUT /api/medicos/perfil`, `actualizarMiCuenta`) y agruparlo con espera evita pedidos de más.
 
+5. Datos obligatorios (revisión del PR #111): uno que ya estaba cargado no se guarda vacío; queda el valor anterior y
+   se ve "Este dato es obligatorio". Tampoco se guardan cero modalidades ni la presencial sin dirección. En "Mis
+   datos" solo es obligatorio el nombre, y una fecha a medio escribir no borra la guardada.
+6. Sexo, tipo de documento y tipo de matrícula muestran "Seleccioná una opción" si no hay dato, y el sello sugerido
+   se aplica con "Usar este sello": antes se grababan con la primera edición sin que nadie los eligiera.
+7. Se sacan "Nueva reserva", "Cancelaciones" y "Recordatorio de sesión": no guardaban nada.
+8. El perfil del profesional se guarda de a un pedido por vez desde `App.tsx`, y cada pantalla manda solo lo que cambió:
+   Configuración, Honorarios y Agenda ya no se pisan. Al salir con un guardado en curso, se espera a que termine.
+
 ## Criterios de aceptación
 
 - [x] Editar cualquier campo de Configuración o de "Mis datos" lo guarda sin tocar ningún botón, y se ve el estado.

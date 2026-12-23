@@ -62,7 +62,7 @@ export function useDatosFaltantesPaciente() {
         setCuenta(c)
         setDatos(d => ({ ...d, tipoDocumento: vacio(c.tipoDocumento) ? 'DNI' : String(c.tipoDocumento) }))
       })
-      // Sin cuenta legible el checkout sigue como antes; el backend sigue aceptando la reserva.
+      // Sin cuenta legible no se sabe qué falta: si falta algo, el backend rechaza la reserva y lo dice.
       .catch(() => {})
     return () => { vivo = false }
   }, [])

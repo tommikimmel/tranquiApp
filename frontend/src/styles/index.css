@@ -169,6 +169,9 @@ html {
 }
 
 body {
+  --landing-ancho: 1320px;
+  /* Lo que escribe la gente puede no tener espacios: se corta en vez de salirse de su caja. */
+  overflow-wrap: break-word;
   font-family: var(--font-body);
   font-size: var(--text-base);
   line-height: var(--line-height-normal);

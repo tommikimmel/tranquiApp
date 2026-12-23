@@ -53,10 +53,10 @@ export default function SettingsView({
   const [showUnmetList, setShowUnmetList] = useState(false);
   const [name, setName] = useState(medicoInfo?.nombre || '')
   const [apellido, setApellido] = useState(medicoInfo?.apellido || '')
-  const [sexo, setSexo] = useState(medicoInfo?.sexo || 'M')
+  const [sexo, setSexo] = useState(medicoInfo?.sexo || '')
   const [fechaNacimiento, setFechaNacimiento] = useState(normalizeToIsoDate(medicoInfo?.fechaNacimiento))
   const [cuil, setCuil] = useState(medicoInfo?.cuil || '')
-  const [tipoDocumento, setTipoDocumento] = useState(medicoInfo?.tipoDocumento || 'DNI')
+  const [tipoDocumento, setTipoDocumento] = useState(medicoInfo?.tipoDocumento || '')
   const [numeroDocumento, setNumeroDocumento] = useState(medicoInfo?.numeroDocumento || '')
   const [domicilioAtencion, setDomicilioAtencion] = useState(medicoInfo?.domicilioAtencion || '')
   const [domicilioLat, setDomicilioLat] = useState<number | null>(medicoInfo?.domicilioLat ?? null)
@@ -67,7 +67,7 @@ export default function SettingsView({
   const [domicilioAtencionBarrio, setDomicilioAtencionBarrio] = useState(medicoInfo?.domicilioAtencionBarrio || '')
 
   // MatriculaInfo
-  const [matTipo, setMatTipo] = useState(medicoInfo?.matriculaInfo?.tipo || 'MN')
+  const [matTipo, setMatTipo] = useState(medicoInfo?.matriculaInfo?.tipo || '')
   const [matProvincia, setMatProvincia] = useState(medicoInfo?.matriculaInfo?.provincia || '')
 
   const [degree, setDegree] = useState(medicoInfo?.degree || '')
@@ -144,24 +144,22 @@ export default function SettingsView({
   useEffect(() => () => stopCameraStream(), [])
   // Sello y código REFEPS para recetas electrónicas — QBI2 los usa para generar la receta
   // (incluida la firma electrónica, que ahora arma la API automáticamente a partir del REFEPS).
-  // El sello se pre-completa con un texto sugerido a partir de los datos que ya cargó el
-  // médico, para que la mayoría no tenga que escribir nada — solo revisar y guardar.
+  // El sello sugerido sale de los datos que ya cargó el médico y se aplica con "Usar este sello": con el
+  // autoguardado, pre-completarlo lo grababa sin que nadie lo eligiera.
   const [codigoRefeps, setCodigoRefeps] = useState(medicoInfo?.codigoRefeps || '')
   // selloLinea1/2/3 columns are varchar(40)/varchar(40)/varchar(25) — the auto-generated
   // "Dr. {nombre} {apellido}" default bypasses the inputs' maxLength (that HTML attribute only
   // limits typing, not a value set programmatically via React state) and, for médicos with long
   // names, crashed the save with an unhandled Postgres "value too long" 500. Same slice() bound
   // as the input's maxLength and the backend check in MedicoService.actualizarPerfil.
-  const [selloLinea1, setSelloLinea1] = useState(
-    (medicoInfo?.selloLinea1 || (medicoInfo?.nombre ? `Dr. ${medicoInfo.nombre} ${medicoInfo.apellido || ''}`.trim() : '')).slice(0, 40)
-  )
-  const [selloLinea2, setSelloLinea2] = useState((medicoInfo?.selloLinea2 || medicoInfo?.specialty || '').slice(0, 40))
-  const [selloLinea3, setSelloLinea3] = useState(() => {
-    if (medicoInfo?.selloLinea3) return medicoInfo.selloLinea3.slice(0, 25)
-    const tipo = medicoInfo?.matriculaInfo?.tipo || 'MP'
-    const numero = medicoInfo?.matricula || medicoInfo?.matriculaInfo?.numero || ''
-    return numero ? `${tipo} ${numero}`.slice(0, 25) : ''
-  })
+  const [selloLinea1, setSelloLinea1] = useState<string>(medicoInfo?.selloLinea1 || '')
+  const [selloLinea2, setSelloLinea2] = useState<string>(medicoInfo?.selloLinea2 || '')
+  const [selloLinea3, setSelloLinea3] = useState<string>(medicoInfo?.selloLinea3 || '')
+  const usarSelloSugerido = () => {
+    setSelloLinea1(`Dr. ${name} ${apellido}`.trim().slice(0, 40))
+    setSelloLinea2(specialty.slice(0, 40))
+    setSelloLinea3(matricula ? `${matTipo} ${matricula}`.trim().slice(0, 25) : '')
+  }
   const [ofreceOnline, setOfreceOnline] = useState(medicoInfo?.ofreceOnline !== undefined ? medicoInfo.ofreceOnline : true)
   const [ofrecePresencial, setOfrecePresencial] = useState(medicoInfo?.ofrecePresencial !== undefined ? medicoInfo.ofrecePresencial : false)
   const [experienciasLaborales, setExperienciasLaborales] = useState<ExperienciaLaboral[]>(() => {
@@ -357,10 +355,46 @@ export default function SettingsView({
   if (!linkedinNorm.valida) erroresCampos.linkedin = 'Tiene que ser una dirección de LinkedIn (ej: https://linkedin.com/in/tu_usuario).'
   if (!sitioWebNorm.valida) erroresCampos.sitioWeb = 'La dirección del sitio web no es válida (ej: https://tu-sitio.com).'
 
+  // Un dato obligatorio que ya estaba cargado no se guarda vacío: el profesional desaparecería del buscador con
+  // solo borrarlo para reescribirlo. Queda el valor anterior hasta que haya uno nuevo.
+  const vacio = (v: unknown) => v == null || (Array.isArray(v) ? v.length === 0 : ['', '[]'].includes(String(v).trim()))
+  const obligatorios: Record<string, [actual: unknown, guardado: unknown]> = {
+    nombre: [name, medicoInfo?.nombre],
+    apellido: [apellido, medicoInfo?.apellido],
+    telefono: [telefono, medicoInfo?.telefono],
+    emailContacto: [emailContacto, medicoInfo?.emailContacto],
+    fechaNacimiento: [fechaNacimiento, medicoInfo?.fechaNacimiento],
+    cuil: [cuilStr, medicoInfo?.cuil],
+    numeroDocumento: [numDocStr, medicoInfo?.numeroDocumento],
+    degree: [degree, medicoInfo?.degree],
+    specialty: [specialty, initialSpecialty],
+    matProvincia: [matProvincia, medicoInfo?.matriculaInfo?.provincia],
+    matricula: [matStr, medicoInfo?.matricula || medicoInfo?.matriculaInfo?.numero],
+    fotoUrl: [fotoUrl, medicoInfo?.fotoUrl],
+    tags: [selectedTags, medicoInfo?.tags],
+    descripcionPerfil: [descripcionPerfil, medicoInfo?.descripcionPerfil],
+    pacientesAtiende: [pacientesAtiende, medicoInfo?.pacientesAtiende],
+    institucionFormacion: [institucionFormacion, medicoInfo?.institucionFormacion],
+    aniosExperiencia: [aniosExperiencia, medicoInfo?.aniosExperiencia],
+    experiencia: [experienciasLaborales, medicoInfo?.experiencia],
+  }
+  for (const [campo, [actual, guardado]] of Object.entries(obligatorios)) {
+    if (vacio(actual) && !vacio(guardado)) erroresCampos[campo] = 'Este dato es obligatorio.'
+  }
+  if (ofrecePresencial && !domicilioStr) erroresCampos.domicilioAtencion = 'Para atender presencial, cargá la dirección del consultorio.'
+  if (!ofreceOnline && !ofrecePresencial) erroresCampos.modalidades = 'Elegí al menos una modalidad.'
+
   // Los errores se muestran recién cuando la persona sale del campo, para no retarla mientras escribe.
   const [camposTocados, setCamposTocados] = useState<Set<string>>(new Set())
   const errorVisible = (campo: string) => (camposTocados.has(campo) ? erroresCampos[campo] : undefined)
   const CAMPO_POR_INPUT: Record<string, string> = {
+    'input-name': 'nombre',
+    'input-apellido': 'apellido',
+    'input-degree': 'degree',
+    'input-descripcion-perfil': 'descripcionPerfil',
+    'input-institucion': 'institucionFormacion',
+    'input-contacto-email': 'emailContacto',
+    'input-contacto-telefono': 'telefono',
     'input-num-doc': 'numeroDocumento',
     'input-nacimiento': 'fechaNacimiento',
     'input-cuil': 'cuil',
@@ -376,30 +410,36 @@ export default function SettingsView({
   }
 
   const valido = (campo: string) => !erroresCampos[campo]
+  const errorCampo = (mensaje?: string) => mensaje && <span className="form-error" role="alert">{mensaje}</span>
+  const domicilioGuardable = valido('domicilioAtencion') ? domicilioAtencion : medicoInfo?.domicilioAtencion
+  // Presencial recién se guarda con una dirección; si no quedaría ninguna modalidad, siguen las anteriores.
+  const presencialGuardable = ofrecePresencial && !vacio(domicilioGuardable)
+  const sinModalidad = !ofreceOnline && !presencialGuardable
+  const presencial = sinModalidad ? Boolean(medicoInfo?.ofrecePresencial) : presencialGuardable
   const cambiosPerfil = {
-    nombre: name,
-    apellido,
-    telefono: telefono.trim(),
-    emailContacto: emailContacto.trim(),
-    sexo,
-    fechaNacimiento: valido('fechaNacimiento') ? fechaNacimiento : medicoInfo?.fechaNacimiento,
+    nombre: valido('nombre') ? name : medicoInfo?.nombre,
+    apellido: valido('apellido') ? apellido : medicoInfo?.apellido,
+    telefono: valido('telefono') ? telefono.trim() : medicoInfo?.telefono,
+    emailContacto: valido('emailContacto') ? emailContacto.trim() : medicoInfo?.emailContacto,
+    sexo: sexo || null,
+    fechaNacimiento: valido('fechaNacimiento') ? fechaNacimiento : normalizeToIsoDate(medicoInfo?.fechaNacimiento),
     cuil: valido('cuil') ? (cuilStr ? Number(cuilStr) : null) : (medicoInfo?.cuil ?? null),
     cuit: valido('cuil') ? cuilStr : medicoInfo?.cuit,
-    tipoDocumento,
+    tipoDocumento: tipoDocumento || null,
     numeroDocumento: valido('numeroDocumento') ? (numDocStr ? Number(numDocStr) : null) : (medicoInfo?.numeroDocumento ?? null),
-    domicilioAtencion: valido('domicilioAtencion') ? domicilioAtencion : medicoInfo?.domicilioAtencion,
-    domicilioLat: ofrecePresencial ? domicilioLat : null,
-    domicilioLng: ofrecePresencial ? domicilioLng : null,
-    domicilioAtencionTorre: ofrecePresencial ? domicilioAtencionTorre.trim() : '',
-    domicilioAtencionPiso: ofrecePresencial ? domicilioAtencionPiso.trim() : '',
-    domicilioAtencionDepto: ofrecePresencial ? domicilioAtencionDepto.trim() : '',
-    domicilioAtencionBarrio: ofrecePresencial ? domicilioAtencionBarrio.trim() : '',
+    domicilioAtencion: domicilioGuardable,
+    domicilioLat: !presencial ? null : valido('domicilioAtencion') ? domicilioLat : medicoInfo?.domicilioLat,
+    domicilioLng: !presencial ? null : valido('domicilioAtencion') ? domicilioLng : medicoInfo?.domicilioLng,
+    domicilioAtencionTorre: presencial ? domicilioAtencionTorre.trim() : '',
+    domicilioAtencionPiso: presencial ? domicilioAtencionPiso.trim() : '',
+    domicilioAtencionDepto: presencial ? domicilioAtencionDepto.trim() : '',
+    domicilioAtencionBarrio: presencial ? domicilioAtencionBarrio.trim() : '',
     matriculaInfo: {
-      tipo: matTipo,
-      provincia: matProvincia,
+      tipo: matTipo || null,
+      provincia: valido('matProvincia') ? matProvincia : medicoInfo?.matriculaInfo?.provincia,
       numero: valido('matricula') ? (matStr ? Number(matStr) : null) : (medicoInfo?.matriculaInfo?.numero ?? null),
       especialidad: {
-        textoLibre: specialty
+        textoLibre: valido('specialty') ? specialty : initialSpecialty
       },
       asociada: {
         tipo: medicoInfo?.matriculaInfo?.asociada?.tipo || 'MN',
@@ -407,22 +447,22 @@ export default function SettingsView({
         numero: medicoInfo?.matriculaInfo?.asociada?.numero || null
       }
     },
-    degree,
-    specialty,
+    degree: valido('degree') ? degree : medicoInfo?.degree,
+    specialty: valido('specialty') ? specialty : initialSpecialty,
     matricula: valido('matricula') ? matStr : medicoInfo?.matricula,
     codigoRefeps: valido('codigoRefeps') ? codigoRefeps : medicoInfo?.codigoRefeps,
     selloLinea1: valido('sello') ? selloLinea1 : medicoInfo?.selloLinea1,
     selloLinea2: valido('sello') ? selloLinea2 : medicoInfo?.selloLinea2,
     selloLinea3: valido('sello') ? selloLinea3 : medicoInfo?.selloLinea3,
-    fotoUrl,
-    tags: selectedTags,
-    ofreceOnline,
-    ofrecePresencial,
-    descripcionPerfil,
-    pacientesAtiende,
-    institucionFormacion,
+    fotoUrl: valido('fotoUrl') ? fotoUrl : medicoInfo?.fotoUrl,
+    tags: valido('tags') ? selectedTags : medicoInfo?.tags,
+    ofreceOnline: sinModalidad ? (medicoInfo?.ofreceOnline ?? true) : ofreceOnline,
+    ofrecePresencial: presencial,
+    descripcionPerfil: valido('descripcionPerfil') ? descripcionPerfil : medicoInfo?.descripcionPerfil,
+    pacientesAtiende: valido('pacientesAtiende') ? pacientesAtiende : medicoInfo?.pacientesAtiende,
+    institucionFormacion: valido('institucionFormacion') ? institucionFormacion : medicoInfo?.institucionFormacion,
     aniosExperiencia: valido('aniosExperiencia') ? (aniosExperiencia === '' ? null : Number(aniosExperiencia)) : (medicoInfo?.aniosExperiencia ?? null),
-    experiencia: JSON.stringify(experienciasLaborales),
+    experiencia: valido('experiencia') ? JSON.stringify(experienciasLaborales) : medicoInfo?.experiencia,
     publicaciones: JSON.stringify(publicaciones),
     redesSociales: {
       instagram: valido('instagram') ? instagramNorm.url : (medicoInfo?.redesSociales?.instagram || ''),
@@ -433,7 +473,7 @@ export default function SettingsView({
 
   const autoguardado = useAutoguardado({
     valores: cambiosPerfil,
-    guardar: (cambios) => onSave({ ...medicoInfo, ...cambios }),
+    guardar: onSave,
     // Toggles, selects, chips, listas y la foto se guardan al instante; el texto espera a que se deje de escribir.
     inmediatos: ['sexo', 'tipoDocumento', 'fechaNacimiento', 'domicilioLat', 'domicilioLng', 'specialty', 'fotoUrl', 'tags',
       'ofreceOnline', 'ofrecePresencial', 'pacientesAtiende', 'experiencia', 'publicaciones'],
@@ -613,6 +653,7 @@ export default function SettingsView({
                   Eliminar foto
                 </button>
               )}
+              {errorCampo(erroresCampos.fotoUrl)}
             </div>
           </div>
 
@@ -620,15 +661,18 @@ export default function SettingsView({
 
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-name">Nombre</label>
-            <input id="input-name" className="form-input" type="text" value={name} onChange={(e) => setName(e.target.value)} />
+            <input id="input-name" className={`form-input${errorVisible('nombre') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('nombre'))} type="text" value={name} onChange={(e) => setName(e.target.value)} />
+            {errorCampo(errorVisible('nombre'))}
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-apellido">Apellido</label>
-            <input id="input-apellido" className="form-input" type="text" value={apellido} onChange={(e) => setApellido(e.target.value)} />
+            <input id="input-apellido" className={`form-input${errorVisible('apellido') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('apellido'))} type="text" value={apellido} onChange={(e) => setApellido(e.target.value)} />
+            {errorCampo(errorVisible('apellido'))}
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-sexo">Sexo</label>
             <select id="input-sexo" className="form-input" value={sexo} onChange={(e) => setSexo(e.target.value)}>
+              <option value="" disabled>Seleccioná una opción</option>
               <option value="M">Masculino (M)</option>
               <option value="F">Femenino (F)</option>
               <option value="Otro">Otro</option>
@@ -642,6 +686,7 @@ export default function SettingsView({
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-tipo-doc">Tipo Documento</label>
             <select id="input-tipo-doc" className="form-input" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
+              <option value="" disabled>Seleccioná una opción</option>
               <option value="DNI">DNI</option>
               <option value="LC">Libreta Cívica (LC)</option>
               <option value="LE">Libreta de Enrolamiento (LE)</option>
@@ -680,6 +725,7 @@ export default function SettingsView({
                 Consulta Presencial (Consultorio)
               </label>
             </div>
+            {errorCampo(erroresCampos.modalidades)}
           </div>
 
           {/* QBI2/Innovamed rechaza toda receta electrónica que no declare un domicilio (error QBI248 "DEBE
@@ -700,7 +746,7 @@ export default function SettingsView({
             lng={domicilioLng}
             onLocationChange={(lat, lng) => { setDomicilioLat(lat); setDomicilioLng(lng) }}
           />
-          {errorVisible('domicilioAtencion') && <span className="form-error" role="alert">{errorVisible('domicilioAtencion')}</span>}
+          {errorCampo(domicilioStr ? errorVisible('domicilioAtencion') : erroresCampos.domicilioAtencion)}
           </>)}
 
           {ofrecePresencial && (
@@ -727,11 +773,13 @@ export default function SettingsView({
           <div className="settings-section-label">Título y matrícula</div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-degree">Título profesional</label>
-            <input id="input-degree" className="form-input" type="text" value={degree} onChange={(e) => setDegree(e.target.value)} />
+            <input id="input-degree" className={`form-input${errorVisible('degree') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('degree'))} type="text" value={degree} onChange={(e) => setDegree(e.target.value)} />
+            {errorCampo(errorVisible('degree'))}
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-mat-tipo">Tipo de Matrícula</label>
             <select id="input-mat-tipo" className="form-input" value={matTipo} onChange={(e) => setMatTipo(e.target.value)}>
+              <option value="" disabled>Seleccioná una opción</option>
               <option value="MN">MN - Matrícula Nacional</option>
               <option value="MP">MP - Matrícula Provincial</option>
               <option value="MN_MP">MN / MP - Nacional y Provincial</option>
@@ -745,6 +793,7 @@ export default function SettingsView({
                 <option key={p} value={p}>{p}</option>
               ))}
             </select>
+            {errorCampo(erroresCampos.matProvincia)}
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-specialty-group">Grupo de Especialidad</label>
@@ -774,6 +823,7 @@ export default function SettingsView({
                 <option key={esp.id} value={esp.nombre}>{esp.nombre}</option>
               ))}
             </select>
+            {errorCampo(erroresCampos.specialty)}
           </div>
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-matricula">Número de Matrícula</label>
@@ -786,8 +836,11 @@ export default function SettingsView({
           {RECETAS_ELECTRONICAS_ACTIVAS && (<>
           <div className="settings-section-label col-completa">Sello y código REFEPS para recetas electrónicas</div>
           <p className="nota col-completa nota--subir">
-            Aparecen en el PDF de tus recetas electrónicas. Ya completamos un sello sugerido con tus datos — revisalo y ajustalo si querés. La firma electrónica la genera QBI2/Innovamed automáticamente a partir de tu código REFEPS.
+            Aparecen en el PDF de tus recetas electrónicas. Podés usar un sello armado con tus datos y ajustarlo. La firma electrónica la genera QBI2/Innovamed automáticamente a partir de tu código REFEPS.
           </p>
+          {!selloLinea1 && !selloLinea2 && !selloLinea3 && (
+            <button type="button" className="btn btn--secondary btn--sm" onClick={usarSelloSugerido}>Usar este sello: Dr. {name} {apellido}</button>
+          )}
           <div className="form-group">
             <label className="form-label form-label--required" htmlFor="input-sello-1">Sello — Línea 1</label>
             <input id="input-sello-1" className="form-input" type="text" maxLength={40} placeholder="Ej: Dr. Juan Pérez" value={selloLinea1} onChange={(e) => setSelloLinea1(e.target.value)} />
@@ -863,7 +916,9 @@ export default function SettingsView({
               placeholder="Contales a tus pacientes tu enfoque profesional, experiencia y cómo trabajás..."
               value={descripcionPerfil}
               onChange={(e) => setDescripcionPerfil(e.target.value)}
+              aria-invalid={Boolean(errorVisible('descripcionPerfil'))}
             />
+            {errorCampo(errorVisible('descripcionPerfil'))}
           </div>
 
           <div className="form-group">
@@ -880,6 +935,7 @@ export default function SettingsView({
                 </label>
               ))}
             </div>
+            {errorCampo(erroresCampos.tags)}
           </div>
 
           <div className="form-group">
@@ -896,6 +952,7 @@ export default function SettingsView({
                 </label>
               ))}
             </div>
+            {errorCampo(erroresCampos.pacientesAtiende)}
           </div>
 
           <div className="stack-mobile-grid grilla-campos grilla-campos--4">
@@ -908,7 +965,9 @@ export default function SettingsView({
                 placeholder="Ej. Universidad Nacional de Córdoba"
                 value={institucionFormacion}
                 onChange={(e) => setInstitucionFormacion(e.target.value)}
+                aria-invalid={Boolean(errorVisible('institucionFormacion'))}
               />
+              {errorCampo(errorVisible('institucionFormacion'))}
             </div>
             <div className="form-group">
               <label className="form-label form-label--required" htmlFor="input-anios-experiencia">Años de experiencia clínica</label>
@@ -953,7 +1012,9 @@ export default function SettingsView({
               placeholder="Ej: contacto@tuconsultorio.com"
               value={emailContacto}
               onChange={(e) => setEmailContacto(e.target.value)}
+              aria-invalid={Boolean(errorVisible('emailContacto'))}
             />
+            {errorCampo(errorVisible('emailContacto'))}
             <span className="form-helper">
               Puede ser distinto al email con el que iniciás sesión ({medicoInfo?.email || 's/d'}) —
               es el que va a ver el paciente en tu perfil público.
@@ -970,7 +1031,9 @@ export default function SettingsView({
               placeholder="Ej: +54 9 351 1234567"
               value={telefono}
               onChange={(e) => setTelefono(e.target.value)}
+              aria-invalid={Boolean(errorVisible('telefono'))}
             />
+            {errorCampo(errorVisible('telefono'))}
             <span className="form-helper">
               Incluí el código de país (+54) y de área. Lo usamos para que el equipo de Tranqui App
               pueda contactarte si hace falta.
@@ -1040,6 +1103,7 @@ export default function SettingsView({
               </button>
             </div>
 
+            {errorCampo(erroresCampos.experiencia)}
             {experienciasLaborales.length === 0 ? (
               <div className="lista-vacia">
                 Aún no agregaste experiencias laborales. Hacé clic en "Agregar experiencia" para sumar tu historial de trabajo.
@@ -1202,22 +1266,6 @@ export default function SettingsView({
               <div className="nota">Un mail breve cuando sumamos mejoras a la app. Podés darte de baja cuando quieras.</div>
             </div>
           </div>
-          {[
-            { id: 'notif-new-booking', label: 'Nueva reserva', desc: 'Te avisamos por email cuando un paciente agenda.' },
-            { id: 'notif-cancel', label: 'Cancelaciones', desc: 'Notificación cuando un paciente cancela o reprograma.' },
-            { id: 'notif-reminder', label: 'Recordatorio de sesión', desc: '1 hora antes del inicio de cada sesión.' },
-          ].map(({ id, label, desc }) => (
-            <div className="fila fila--centro fila--4" key={id}>
-              <label className="toggle">
-                <input type="checkbox" defaultChecked id={id} />
-                <span className="toggle__track" />
-              </label>
-              <div>
-                <div className="texto-sm-medio">{label}</div>
-                <div className="nota">{desc}</div>
-              </div>
-            </div>
-          ))}
         </div>
       </div>
       )}

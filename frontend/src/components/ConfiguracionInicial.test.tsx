@@ -46,7 +46,7 @@ describe('ConfiguracionInicial', () => {
     await user.click(screen.getByRole('button', { name: 'Continuar' }))
     await waitFor(() => expect(onGuardarPerfil).toHaveBeenCalledTimes(1))
     expect(onGuardarPerfil.mock.calls[0][0]).toMatchObject({
-      nombre: 'Laura', sexo: 'F', fechaNacimiento: '1984-04-09', tipoDocumento: 'DNI', numeroDocumento: 30123456, cuil: 27301234567,
+      sexo: 'F', fechaNacimiento: '1984-04-09', tipoDocumento: 'DNI', numeroDocumento: 30123456, cuil: 27301234567,
     })
     expect(await screen.findByRole('heading', { name: '¿Cuál es tu matrícula?' })).toBeInTheDocument()
   })

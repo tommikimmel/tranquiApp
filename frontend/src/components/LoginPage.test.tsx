@@ -19,6 +19,7 @@ vi.mock('../api/api', () => ({
     forgotPassword: vi.fn(),
     resetPassword: vi.fn(),
     loginGoogle: vi.fn(),
+    getSubscriptionPlans: vi.fn().mockResolvedValue([]),
   },
 }))
 
@@ -53,7 +54,7 @@ describe('LoginPage', () => {
     it('submits valid credentials, stores the user and calls onLoginSuccess', async () => {
       const user = userEvent.setup()
       const fakeUser = { id: 1, nombre: 'Ana', rol: 'PACIENTE', email: 'ana@test.com' }
-      ;(api.login as any).mockResolvedValueOnce(fakeUser)
+      ;vi.mocked(api.login).mockResolvedValueOnce(fakeUser)
       const { onLoginSuccess } = renderLoginPage()
 
       await user.type(screen.getByLabelText('Email'), 'Ana@Test.com')
@@ -67,7 +68,7 @@ describe('LoginPage', () => {
 
     it('shows an error alert on invalid credentials and does not call onLoginSuccess', async () => {
       const user = userEvent.setup()
-      ;(api.login as any).mockRejectedValueOnce(new Error('Credenciales no válidas.'))
+      ;vi.mocked(api.login).mockRejectedValueOnce(new Error('Credenciales no válidas.'))
       const { onLoginSuccess } = renderLoginPage()
 
       await user.type(screen.getByLabelText('Email'), 'ana@test.com')
@@ -81,7 +82,7 @@ describe('LoginPage', () => {
 
     it('redirects to the verify-email tab when login fails because the account is unverified', async () => {
       const user = userEvent.setup()
-      ;(api.login as any).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))
+      ;vi.mocked(api.login).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))
       renderLoginPage()
 
       await user.type(screen.getByLabelText('Email'), 'ana@test.com')
@@ -213,13 +214,13 @@ describe('LoginPage', () => {
 
     it('registers a PACIENTE with the minimal payload and moves to the verify-email tab', async () => {
       const user = userEvent.setup()
-      ;(api.register as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.register).mockResolvedValueOnce({})
       renderLoginPage()
       await fillRegister(user)
       await user.click(screen.getByRole('button', { name: 'Crear cuenta' }))
 
       await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1))
-      expect((api.register as any).mock.calls[0][0]).toEqual({
+      expect(vi.mocked(api.register).mock.calls[0][0]).toEqual({
         email: 'juana@test.com',
         password: 'Sup3rSecret1',
         rol: 'PACIENTE',
@@ -257,26 +258,26 @@ describe('LoginPage', () => {
 
     it('registers a psicólogo/a with profession psicologo (plan Consultorio), not as psiquiatra', async () => {
       const user = userEvent.setup()
-      ;(api.register as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.register).mockResolvedValueOnce({})
       renderLoginPage()
       await registrarProfesional(user, /Psicólogo/)
 
       await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1))
-      expect((api.register as any).mock.calls[0][0]).toMatchObject({
+      expect(vi.mocked(api.register).mock.calls[0][0]).toMatchObject({
         rol: 'PSIQUIATRA', profession: 'psicologo', titulo: 'Lic. en Psicología', specialty: 'Psicología Clínica',
         nombre: 'Ana', apellido: 'Gómez',
       })
-      expect(Object.keys((api.register as any).mock.calls[0][0])).not.toContain('matricula')
+      expect(Object.keys(vi.mocked(api.register).mock.calls[0][0])).not.toContain('matricula')
     })
 
     it('registers a psiquiatra with profession psiquiatra', async () => {
       const user = userEvent.setup()
-      ;(api.register as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.register).mockResolvedValueOnce({})
       renderLoginPage()
       await registrarProfesional(user, /^Psiquiatra/)
 
       await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1))
-      expect((api.register as any).mock.calls[0][0]).toMatchObject({
+      expect(vi.mocked(api.register).mock.calls[0][0]).toMatchObject({
         rol: 'PSIQUIATRA', profession: 'psiquiatra', titulo: 'Médico/a Psiquiatra', specialty: 'Psiquiatría',
       })
     })
@@ -320,7 +321,7 @@ describe('LoginPage', () => {
   describe('Forgot / reset password', () => {
     it('requests a recovery code and moves to the reset-password tab', async () => {
       const user = userEvent.setup()
-      ;(api.forgotPassword as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.forgotPassword).mockResolvedValueOnce({})
       renderLoginPage()
 
       await user.click(screen.getByText('¿Olvidaste tu contraseña?'))
@@ -337,7 +338,7 @@ describe('LoginPage', () => {
 
     it('rejects a weak new password on the reset-password tab without calling the API', async () => {
       const user = userEvent.setup()
-      ;(api.forgotPassword as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.forgotPassword).mockResolvedValueOnce({})
       renderLoginPage()
 
       await user.click(screen.getByText('¿Olvidaste tu contraseña?'))
@@ -360,8 +361,8 @@ describe('LoginPage', () => {
 
     it('resets the password successfully and returns to the login tab', async () => {
       const user = userEvent.setup()
-      ;(api.forgotPassword as any).mockResolvedValueOnce({})
-      ;(api.resetPassword as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.forgotPassword).mockResolvedValueOnce({})
+      ;vi.mocked(api.resetPassword).mockResolvedValueOnce({})
       renderLoginPage()
 
       await user.click(screen.getByText('¿Olvidaste tu contraseña?'))
@@ -396,7 +397,7 @@ describe('LoginPage', () => {
       renderLoginPage()
 
       // Trigger the verify tab through a failed login that requires verification.
-      ;(api.login as any).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))
+      ;vi.mocked(api.login).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))
       await user.type(screen.getByLabelText('Email'), 'ana@test.com')
       await user.type(screen.getByLabelText('Contraseña'), 'somepass')
       await user.click(getLoginSubmitButton())
@@ -414,8 +415,8 @@ describe('LoginPage', () => {
 
     it('verifies successfully and returns to the login tab with prefilled credentials', async () => {
       const user = userEvent.setup()
-      ;(api.login as any).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))
-      ;(api.verifyEmail as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.login).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))
+      ;vi.mocked(api.verifyEmail).mockResolvedValueOnce({})
       renderLoginPage()
 
       await user.type(screen.getByLabelText('Email'), 'ana@test.com')
@@ -438,8 +439,8 @@ describe('LoginPage', () => {
 
     it('resends the verification code', async () => {
       const user = userEvent.setup()
-      ;(api.login as any).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))
-      ;(api.resendCode as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.login).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))
+      ;vi.mocked(api.resendCode).mockResolvedValueOnce({})
       renderLoginPage()
 
       await user.type(screen.getByLabelText('Email'), 'ana@test.com')

@@ -176,9 +176,12 @@ export function useAutoguardado<T extends Record<string, unknown>>({
     return () => {
       montadoRef.current = false
       limpiarTemporizador()
-      if (hayCambios()) {
-        void guardarRef.current(valoresRef.current).catch(() => { /* ya no hay dónde mostrarlo */ })
+      const guardarPendiente = () => {
+        if (hayCambios()) void guardarRef.current(valoresRef.current).catch(() => { /* ya no hay dónde mostrarlo */ })
       }
+      // Con un guardado en curso se espera a que termine: dos a la vez podrían dejar guardado el valor viejo.
+      if (enCursoRef.current) void enCursoRef.current.then(guardarPendiente)
+      else guardarPendiente()
     }
   }, [hayCambios])
 

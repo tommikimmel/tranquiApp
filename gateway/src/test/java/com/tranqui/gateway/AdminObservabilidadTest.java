@@ -134,6 +134,22 @@ public class AdminObservabilidadTest {
     }
 
     @Test
+    void sinMedicionesDeDiscoNoInventaValores() {
+        wireMockServer.stubFor(get(urlPathMatching("/api/v1/query.*")).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[]}}")));
+
+        webTestClient.get().uri("/api/admin/observabilidad/recursos?rango=1h")
+                .header("Authorization", "Bearer " + crearToken("ADMIN"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.metricas.discoLibreGb").value(org.hamcrest.Matchers.nullValue())
+                .jsonPath("$.metricas.discoTotalGb").value(org.hamcrest.Matchers.nullValue())
+                .jsonPath("$.metricas.discoPorcentajeLibre").value(org.hamcrest.Matchers.nullValue());
+    }
+
+    @Test
     void testObservabilidadTraficoRetornaSeries() {
         stubVictoriaMetricsResponses();
         String tokenAdmin = crearToken("ADMIN");

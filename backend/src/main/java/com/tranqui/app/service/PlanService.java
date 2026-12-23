@@ -42,6 +42,12 @@ public class PlanService {
             log.info("suscripciones.externo=true: no se inicializan planes ni features por defecto en el monolito.");
             return;
         }
+        sembrarCatalogo();
+    }
+
+    /** Idempotente. */
+    @Transactional
+    public void sembrarCatalogo() {
         seedFeatures();
         seedPlans();
         retirarFeature("bot_whatsapp"); // notificaciones por WhatsApp (Twilio) — no se ofrecen por ahora

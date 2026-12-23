@@ -73,4 +73,24 @@ describe('MiCuentaView · autoguardado de "Mis datos"', () => {
     expect(await screen.findByText('Guardado')).toBeInTheDocument()
     expect(onUserUpdated).toHaveBeenCalled()
   })
+
+  it('el nombre vacío no se guarda, y la fecha del servidor (dd/mm/aaaa) se ve y no se borra a medio escribir', async () => {
+    vi.mocked(api.getMiCuenta).mockResolvedValue({ ...cuenta, fechaNacimiento: '10/04/1995' })
+    renderMiCuenta()
+    const user = userEvent.setup()
+    const nombre = await screen.findByDisplayValue('Martina')
+    const fecha = screen.getByLabelText('Fecha de nacimiento')
+    expect(fecha).toHaveValue('1995-04-10')
+
+    await user.clear(nombre)
+    await user.clear(fecha)
+    expect(screen.getByText('Este dato es obligatorio.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Apellido'), ' Paz')
+    await user.tab()
+
+    await waitFor(() => expect(api.actualizarMiCuenta).toHaveBeenCalled())
+    expect(vi.mocked(api.actualizarMiCuenta).mock.calls.at(-1)?.[0]).toMatchObject({
+      nombre: 'Martina', apellido: 'López Paz', fechaNacimiento: '1995-04-10',
+    })
+  })
 })

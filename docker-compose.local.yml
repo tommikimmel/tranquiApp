@@ -597,7 +597,6 @@ services:
     command: sh -c "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0 --port 5173 --strictPort"
     environment:
       VITE_GOOGLE_LOGIN: "false"
-      VITE_API_URL: "http://localhost:8080"
     ports:
       - "127.0.0.1:5173:5173"
     volumes:

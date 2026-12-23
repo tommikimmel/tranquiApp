@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react'
 import { Icon } from './Icon'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { entrarDemo } from '../demo/modoDemo'
+import { DEMO_ACTIVA } from '../constants/features'
 import '../styles/tarjeta-profesional.css'
 import '../styles/landing.css'
 import { api, getBackendOrigin, ENDPOINTS_AVISOS_EN_VIVO } from '../api/api'
@@ -567,14 +568,16 @@ function PublicHeader({
             )
           ) : (
             <>
-            <button
-              className="btn-probar-panel"
-              onClick={() => entrarDemo()}
-              id="btn-probar-panel"
-              title="Mirá el panel de profesionales con datos ficticios, sin registrarte"
-            >
-              Probar panel
-            </button>
+            {DEMO_ACTIVA && (
+              <button
+                className="btn-probar-panel"
+                onClick={() => entrarDemo()}
+                id="btn-probar-panel"
+                title="Mirá el panel de profesionales con datos ficticios, sin registrarte"
+              >
+                Probar panel
+              </button>
+            )}
             <button
               className="btn-crear-cuenta"
               onClick={onCrearCuenta}
@@ -1294,7 +1297,7 @@ export default function LandingPage({
 
         const activeView = homeCardView ?? (upcomingTurnos.length === 0 && pendingDocuments.length > 0 ? 'documentos' : 'turnos');
 
-        const cancelar = (appt: any) => (
+        const cancelar = (appt: { id: number }) => (
           <button
             type="button"
             className="btn btn--ghost btn--sm"
@@ -1303,7 +1306,7 @@ export default function LandingPage({
             Cancelar
           </button>
         );
-        const abrirConTeclado = (appt: any) => (e: React.KeyboardEvent) => {
+        const abrirConTeclado = (appt: (typeof myAppointments)[number]) => (e: React.KeyboardEvent) => {
           if (e.key === 'Enter' || e.key === ' ') setDetailTurno(appt)
         };
 

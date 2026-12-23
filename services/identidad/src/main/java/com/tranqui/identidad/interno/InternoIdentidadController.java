@@ -14,6 +14,7 @@ import com.tranqui.identidad.datos.Usuarios;
 import com.tranqui.identidad.web.NoEncontradoException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -92,9 +94,11 @@ public class InternoIdentidadController {
     private final PerfilesRegistro perfiles;
     private final FichaPaciente fichaPaciente;
     private final OutboxPublisher outboxPublisher;
+    private final CargaInicialIdentidad carga;
 
     public InternoIdentidadController(Usuarios usuarios, PerfilesRegistro perfiles, FichaPaciente fichaPaciente,
-                                      OutboxPublisher outboxPublisher) {
+                                      OutboxPublisher outboxPublisher, CargaInicialIdentidad carga) {
+        this.carga = carga;
         this.usuarios = usuarios;
         this.perfiles = perfiles;
         this.fichaPaciente = fichaPaciente;
@@ -254,6 +258,9 @@ public class InternoIdentidadController {
     @GetMapping("/suscriptores")
     public List<SuscriptorDto> suscriptores(@RequestParam(name = "pagina", defaultValue = "0") int pagina,
                                             @RequestParam(name = "tamanio", defaultValue = "500") int tamanio) {
+        if (!carga.listo()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Todavía se están copiando los datos iniciales");
+        }
         return usuarios.buscarSuscriptores(Math.max(0, pagina), tamanioSeguro(tamanio, TAMANIO_MAXIMO)).stream()
                 .map(this::suscriptor)
                 .toList();

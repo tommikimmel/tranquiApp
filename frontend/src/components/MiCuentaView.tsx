@@ -7,6 +7,7 @@ import { useAlert } from '../context/AlertContext'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useAutoguardado } from '../hooks/useAutoguardado'
 import EstadoGuardado from './EstadoGuardado'
+import { normalizeToIsoDate } from '../utils/dashboardHelpers'
 import '../styles/privacy.css'
 
 type MiCuentaTab = 'datos' | 'suscripcion' | 'password' | 'notificaciones' | 'privacidad' | 'eliminar'
@@ -177,7 +178,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
         setApellido(data.apellido || '')
         setTelefono((data.telefono || '').replace(/^\+54\s*/, ''))
         setSexo(data.sexo || '')
-        setFechaNacimiento(data.fechaNacimiento || '')
+        setFechaNacimiento(normalizeToIsoDate(data.fechaNacimiento))
         setTipoDocumento(data.tipoDocumento || '')
         setNumeroDocumento(data.numeroDocumento != null ? String(data.numeroDocumento) : '')
         setTieneObraSocial(!!(data.obraSocial || data.numAfiliado))
@@ -229,8 +230,10 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
   // "Mis datos" se guarda solo (ver useAutoguardado). No se habilita hasta tener la cuenta cargada:
   // si no, el primer llenado del formulario contaría como un cambio y se mandaría de vuelta.
   const datosPersonales = {
-    nombre, apellido, telefono, sexo,
-    fechaNacimiento: fechaNacimiento || null,
+    // El nombre es obligatorio, y una fecha a medio escribir llega vacía: en los dos casos queda lo guardado.
+    nombre: nombre.trim() ? nombre : cuenta?.nombre,
+    apellido, telefono, sexo,
+    fechaNacimiento: fechaNacimiento || normalizeToIsoDate(cuenta?.fechaNacimiento) || null,
     tipoDocumento,
     numeroDocumento: numeroDocumento ? Number(numeroDocumento) : null,
     obraSocial: tieneObraSocial ? obraSocial : null,
@@ -407,7 +410,8 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
                   <div className="stack-mobile-grid u-d-grid u-gtc-1fr-1fr u-gap-space-5">
                     <div className="form-group">
                       <FieldLabel htmlFor="mc-nombre" icon={<MCIcon.User size={13} />}>Nombre</FieldLabel>
-                      <input id="mc-nombre" className="form-input" type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+                      <input id="mc-nombre" className="form-input" type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} aria-invalid={!nombre.trim()} />
+                      {!nombre.trim() && <span className="form-error" role="alert">Este dato es obligatorio.</span>}
                     </div>
                     <div className="form-group">
                       <FieldLabel htmlFor="mc-apellido" icon={<MCIcon.User size={13} />}>Apellido</FieldLabel>

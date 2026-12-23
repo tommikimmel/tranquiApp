@@ -4322,51 +4322,6 @@
   }
 }
 
-/* ── AdminDashboard — its header/sidebar/main is a layout local to this
-   component (not the shared app Sidebar.tsx), so it needs its own
-   tablet/mobile collapse: the 260px fixed sidebar becomes a horizontal
-   scrollable nav bar instead of squeezing the content column. */
-@media (max-width: 1024px) {
-  /* Every property below has an inline-style counterpart on the element (see
-     AdminDashboard.tsx), so all of them need !important to actually win. */
-  .admin-dashboard__header {
-    padding: var(--space-3) var(--space-4) !important;
-    flex-wrap: wrap !important;
-    row-gap: var(--space-2) !important;
-  }
-
-  .admin-dashboard__body {
-    flex-direction: column;
-    align-items: stretch !important;
-  }
-
-  .admin-dashboard__sidebar {
-    position: static !important;
-    top: auto !important;
-    width: 100% !important;
-    height: auto !important;
-    flex-direction: row !important;
-    overflow-x: auto !important;
-    overflow-y: visible !important;
-    -webkit-overflow-scrolling: touch;
-    padding: var(--space-2) !important;
-    gap: 8px !important;
-    border-right: none !important;
-    border-bottom: 1px solid var(--color-border);
-  }
-
-  .admin-dashboard__sidebar > button {
-    width: auto !important;
-    min-height: 44px !important;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-
-  .admin-dashboard__main {
-    padding: var(--space-4) !important;
-  }
-}
-
 @media (max-width: 640px) {
   .admin-dashboard__search-input {
     min-width: 0 !important;
@@ -4850,7 +4805,7 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .registro-paso--elegir { gap: var(--space-4); padding-bottom: var(--space-3); }
 
 /* ── Configuración inicial obligatoria (Inicio de una cuenta nueva) ───────────────────────── */
-.config-inicial { max-width: 640px; margin: 0 auto; padding: var(--space-2) 0 var(--space-12); scroll-margin-top: 96px; }
+.config-inicial { width: 100%; max-width: 640px; margin: 0 auto; padding: var(--space-2) 0 var(--space-12); scroll-margin-top: 96px; }
 .config-inicial__encabezado { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-6); }
 .config-inicial__saludo { margin: 0; font-size: 15px; line-height: 1.45; color: var(--color-text-secondary); }
 .config-inicial__progreso { height: 4px; border-radius: 999px; background: var(--neutral-200); overflow: hidden; }
@@ -4962,12 +4917,13 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 @media (hover: hover) { .config-inicial__agregar:hover { color: var(--color-text-primary); background: var(--neutral-100); } }
 .config-inicial__vista-previa-titulo { margin: 0 0 var(--space-3); font-size: 13px; font-weight: 600; color: var(--color-text-secondary); }
 .config-inicial__tarjeta {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--space-5);
+  min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: var(--space-5);
   border: 1px solid var(--color-border); border-radius: 18px; background: var(--neutral-50); text-align: center;
 }
 .config-inicial__tarjeta-nombre { margin: var(--space-2) 0 0; font-size: 16px; font-weight: 700; color: var(--color-text-primary); }
 .config-inicial__tarjeta-especialidad { margin: 0; font-size: 13px; color: var(--color-text-secondary); }
 .config-inicial__tarjeta-descripcion {
+  max-width: 100%;
   margin: var(--space-2) 0 0; font-size: 13px; line-height: 1.45; color: var(--color-text-secondary);
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
 }
@@ -6292,11 +6248,10 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .admin-stat__icono--primary { background: var(--green-50); color: var(--green-600); }
 .admin-stat__icono--success { background: var(--green-50); color: var(--green-700); }
 .admin-stat__icono--warning { background: var(--color-warning-bg); color: var(--color-warning-texto); }
-.admin-nav-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: none; border-radius: var(--radius-md); background: transparent; font: inherit; font-size: var(--text-sm); font-weight: var(--font-weight-medium); line-height: 1.25; text-align: left; color: var(--color-text-secondary); cursor: pointer; transition: background-color var(--transition-fast), color var(--transition-fast); }
-.admin-nav-item:hover { background: rgba(0, 0, 0, .04); color: var(--color-text-primary); }
-.admin-nav-item--activo, .admin-nav-item--activo:hover { background: var(--neutral-0); box-shadow: var(--shadow-sm); color: var(--color-text-primary); font-weight: var(--font-weight-semi); }
-.admin-nav-item--activo svg { color: var(--color-primary); }
 .admin-nav-item__contador { flex-shrink: 0; padding: 1px 8px; border-radius: var(--radius-full); background: var(--neutral-200); font-size: var(--text-xs); font-weight: var(--font-weight-semi); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.sidebar__nav-item > .admin-nav-item__contador { margin-left: auto; }
+.admin-usuario { cursor: default; }
+@media (max-width: 768px) { .sidebar__nav-item > .admin-nav-item__contador { display: none; } }
 .admin-pendiente { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); animation: dialogo-entrar 260ms var(--ease-out); }
 .admin-pendiente--rechazado { box-shadow: 0 0 0 1px var(--tono-urgente-bg), var(--shadow-sm); background: linear-gradient(var(--tono-urgente-bg), var(--tono-urgente-bg)) top / 100% 4px no-repeat, var(--neutral-0); }
 .admin-subtabs { max-width: 100%; overflow-x: auto; }
@@ -6328,15 +6283,31 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .grafico-leyenda__punto { width: 8px; height: 8px; border-radius: 50%; }
 .grafico-tooltip { position: absolute; z-index: 10; padding: 4px 8px; border-radius: var(--radius-sm); background: rgba(29, 29, 31, .92); box-shadow: var(--shadow-md); font-size: var(--text-xs); white-space: nowrap; color: var(--neutral-0); pointer-events: none; transform: translate(-50%, -120%); }
 .icono-giro { display: inline-flex; }
+/* Observabilidad: estado de la plataforma en tarjetas y barras. */
+.obs { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; overflow-wrap: anywhere; }
+.obs__cabecera, .obs__controles { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.obs-grilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--space-3); }
+@media (min-width: 769px) { .obs-grilla { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); } }
+.obs-grilla--paneles.obs-grilla { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.obs-grilla > * { min-width: 0; }
+.obs-tarjeta { display: flex; flex-direction: column; gap: 4px; padding: var(--space-3) var(--space-4); }
+.obs-tarjeta__titulo, .obs-tarjeta__detalle, .obs-panel__detalle { margin: 0; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.obs-tarjeta__valor { font-size: var(--text-xl); font-weight: var(--font-weight-bold); line-height: 1.2; color: var(--color-text-primary); }
+.obs-tarjeta__valor--ok { color: var(--green-700); }
+.obs-tarjeta__valor--alerta { color: var(--color-warning-texto); }
+.obs-tarjeta__valor--peligro { color: #B23131; }
+.obs-panel { padding: var(--space-4); }
+.obs-panel__titulo { font-size: var(--text-sm); font-weight: var(--font-weight-semi); color: var(--color-text-primary); }
+.obs-panel__vacio { padding: var(--space-6); text-align: center; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.obs-lista { display: flex; flex-direction: column; gap: var(--space-3); margin: var(--space-3) 0 0; padding: 0; list-style: none; }
+.obs-lista__fila { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--space-3); margin-bottom: 4px; font-size: var(--text-xs); color: var(--color-text-primary); }
+.obs-barra { height: 6px; overflow: hidden; border-radius: var(--radius-full); background: var(--neutral-200); }
+.obs-barra__uso { height: 100%; border-radius: var(--radius-full); background: #2a78d6; }
+.obs-barra__uso--ok { background: var(--green-600); }
+.obs-barra__uso--alerta { background: var(--color-warning); }
+.obs-barra__uso--peligro { background: var(--color-error); }
 .icono-giro--activo { animation: spin 1s linear infinite; }
-.metrica-cifra { margin-top: 2px; font-size: var(--text-2xl); font-weight: var(--font-weight-bold); color: var(--color-text-primary); font-variant-numeric: tabular-nums; }
-.texto-ok { color: var(--green-600); }
-.texto-peligro { color: var(--color-error); }
-.texto-alerta { color: var(--color-warning); }
-.texto-secundario { color: var(--color-text-secondary); }
 .texto-fuerte { font-weight: 700; }
-.cola-dlq { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--neutral-100); font-size: var(--text-xs); }
-.cola-dlq--con-mensajes { background: var(--color-error-bg); }
 @keyframes icono-giro { to { transform: rotate(360deg); } }
 .icono-giro--activo { animation: icono-giro 1s linear infinite; }
 /* Cabeceras de tarjeta con título y bajada sueltos: la bajada va debajo, no al costado. */

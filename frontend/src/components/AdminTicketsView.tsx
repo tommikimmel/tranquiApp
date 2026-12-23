@@ -173,7 +173,7 @@ export default function AdminTicketsView() {
                   <div className="u-fs-12px u-c-color-text-secondary u-d-flex u-ai-center u-gap-6px u-fwr-wrap u-mt-2px">
                     <span><strong>{selected.creadorNombre}</strong> ({selected.creadorRol === 'PSIQUIATRA' ? 'Profesional' : 'Paciente'})</span>
                     {selected.creadorEmail && (
-                      <a className="u-c-color-primary u-fw-bold u-td-underline u-d-inline-flex u-ai-center u-gap-4px" href={`mailto:${selected.creadorEmail}`}>
+                      <a className="u-c-color-primary u-fw-bold u-td-none u-d-inline-flex u-ai-center u-gap-4px" href={`mailto:${selected.creadorEmail}`}>
                         <Icon.Mail size={14} /> {selected.creadorEmail}
                       </a>
                     )}

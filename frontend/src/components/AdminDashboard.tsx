@@ -188,24 +188,15 @@ function StatCard({ icon, label, value, tone }: { icon: React.ReactNode; label: 
   )
 }
 
-function SidebarNavItem({ active, onClick, icon, label, count }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string; count?: number }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={active ? 'page' : undefined}
-      className={`admin-nav-item${active ? ' admin-nav-item--activo' : ''}`}
-    >
-      <span className="u-fsh-0 u-d-flex">{icon}</span>
-      <span className="u-flex-1">{label}</span>
-      {count !== undefined && (
-        <span className="admin-nav-item__contador">
-          {count}
-        </span>
-      )}
-    </button>
-  )
-}
+type Seccion = 'pending' | 'subscriptions' | 'users' | 'tickets' | 'observabilidad'
+
+const SECCIONES: Array<{ id: Seccion; label: string; icono: React.ReactNode }> = [
+  { id: 'subscriptions', label: 'Suscripciones', icono: <Icon.CreditCard /> },
+  { id: 'pending', label: 'Pendientes de verificación', icono: <IconClock size={20} /> },
+  { id: 'users', label: 'Usuarios', icono: <IconUsers size={20} /> },
+  { id: 'tickets', label: 'Tickets de soporte', icono: <Icon.MessageCircle size={20} /> },
+  { id: 'observabilidad', label: 'Observabilidad', icono: <Icon.Activity size={20} /> },
+]
 
 function RoleBadge({ rol }: { rol: User['rol'] }) {
   const cls = rol === 'ADMIN' ? 'badge--warning' : rol === 'PSIQUIATRA' ? 'badge--success' : rol === 'VISITADOR' ? 'badge--info' : 'badge--neutral'
@@ -400,7 +391,8 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [roleFilter, setRoleFilter] = useState<'TODOS' | User['rol']>('TODOS')
-  const [activeSection, setActiveSection] = useState<'pending' | 'subscriptions' | 'users' | 'tickets' | 'observabilidad'>('subscriptions')
+  const [activeSection, setActiveSection] = useState<Seccion>('subscriptions')
+  const [menuAbierto, setMenuAbierto] = useState(false)
   const [detailUser, setDetailUser] = useState<User | null>(null)
   const [resettingPasswordFor, setResettingPasswordFor] = useState<number | null>(null)
   const [generatedPassword, setGeneratedPassword] = useState<{ email: string; password: string } | null>(null)
@@ -495,83 +487,92 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
     return matchesSearch && matchesRole
   })
 
+  const contadores: Partial<Record<Seccion, number>> = { pending: pendingProfessionals.length, users: users.length }
+  const nombreAdmin = `${currentUser.nombre || ''} ${currentUser.apellido || ''}`.trim() || 'Administrador'
+  const irA = (seccion: Seccion) => {
+    setActiveSection(seccion)
+    setMenuAbierto(false)
+  }
+
   return (
-    <div className="u-minh-100vh u-bg-color-bg u-d-flex u-fd-column">
-      {/* Admin Header */}
-      <header className="admin-dashboard__header u-d-flex u-jc-space-between u-ai-center u-p-space-4-space-8 u-bg-color-surface u-bb-1px-solid-color-border u-pos-sticky u-top-0 u-z-100">
-        <div className="u-d-flex u-ai-center u-gap-space-3">
-          <img className="u-h-32px" src="/tranqui-icon.webp" alt="Tranqui" />
-          <h1 className="u-m-0 u-fs-text-lg u-fw-bold u-c-color-text-primary">
-            Tranqui · Panel de Administración
-          </h1>
-        </div>
-        <div className="u-d-flex u-ai-center u-gap-space-4">
-          <div className="u-fs-text-sm u-c-color-text-secondary">
-            Hola, <strong>{currentUser.nombre}</strong> (Admin)
-          </div>
-          <button onClick={onLogout} className="btn btn--secondary btn--sm">
-            Cerrar Sesión
+    <div className="dashboard-layout">
+      {menuAbierto && <div className="sidebar-backdrop" onClick={() => setMenuAbierto(false)} />}
+      <aside className={`sidebar${menuAbierto ? ' sidebar--open' : ''}`}>
+        <div className="sidebar__logo">
+          <button type="button" className="sidebar__logo-btn" onClick={() => irA('subscriptions')} aria-label="Ir al inicio">
+            <img src="/tranqui-icon.png" alt="" className="sidebar__logo-img" />
+            <span className="sidebar__logo-text">tranqui</span>
           </button>
+          <button type="button" className="sidebar__mobile-close" onClick={() => setMenuAbierto(false)} aria-label="Cerrar menú">
+            <Icon.X />
+          </button>
+        </div>
+
+        <nav className="sidebar__nav" aria-label="Navegación principal">
+          <span className="sidebar__nav-section-title">Administración</span>
+          {SECCIONES.map(({ id, label, icono }) => (
+            <button
+              key={id}
+              type="button"
+              className={`sidebar__nav-item ${activeSection === id ? 'active' : ''}`}
+              onClick={() => irA(id)}
+              aria-current={activeSection === id ? 'page' : undefined}
+              aria-label={label}
+            >
+              <span className="nav-icon">{icono}</span>
+              <span className="sidebar__nav-label">{label}</span>
+              {!!contadores[id] && <span className="admin-nav-item__contador">{contadores[id]}</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar__footer">
+          <div className="sidebar__user admin-usuario">
+            <div className="sidebar__avatar">{getInitials(nombreAdmin)}</div>
+            <div className="sidebar__user-info">
+              <div className="sidebar__user-name">{nombreAdmin}</div>
+              <div className="sidebar__user-role"><span className="sidebar__user-dot" />Administrador</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <header className="dashboard-header">
+        <div className="dashboard-header__inicio">
+          <button
+            type="button"
+            className="btn btn--icon btn--ghost dashboard-mobile-nav-toggle"
+            onClick={() => setMenuAbierto(true)}
+            aria-label="Abrir menú de navegación"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <h1 className="dashboard-header__title">{SECCIONES.find(s => s.id === activeSection)!.label}</h1>
+        </div>
+        <div className="dashboard-header__actions">
+          <div className="dashboard-header__profile">
+            <div className="sidebar__avatar dashboard-header__avatar admin-usuario" aria-hidden="true">{getInitials(nombreAdmin)}</div>
+            <button type="button" onClick={onLogout} className="btn btn--outline btn--sm dashboard-header__action-btn" aria-label="Cerrar sesión">
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+              <span className="dashboard-header__action-label">Cerrar sesión</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      {/* Body: Sidebar + Main Content */}
-      <div className="admin-dashboard__body u-flex-1 u-d-flex u-ai-flex-start u-w-100pct">
-
-        {/* Sidebar Navigation */}
-        <aside className="admin-dashboard__sidebar u-w-260px u-fsh-0 u-br-1px-solid-color-border u-bg-color-surface u-p-space-5-space-3 u-pos-sticky u-top-65px u-as-flex-start u-h-calc-100vh---65px u-ovy-auto u-d-flex u-fd-column u-gap-4px">
-          <SidebarNavItem
-            active={activeSection === 'subscriptions'}
-            onClick={() => setActiveSection('subscriptions')}
-            icon={
-              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 21h18M3 10h18M5 10v11M9 10v11M15 10v11M19 10v11M12 2 2 7h20z"/>
-              </svg>
-            }
-            label="Suscripciones"
-          />
-          <SidebarNavItem
-            active={activeSection === 'pending'}
-            onClick={() => setActiveSection('pending')}
-            icon={<IconClock size={17} />}
-            label="Pendientes de Verificación"
-            count={pendingProfessionals.length}
-          />
-          <SidebarNavItem
-            active={activeSection === 'users'}
-            onClick={() => setActiveSection('users')}
-            icon={<IconUsers size={17} />}
-            label="Todos los Usuarios"
-            count={users.length}
-          />
-          <SidebarNavItem
-            active={activeSection === 'tickets'}
-            onClick={() => setActiveSection('tickets')}
-            icon={
-              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
-              </svg>
-            }
-            label="Tickets de Soporte"
-          />
-          <SidebarNavItem
-            active={activeSection === 'observabilidad'}
-            onClick={() => setActiveSection('observabilidad')}
-            icon={<Icon.Activity size={17} />}
-            label="Observabilidad"
-          />
-        </aside>
-
-        {/* Main Content Area */}
-        <main className="admin-dashboard__main u-flex-1 u-minw-0 u-p-space-8 u-maxw-1200px u-w-100pct u-m-0-auto u-d-flex u-fd-column u-gap-space-6">
-
-        {/* Overview at a glance */}
-        <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-180px-1fr u-gap-space-3">
-          <StatCard icon={<IconUsers size={20} />} label="Usuarios totales" value={stats.total} tone="neutral" />
-          <StatCard icon={<IconClock size={20} />} label="Pendientes de verificación" value={stats.pendientes} tone="warning" />
-          <StatCard icon={<IconCheckCircle size={20} />} label="Profesionales verificados" value={stats.profesionalesVerificados} tone="success" />
-          <StatCard icon={<IconHeart size={20} />} label="Pacientes" value={stats.pacientes} tone="primary" />
-        </div>
+      <main className="dashboard-main u-minw-0" id="main-content">
+        {activeSection !== 'observabilidad' && (
+          <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-180px-1fr u-gap-space-3">
+            <StatCard icon={<IconUsers size={20} />} label="Usuarios totales" value={stats.total} tone="neutral" />
+            <StatCard icon={<IconClock size={20} />} label="Pendientes de verificación" value={stats.pendientes} tone="warning" />
+            <StatCard icon={<IconCheckCircle size={20} />} label="Profesionales verificados" value={stats.profesionalesVerificados} tone="success" />
+            <StatCard icon={<IconHeart size={20} />} label="Pacientes" value={stats.pacientes} tone="primary" />
+          </div>
+        )}
 
         {/* ── SECTION 0: SUBSCRIPTIONS & ARCA INVOICING ── */}
         {activeSection === 'subscriptions' && (
@@ -781,8 +782,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
             )}
           </div>
         )}
-        </main>
-      </div>
+      </main>
 
       {/* Modal: full professional profile, opened from "Ver perfil" in the users table */}
       {detailUser && (

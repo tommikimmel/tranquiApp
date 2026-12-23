@@ -33,7 +33,7 @@
 }
 
 .public-header__inner {
-  max-width: 1120px;
+  max-width: var(--landing-ancho);
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -242,7 +242,8 @@
 }
 
 .hero__inner {
-  max-width: 760px;
+  width: 100%;
+  max-width: max(760px, 50vw);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -287,7 +288,7 @@
 /* ── Buscador ───────────────────────────────────────────────── */
 .search-box {
   width: 100%;
-  max-width: 640px;
+  max-width: max(640px, 44vw);
   margin: var(--space-10) auto 0;
   display: flex;
   align-items: center;
@@ -481,7 +482,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-2);
-  max-width: 680px;
+  max-width: max(680px, 44vw);
   margin-top: var(--space-4);
 }
 
@@ -580,7 +581,7 @@
 }
 
 .mis-turnos__tarjeta {
-  max-width: 1120px;
+  max-width: var(--landing-ancho);
   margin: 0 auto;
   padding: var(--space-6);
   display: flex;
@@ -646,7 +647,7 @@
   padding: var(--space-12) var(--space-6) var(--space-16);
 }
 
-.results-section__inner { max-width: 1120px; margin: 0 auto; }
+.results-section__inner { max-width: var(--landing-ancho); margin: 0 auto; }
 
 .results-header {
   display: flex;
@@ -747,7 +748,7 @@
 }
 
 .site-footer__inner {
-  max-width: 1120px;
+  max-width: var(--landing-ancho);
   margin: 0 auto;
   padding-top: var(--space-6);
   border-top: 1px solid var(--hairline);

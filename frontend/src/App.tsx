@@ -1,4 +1,4 @@
-import { useState, useEffect, Suspense, lazy } from 'react'
+import { useState, useEffect, useRef, Suspense, lazy } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import './styles/index.css'
 import './styles/dashboard.css'
@@ -49,6 +49,7 @@ import type { Appointment, ExternalEvent, NavSection } from './types/dashboard'
 import type { CheckoutTarget } from './types/checkout'
 import { getNotificationVisual, getDoctorSlug } from './utils/dashboardHelpers'
 import { estaEnDemo } from './demo/modoDemo'
+import { DEMO_ACTIVA } from './constants/features'
 import EntrarDemo from './demo/EntrarDemo'
 
 // Mirrors the backend's SubscriptionAccessFilter check (status ACTIVE + currentPeriodEnd still
@@ -96,6 +97,9 @@ export default function App() {
   // API states
   const [currentUser, setCurrentUser] = useState<any>(null)
   const [medicoInfo, setMedicoInfo] = useState<any>(null)
+  const medicoInfoRef = useRef<Record<string, unknown> | null>(null)
+  const colaPerfilRef = useRef<Promise<void>>(Promise.resolve())
+  useEffect(() => { medicoInfoRef.current = medicoInfo }, [medicoInfo])
   const [todayAppointments, setTodayAppointments] = useState<any[]>([])
   const [allAppointments, setAllAppointments] = useState<any[]>([])
   const [externalEvents, setExternalEvents] = useState<ExternalEvent[]>([])
@@ -236,7 +240,13 @@ export default function App() {
         })
         .catch((err) => {
           console.error("Error al inicializar dashboard:", err)
+          // Sin olvidar al usuario, /login lo devolvía al panel y el panel a /login, sin fin y con cientos de pedidos.
+          setCurrentUser(null)
+          localStorage.removeItem('tranqui_user')
           navigate('/login', { replace: true })
+          showAlert(err instanceof Error && err.message === 'Unauthorized'
+            ? 'Tu sesión venció. Volvé a ingresar.'
+            : 'No pudimos cargar tu panel. Probá ingresar de nuevo en unos minutos.', 'error')
         })
         .finally(() => {
           setLoadingDashboard(false)
@@ -381,15 +391,25 @@ export default function App() {
   // values again — and worse, re-imported the saved availability slots against the stale
   // duración, silently dropping slots that no longer "fit" the mismatched grid. Routing the save
   // through here and updating medicoInfo keeps the two in sync.
-  const handleSaveAgendaConfig = async (config: { duracionTurnoMinutos: number; intervaloEntreTurnosMinutos: number }) => {
-    const updated = await api.actualizarConfigAgenda(config)
-    setMedicoInfo(updated)
+  // Un guardado del perfil por vez, en el orden en que se pidieron.
+  const guardarEnPerfil = (guardar: (perfil: Record<string, unknown> | null) => Promise<Record<string, unknown>>) => {
+    const turno = colaPerfilRef.current.then(async () => {
+      const updated = await guardar(medicoInfoRef.current)
+      medicoInfoRef.current = updated
+      setMedicoInfo(updated)
+    })
+    colaPerfilRef.current = turno.catch(() => { /* el error lo muestra quien guardó */ })
+    return turno
   }
 
-  const handleSaveSettings = async (data: any) => {
-    const updated = await api.actualizarPerfil(data)
-    setMedicoInfo(updated)
+  const handleSaveAgendaConfig = async (config: { duracionTurnoMinutos: number; intervaloEntreTurnosMinutos: number }) => {
+    await guardarEnPerfil(() => api.actualizarConfigAgenda(config))
   }
+
+  // Recibe solo lo que cambió: el PUT reemplaza el perfil entero, así que se completa con el último que
+  // devolvió el servidor y no con el que tenía la pantalla (Configuración y Honorarios se pisaban).
+  const handleSaveSettings = (cambios: Record<string, unknown>) =>
+    guardarEnPerfil((perfil) => api.actualizarPerfil({ ...perfil, ...cambios }))
 
   const handleSendPrescription = async (data: any) => {
     await api.enviarReceta(data)
@@ -1061,8 +1081,8 @@ export default function App() {
         <Route path="/reserva/:proId" element={<CheckoutRoute currentUser={currentUser} loadingSession={loadingSession} />} />
         <Route path="/privacidad" element={<PrivacyPolicyPage currentUser={currentUser} />} />
         <Route path="/terminos" element={<TermsPage currentUser={currentUser} />} />
-        <Route path="/demo" element={<EntrarDemo />} />
-          <Route path="/demo/nueva" element={<EntrarDemo escenario="nueva" />} />
+        {DEMO_ACTIVA && <Route path="/demo" element={<EntrarDemo />} />}
+        {DEMO_ACTIVA && <Route path="/demo/nueva" element={<EntrarDemo escenario="nueva" />} />}
         <Route
           path="/mi-cuenta"
           element={

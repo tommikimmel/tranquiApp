@@ -43,8 +43,10 @@ Decisiones del dueño del producto:
   paciente por ese email.
 - Sin la cuenta (no se pudo leer), el checkout sigue como antes.
 
-**Sin validación nueva en el backend:** `POST /turnos/reservar` también lo usa el médico para cargar turnos de
-pacientes sin cuenta. Exigir DNI ahí rompería ese flujo.
+**Validación en el backend** (servicio de turnos): `POST /turnos/reservar` responde 409 con lo que falta si el paciente
+no tiene apellido, sexo, fecha de nacimiento, documento o teléfono. La excepción es el profesional que carga un turno
+en su propia agenda, que puede hacerlo con un paciente sin cuenta. El monolito no cambia: en producción y en local la
+ruta va al servicio de turnos, y volver al monolito vuelve también al comportamiento anterior.
 
 ### Google (`GoogleAuthService`, identidad y monolito)
 
