@@ -36,8 +36,12 @@ levantar() {
 
 
 verificar() {
+  # Con el mantenimiento prendido (como pide la guía de deploy) la home responde 503 a propósito.
+  local esperado=200
+  [ -f "$DIR/mantenimiento/activo" ] && esperado=503
   for _ in $(seq 1 36); do
-    if curl -fsS -o /dev/null --max-time 10 "$SITIO/" && curl -fsS -o /dev/null --max-time 10 "$SITIO/api/health"; then
+    if [ "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$SITIO/")" = "$esperado" ] \
+      && curl -fsS -o /dev/null --max-time 10 "$SITIO/api/health"; then
       return 0
     fi
     sleep 5
