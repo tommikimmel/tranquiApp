@@ -134,6 +134,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Arreglado
 
+- **Ventana de Soporte (antes "Mis Tickets")**, reordenada con el mismo armado que las demás; ya no muestra por un momento la
+  consulta anterior al abrir otra.
 - **Buscador público:** se quitó "Próximo turno: hoy 16:00" de las tarjetas: era un texto fijo, no un turno real.
 - **Observabilidad que ocultaba las fallas:** "Fallas de la app" decía siempre "Ninguna" porque buscaba el código de error en
   la etiqueta equivocada, y "Velocidad de respuesta" quedaba sin datos porque la consulta excedía la memoria disponible.

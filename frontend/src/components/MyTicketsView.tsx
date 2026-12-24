@@ -50,12 +50,13 @@ export default function MyTicketsView({ onClose }: { onClose: () => void }) {
   useEffect(() => { cargarLista() }, [])
 
   const abrirDetalle = (id: number) => {
+    setSelected(null) // sin esto se ve la consulta anterior hasta que carga la nueva
     setView('detail')
     api.getTicket(id)
       .then((res: any) => setSelected(res))
       .catch((err: any) => {
         console.error('Error al cargar el ticket:', err)
-        showAlert('No se pudo abrir el ticket.', 'error')
+        showAlert('No se pudo abrir la consulta.', 'error')
         setView('list')
       })
   }
@@ -85,13 +86,13 @@ export default function MyTicketsView({ onClose }: { onClose: () => void }) {
     setSending(true)
     try {
       const nuevo: any = await api.crearTicket({ asunto: asunto.trim(), mensaje: mensaje.trim() })
-      showAlert('Ticket enviado. Te vamos a avisar por mail cuando te respondan.', 'success')
+      showAlert('Consulta enviada. Te vamos a avisar por mail cuando te respondan.', 'success')
       setAsunto('')
       setMensaje('')
       cargarLista()
       abrirDetalle(nuevo.id)
     } catch (err: any) {
-      showAlert(err.message || 'No se pudo crear el ticket.', 'error')
+      showAlert(err.message || 'No se pudo enviar la consulta.', 'error')
     } finally {
       setSending(false)
     }
@@ -111,117 +112,116 @@ export default function MyTicketsView({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const volverALista = () => {
+    setView('list')
+    cargarLista()
+  }
+  const estado = view === 'detail' && selected ? ESTADO_LABEL[selected.estado] || { label: selected.estado, cls: 'badge--neutral' } : null
+
   return (
-    <div className="dialogo-fondo">
-      <div className="mobile-modal-card tickets" role="dialog" aria-modal="true" aria-labelledby="tickets-titulo">
-        <div className="modal-form__cabecera">
-          <h3 className="dialogo__titulo" id="tickets-titulo">
-            {view === 'detail' && selected ? selected.asunto : view === 'new' ? 'Nuevo ticket' : 'Mis Tickets'}
-          </h3>
-          <button onClick={onClose} className="hoja__cerrar mobile-modal-close" aria-label="Cerrar"><IconClose /></button>
+    <div className="dialogo-fondo dialogo-fondo--hoja">
+      <div className="hoja tickets" role="dialog" aria-modal="true" aria-labelledby="tickets-titulo">
+        <div className="hoja__cabecera tickets__cabecera">
+          {view !== 'list' && (
+            <button type="button" onClick={volverALista} className="hoja__cerrar" aria-label="Volver a mis consultas"><Icon.ArrowLeft /></button>
+          )}
+          <div className="tickets__titulos">
+            <h3 className="dialogo__titulo" id="tickets-titulo">
+              {view === 'detail' ? selected?.asunto ?? 'Consulta' : view === 'new' ? 'Nueva consulta' : 'Soporte'}
+            </h3>
+            {estado ? <span className={`badge ${estado.cls}`}>{estado.label}</span> : (
+              <p className="dialogo__texto">
+                {view === 'new' ? 'Te respondemos por acá y te avisamos por mail.' : view === 'list' ? 'Tus consultas y nuestras respuestas.' : ''}
+              </p>
+            )}
+          </div>
+          <button type="button" onClick={onClose} className="hoja__cerrar" aria-label="Cerrar"><IconClose /></button>
         </div>
 
-        {view === 'list' && (
+        {view === 'list' && (loading ? (
+          <div className="panel-cargando tickets__cuerpo" role="status" aria-label="Cargando"><div className="checkout-spinner" /></div>
+        ) : tickets.length === 0 ? (
+          <div className="tickets__cuerpo tickets__vacio">
+            <span className="dialogo__icono dialogo__icono--exito"><Icon.MessageCircle size={22} /></span>
+            <h4 className="dialogo__titulo">¿En qué te ayudamos?</h4>
+            <p className="dialogo__texto">Contanos tu duda o el problema que tuviste. Vas a ver la respuesta acá mismo.</p>
+            <button type="button" className="btn btn--primary" onClick={() => setView('new')}>Escribir a soporte</button>
+          </div>
+        ) : (
           <>
-            <button
-              type="button"
-              className="btn btn--primary btn--sm alinear-inicio"
-              onClick={() => setView('new')}
-            >
-              + Nuevo ticket
-            </button>
-            {loading ? (
-              <div className="panel-cargando" role="status"><div className="checkout-spinner" /></div>
-            ) : tickets.length === 0 ? (
-              <p className="inicio-vacio">
-                No tenés tickets abiertos. Si tenés una consulta o un problema, creá uno nuevo.
-              </p>
-            ) : (
-              <div className="tickets__lista">
-                {tickets.map((t) => {
-                  const e = ESTADO_LABEL[t.estado] || { label: t.estado, cls: 'badge--neutral' }
-                  return (
-                    <button
-                      type="button"
-                      key={t.id}
-                      onClick={() => abrirDetalle(t.id)}
-                      className="tickets__item"
-                    >
-                      <div className="fila-entre">
-                        <strong className="texto-sm-fuerte">{t.asunto}</strong>
-                        <span className={`badge ${e.cls}`}>{e.label}</span>
-                      </div>
-                      {t.ultimoMensaje && (
-                        <div className="tickets__ultimo">
-                          {t.ultimoMensaje}
-                        </div>
-                      )}
-                      <div className="tickets__fecha">{formatFecha(t.fechaActualizacion)}</div>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
+            <div className="tickets__cuerpo tickets__lista">
+              {tickets.map((t) => {
+                const e = ESTADO_LABEL[t.estado] || { label: t.estado, cls: 'badge--neutral' }
+                return (
+                  <button type="button" key={t.id} onClick={() => abrirDetalle(t.id)} className="tickets__item">
+                    <span className="tickets__item-cabecera">
+                      <strong className="texto-sm-fuerte">{t.asunto}</strong>
+                      <span className={`badge ${e.cls}`}>{e.label}</span>
+                    </span>
+                    {t.ultimoMensaje && <span className="tickets__ultimo">{t.ultimoMensaje}</span>}
+                    <span className="tickets__fecha">{formatFecha(t.fechaActualizacion)}</span>
+                  </button>
+                )
+              })}
+            </div>
+            <div className="hoja__pie">
+              <button type="button" className="btn btn--primary" onClick={() => setView('new')}>Nueva consulta</button>
+            </div>
           </>
-        )}
+        ))}
 
         {view === 'new' && (
-          <div className="pila pila--3">
-            <button className="btn btn--ghost btn--sm alinear-inicio" onClick={() => setView('list')}><Icon.ArrowLeft /> Volver</button>
-            <div>
-              <label className="form-label" htmlFor="ticket-asunto">Asunto</label>
-              <input id="ticket-asunto" className="form-input" value={asunto} onChange={(e) => setAsunto(e.target.value)} placeholder="Ej: Problema con un pago" />
+          <form className="tickets__form" onSubmit={(e) => { e.preventDefault(); handleCrearTicket() }}>
+            <div className="tickets__cuerpo pila pila--3">
+              <div>
+                <label className="form-label" htmlFor="ticket-asunto">Asunto</label>
+                <input id="ticket-asunto" className="form-input" value={asunto} onChange={(e) => setAsunto(e.target.value)} placeholder="Ej: Problema con un pago" />
+              </div>
+              <div>
+                <label className="form-label" htmlFor="ticket-mensaje">Mensaje</label>
+                <textarea id="ticket-mensaje" className="form-input textarea-vertical" value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={5} placeholder="Contanos qué pasó o qué necesitás" />
+              </div>
             </div>
-            <div>
-              <label className="form-label" htmlFor="ticket-mensaje">Mensaje</label>
-              <textarea id="ticket-mensaje" className="form-input textarea-vertical" value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={5} placeholder="Contanos qué necesitás..." />
+            <div className="hoja__pie">
+              <button type="button" className="btn btn--secondary" onClick={volverALista}>Cancelar</button>
+              <button type="submit" className="btn btn--primary" disabled={sending}>{sending ? 'Enviando...' : 'Enviar'}</button>
             </div>
-            <button className="btn btn--primary" disabled={sending} onClick={handleCrearTicket}>
-              {sending ? 'Enviando...' : 'Enviar ticket'}
-            </button>
-          </div>
+          </form>
+        )}
+
+        {view === 'detail' && !selected && (
+          <div className="panel-cargando tickets__cuerpo" role="status" aria-label="Cargando"><div className="checkout-spinner" /></div>
         )}
 
         {view === 'detail' && selected && (
-          <div className="tickets__detalle">
-            <div className="fila-entre">
-              <button className="btn btn--ghost btn--sm" onClick={() => { setView('list'); cargarLista() }}><Icon.ArrowLeft /> Volver</button>
-              {(() => { const e = ESTADO_LABEL[selected.estado] || { label: selected.estado, cls: 'badge--neutral' }; return (
-                <span className={`badge ${e.cls}`}>{e.label}</span>
-              ) })()}
-            </div>
-            <div className="tickets__mensajes">
+          <>
+            <div className="tickets__cuerpo tickets__mensajes">
               {selected.mensajes.map((m: any) => (
                 <div key={m.id} className={`chat-mensaje${m.deAdmin ? '' : ' chat-mensaje--mio'}`}>
-                  <div>
-                    <div className="chat-mensaje__autor">
-                      {m.deAdmin ? `Soporte · ${m.autorNombre}` : 'Vos'} · {formatFecha(m.fechaEnvio)}
-                    </div>
-                    <div className="chat-mensaje__texto">{m.contenido}</div>
+                  <div className="chat-mensaje__autor">
+                    {m.deAdmin ? `Soporte · ${m.autorNombre}` : 'Vos'} · {formatFecha(m.fechaEnvio)}
                   </div>
+                  <div className="chat-mensaje__texto">{m.contenido}</div>
                 </div>
               ))}
               <div ref={messagesEndRef} />
             </div>
-            {selected.estado === 'RESUELTO' && (
-              <p className="nota tickets__resuelto">
-                Este ticket está resuelto. Si escribís un mensaje, se vuelve a abrir.
-              </p>
-            )}
-            <div className="fila">
+            <form className="hoja__pie tickets__responder" onSubmit={(e) => { e.preventDefault(); if (!sending) handleResponder() }}>
+              {selected.estado === 'RESUELTO' && (
+                <p className="nota tickets__resuelto">Esta consulta está resuelta. Si escribís un mensaje, se vuelve a abrir.</p>
+              )}
               <input
                 className="form-input chat-reply-input crece"
                 value={reply}
                 onChange={(e) => setReply(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !sending) handleResponder() }}
-                placeholder={selected.estado === 'RESUELTO' ? 'Reabrir con un nuevo mensaje...' : 'Escribí tu mensaje...'}
+                placeholder="Escribí tu mensaje"
                 aria-label="Mensaje"
               />
-              <button className="btn btn--primary btn--sm" disabled={sending || !reply.trim()} onClick={handleResponder}>
+              <button type="submit" className="btn btn--primary" disabled={sending || !reply.trim()}>
                 {selected.estado === 'RESUELTO' ? 'Reabrir' : 'Enviar'}
               </button>
-            </div>
-          </div>
+            </form>
+          </>
         )}
       </div>
     </div>
