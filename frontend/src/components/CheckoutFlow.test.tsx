@@ -18,6 +18,8 @@ vi.mock('../api/api', () => ({
     obtenerCheckout: vi.fn(),
     abandonarReservaPendiente: vi.fn(),
     getMisTurnos: vi.fn(),
+    getMiCuenta: vi.fn(),
+    actualizarMiCuenta: vi.fn(),
   },
   getBackendOrigin: () => 'http://localhost:8080',
 }))
@@ -26,7 +28,7 @@ vi.mock('../api/api', () => ({
 // test actually runs at (StepSelect filters out past hours for today only).
 const ALL_DAY_SLOTS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00:00`)
 
-function baseProfessional(overrides: Record<string, any> = {}) {
+function baseProfessional(overrides: Record<string, unknown> = {}) {
   return {
     id: '1',
     name: 'Dra. Ana Pérez',
@@ -34,8 +36,6 @@ function baseProfessional(overrides: Record<string, any> = {}) {
     specialty: 'Psiquiatría',
     matricula: 'MP1234',
     price: 20000,
-    nextSlot: '10:00',
-    nextSlotDay: 'Hoy',
     ofreceOnline: true,
     ofrecePresencial: false,
     ...overrides,
@@ -79,10 +79,12 @@ describe('CheckoutFlow', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    ;(api.getTurnosDisponibles as any).mockResolvedValue(ALL_DAY_SLOTS)
-    ;(api.getFinanciadores as any).mockResolvedValue({
+    ;vi.mocked(api.getTurnosDisponibles).mockResolvedValue(ALL_DAY_SLOTS)
+    ;vi.mocked(api.getFinanciadores).mockResolvedValue({
       financiadores: [{ idfinanciador: 1, nombreComercial: 'OSDE' }, { idfinanciador: 2, nombreComercial: 'Swiss Medical' }],
     })
+    // Sin cuenta legible el checkout se comporta como antes del registro simple.
+    ;vi.mocked(api.getMiCuenta).mockRejectedValue(new Error('sin sesión'))
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     originalLocation = window.location
   })
@@ -292,7 +294,7 @@ describe('CheckoutFlow', () => {
   describe('handlePay', () => {
     it('shows the mocked Mercado Pago gateway when checkoutUrl contains "mock-preference-id"', async () => {
       const user = userEvent.setup()
-      ;(api.reservarTurno as any).mockResolvedValueOnce({
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({
         turnoId: 55,
         checkoutUrl: 'https://api.mercadopago.com/mock-preference-id-abc123',
         precio: 20000,
@@ -320,7 +322,7 @@ describe('CheckoutFlow', () => {
         value: { ...originalLocation, href: '' },
         writable: true,
       })
-      ;(api.reservarTurno as any).mockResolvedValueOnce({
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({
         turnoId: 56,
         checkoutUrl: 'https://www.mercadopago.com.ar/checkout/v1/redirect?pref_id=real-pref-123',
       })
@@ -341,7 +343,7 @@ describe('CheckoutFlow', () => {
 
     it('goes straight to the confirmed step when reservarTurno resolves without a checkoutUrl (e.g. free/zero-cost)', async () => {
       const user = userEvent.setup()
-      ;(api.reservarTurno as any).mockResolvedValueOnce({ turnoId: 57, precio: 0 })
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 57, precio: 0 })
       const { container } = render(
         <CheckoutFlow professional={baseProfessional()} onBack={vi.fn()} onComplete={vi.fn()} />
       )
@@ -356,7 +358,7 @@ describe('CheckoutFlow', () => {
 
     it('confirms a presencial booking showing the office address and next-steps copy', async () => {
       const user = userEvent.setup()
-      ;(api.reservarTurno as any).mockResolvedValueOnce({ turnoId: 60, precio: 20000 })
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 60, precio: 20000 })
       const professional = baseProfessional({
         ofrecePresencial: true,
         ofreceOnline: false,
@@ -417,7 +419,7 @@ describe('CheckoutFlow', () => {
 
     it('shows the booking error message and stays on the select step when reservarTurno rejects', async () => {
       const user = userEvent.setup()
-      ;(api.reservarTurno as any).mockRejectedValueOnce(new Error('El horario seleccionado ya no está disponible'))
+      ;vi.mocked(api.reservarTurno).mockRejectedValueOnce(new Error('El horario seleccionado ya no está disponible'))
       const { container } = render(
         <CheckoutFlow professional={baseProfessional()} onBack={vi.fn()} onComplete={vi.fn()} />
       )
@@ -433,14 +435,14 @@ describe('CheckoutFlow', () => {
 
     it('simulating an approved webhook in the mock gateway moves to the confirmed step', async () => {
       const user = userEvent.setup()
-      ;(api.reservarTurno as any).mockResolvedValueOnce({
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({
         turnoId: 58,
         checkoutUrl: 'https://api.mercadopago.com/mock-preference-id-xyz',
         precio: 20000,
         fecha: '2026-08-20',
         horaInicio: '10:00',
       })
-      ;(api.getMisTurnos as any).mockResolvedValueOnce([{ id: 58, meetLink: 'https://meet.google.com/abc-defg-hij' }])
+      ;vi.mocked(api.getMisTurnos).mockResolvedValueOnce([{ id: 58, meetLink: 'https://meet.google.com/abc-defg-hij' }])
       const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('{}', { status: 200 }))
 
       const { container } = render(
@@ -461,13 +463,13 @@ describe('CheckoutFlow', () => {
 
     it('simulating a rejected webhook releases the pending reservation and shows an error', async () => {
       const user = userEvent.setup()
-      ;(api.reservarTurno as any).mockResolvedValueOnce({
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({
         turnoId: 59,
         tokenReserva: 'tok-59',
         checkoutUrl: 'https://api.mercadopago.com/mock-preference-id-rej',
         precio: 20000,
       })
-      ;(api.abandonarReservaPendiente as any).mockResolvedValueOnce({})
+      ;vi.mocked(api.abandonarReservaPendiente).mockResolvedValueOnce({})
 
       const { container } = render(
         <CheckoutFlow professional={baseProfessional()} onBack={vi.fn()} onComplete={vi.fn()} />
@@ -483,6 +485,94 @@ describe('CheckoutFlow', () => {
       await waitFor(() => expect(api.abandonarReservaPendiente).toHaveBeenCalledWith(59, 'tok-59'))
       expect(screen.queryByText('Simulador de Pago de Turno')).not.toBeInTheDocument()
       expect(await screen.findByText('Pago rechazado por el usuario en la simulación.')).toBeInTheDocument()
+    })
+  })
+  describe('Registro simple: datos faltantes en la primera reserva', () => {
+    const CUENTA_COMPLETA = {
+      id: 7, email: 'ana@cuenta.com', nombre: 'Ana', apellido: 'Gómez', telefono: '3511234567',
+      sexo: 'F', fechaNacimiento: '1990-05-04', tipoDocumento: 'DNI', numeroDocumento: 38123456,
+    }
+    const CUENTA_NUEVA = { id: 8, email: 'ana@cuenta.com', nombre: 'Ana', apellido: null, telefono: null,
+      sexo: null, fechaNacimiento: null, tipoDocumento: null, numeroDocumento: null }
+
+    async function abrirInforme(user: ReturnType<typeof userEvent.setup>) {
+      const professional = baseProfessional({
+        tariffs: [{ id: 'informe', label: 'Informe', price: 5000, enabled: true, requiereAgenda: false }],
+      })
+      const utils = render(<CheckoutFlow professional={professional} onBack={vi.fn()} onComplete={vi.fn()} />)
+      await waitForCalendarLoaded()
+      await user.click(screen.getByText('Informe'))
+      return utils
+    }
+
+    it('con la cuenta completa no pide nada más y fija el email de la cuenta', async () => {
+      ;vi.mocked(api.getMiCuenta).mockResolvedValue(CUENTA_COMPLETA)
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 90, precio: 0 })
+      const user = userEvent.setup()
+      const { container } = await abrirInforme(user)
+
+      const email = await screen.findByDisplayValue('ana@cuenta.com')
+      expect(email).toHaveAttribute('readonly')
+      expect(screen.queryByText('Completá tus datos para la historia clínica')).not.toBeInTheDocument()
+
+      await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana Gómez')
+      await user.type(screen.getByPlaceholderText('Ej: 3515998822'), '3511234567')
+      await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
+      await user.click(getPayButton())
+
+      await waitFor(() => expect(api.reservarTurno).toHaveBeenCalledTimes(1))
+      expect(api.actualizarMiCuenta).not.toHaveBeenCalled()
+      expect(vi.mocked(api.reservarTurno).mock.calls[0][0].emailPaciente).toBe('ana@cuenta.com')
+    })
+
+    it('la primera vez pide apellido, sexo, nacimiento y documento, y los guarda antes de reservar', async () => {
+      ;vi.mocked(api.getMiCuenta).mockResolvedValue(CUENTA_NUEVA)
+      ;vi.mocked(api.actualizarMiCuenta).mockImplementation(async (c: Record<string, unknown>) => c)
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 91, precio: 0 })
+      const user = userEvent.setup()
+      const { container } = await abrirInforme(user)
+
+      await screen.findByText('Completá tus datos para la historia clínica')
+      await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana')
+      await user.type(screen.getByPlaceholderText('Ej: 3515998822'), '3511234567')
+      await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
+
+      expect(getPayButton()).toBeDisabled()
+      expect(screen.getByText(/tu apellido, tu sexo, tu fecha de nacimiento, tu número de documento/)).toBeInTheDocument()
+
+      await user.type(screen.getByLabelText('Apellido *'), 'Gómez')
+      await user.selectOptions(screen.getByLabelText('Sexo *'), 'F')
+      await user.type(screen.getByLabelText('Fecha de nacimiento *'), '1990-05-04')
+      await user.type(screen.getByLabelText('Número *'), '123')
+      expect(getPayButton()).toBeDisabled()
+      await user.type(screen.getByLabelText('Número *'), '45678')
+      expect(getPayButton()).toBeEnabled()
+
+      await user.click(getPayButton())
+      await waitFor(() => expect(api.reservarTurno).toHaveBeenCalledTimes(1))
+      expect(api.actualizarMiCuenta).toHaveBeenCalledWith(expect.objectContaining({
+        id: 8, apellido: 'Gómez', sexo: 'F', fechaNacimiento: '1990-05-04',
+        tipoDocumento: 'DNI', numeroDocumento: 12345678, telefono: '3511234567',
+      }))
+      const ordenGuardar = vi.mocked(api.actualizarMiCuenta).mock.invocationCallOrder[0]
+      const ordenReservar = vi.mocked(api.reservarTurno).mock.invocationCallOrder[0]
+      expect(ordenGuardar).toBeLessThan(ordenReservar)
+    })
+
+    it('si no se pueden guardar los datos, no reserva y muestra el error', async () => {
+      ;vi.mocked(api.getMiCuenta).mockResolvedValue({ ...CUENTA_COMPLETA, numeroDocumento: null })
+      ;vi.mocked(api.actualizarMiCuenta).mockRejectedValueOnce(new Error('Ese documento ya está registrado.'))
+      const user = userEvent.setup()
+      const { container } = await abrirInforme(user)
+
+      await user.type(await screen.findByLabelText('Número *'), '38123456')
+      await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana Gómez')
+      await user.type(screen.getByPlaceholderText('Ej: 3515998822'), '3511234567')
+      await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
+      await user.click(getPayButton())
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Ese documento ya está registrado.')
+      expect(api.reservarTurno).not.toHaveBeenCalled()
     })
   })
 })

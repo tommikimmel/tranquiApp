@@ -31,6 +31,7 @@ import java.util.*;
 public class AdminController {
 
     private static final Set<String> ROLES_VALIDOS = Set.of("ADMIN", "PSIQUIATRA", "PACIENTE", "VISITADOR");
+    private static final int TAMANO_MAXIMO = 100;
 
     private final Usuarios usuarios;
     private final PerfilesRegistro perfilesRegistro;
@@ -80,6 +81,49 @@ public class AdminController {
                 .toList();
 
         return ResponseEntity.ok(lista);
+    }
+
+    public record PaginaUsuarios(List<UsuarioAdminDto> contenido, long total, int pagina, int tamano) {}
+
+    @GetMapping("/users/pagina")
+    public ResponseEntity<?> getUsersPagina(@RequestParam(name = "buscar", defaultValue = "") String buscar,
+                                            @RequestParam(name = "rol", defaultValue = "") String rol,
+                                            @RequestParam(name = "estado", defaultValue = "") String estado,
+                                            @RequestParam(name = "orden", defaultValue = "registro") String orden,
+                                            @RequestParam(name = "direccion", defaultValue = "asc") String direccion,
+                                            @RequestParam(name = "pagina", defaultValue = "0") int pagina,
+                                            @RequestParam(name = "tamano", defaultValue = "20") int tamano,
+                                            HttpServletRequest request) {
+        if (!isAutenticado(request)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        if (requireAdmin(request) == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        if (!rol.isEmpty() && !ROLES_VALIDOS.contains(rol)) {
+            return ResponseEntity.badRequest().body("Rol inválido");
+        }
+        if (pagina < 0 || tamano < 1 || tamano > TAMANO_MAXIMO) {
+            return ResponseEntity.badRequest().body("Página inválida");
+        }
+
+        Usuarios.Pagina encontrada = usuarios.paginaAdmin(buscar, rol, estado, orden, direccion, pagina, tamano);
+        Map<Long, PerfilProfesionalData> perfiles =
+                perfilesRegistro.buscarPorUsuarioIds(encontrada.contenido().stream().map(Usuario::id).toList());
+        return ResponseEntity.ok(new PaginaUsuarios(
+                encontrada.contenido().stream().map(u -> UsuarioAdminDto.desde(u, perfiles.get(u.id()))).toList(),
+                encontrada.total(), pagina, tamano));
+    }
+
+    @GetMapping("/users/resumen")
+    public ResponseEntity<Usuarios.Resumen> getUsersResumen(HttpServletRequest request) {
+        if (!isAutenticado(request)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        if (requireAdmin(request) == null) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(usuarios.resumen());
     }
 
     @PutMapping("/users/{id}/rol")

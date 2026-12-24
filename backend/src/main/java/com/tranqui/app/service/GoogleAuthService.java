@@ -88,15 +88,19 @@ public class GoogleAuthService {
                     if (name == null) {
                         name = email.split("@")[0];
                     }
-                    // Default role is PACIENTE. Google only gives us email+name, so the rest of
-                    // the Paso 2 profile data is missing — perfilCompleto=false gates access
-                    // until the frontend collects it via /auth/complete-profile.
+                    // Default role is PACIENTE.
+                    // Registro simple: Google ya da nombre, apellido y email. El resto (documento, nacimiento,
+                    // sexo) se pide en la primera reserva, igual que en el registro con email.
+                    String nombreGoogle = (String) payload.get("given_name");
+                    String apellidoGoogle = (String) payload.get("family_name");
+                    boolean separado = nombreGoogle != null && !nombreGoogle.isBlank();
                     Usuario nuevo = Usuario.builder()
-                            .nombre(name)
+                            .nombre(separado ? nombreGoogle.trim() : name)
+                            .apellido(separado && apellidoGoogle != null && !apellidoGoogle.isBlank() ? apellidoGoogle.trim() : null)
                             .email(email)
                             .rol(Rol.PACIENTE)
                             .emailVerificado(true)
-                            .perfilCompleto(false)
+                            .perfilCompleto(true)
                             .build();
                     nuevo = usuarioRepository.save(nuevo);
                     outboxPublisher.publicar(

@@ -44,8 +44,6 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
           specialty: m.specialty,
           matricula: m.matricula,
           price: m.price,
-          nextSlot: m.nextSlot || '16:00',
-          nextSlotDay: m.nextSlotDay || 'Hoy',
           fotoUrl: m.fotoUrl,
           telefono: m.telefono,
           emailContacto: m.emailContacto,
@@ -77,8 +75,8 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
 
   if (loadingSession || loading) {
     return (
-      <div style={{ textAlign: 'center', padding: 'var(--space-20)' }}>
-        <div className="checkout-spinner" style={{ margin: '0 auto' }} />
+      <div className="checkout-cargando checkout-cargando--pagina" role="status" aria-label="Cargando">
+        <div className="checkout-spinner" />
       </div>
     )
   }

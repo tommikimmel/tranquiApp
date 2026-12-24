@@ -7,6 +7,7 @@ import StatsOverview from './StatsOverview'
 import MPConnectBanner from './MPConnectBanner'
 import GoogleCalendarConnectBanner from './GoogleCalendarConnectBanner'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
+import DiaAgendaModal from './DiaAgendaModal'
 import type { Appointment, ExternalEvent, NavSection } from '../types/dashboard'
 
 export default function DashboardHome({
@@ -58,6 +59,7 @@ export default function DashboardHome({
   const [calendarView, setCalendarView] = useState<'monthly' | 'weekly' | 'today'>('monthly');
   const [showInactiveSlots, setShowInactiveSlots] = useState(false);
   const [selectedAppt, setSelectedAppt] = useState<any | null>(null);
+  const [diaAbierto, setDiaAbierto] = useState<string | null>(null);
   const [currentDate, setCurrentDate] = useState(() => new Date());
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isRescheduling, setIsRescheduling] = useState(false);
@@ -397,7 +399,7 @@ export default function DashboardHome({
       </div>
 
       {(mpConnected || googleConnected) && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
+        <div className="inicio-estados">
           {mpConnected && (
             <div className="dashboard-home-status-strip">
               <span className="dashboard-home-status-dot" />
@@ -414,12 +416,7 @@ export default function DashboardHome({
       )}
 
       {(!mpConnected || !googleConnected) && (
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-          gap: 'var(--space-4)',
-          marginBottom: 'var(--space-4)'
-        }}>
+        <div className="inicio-integraciones">
           {!mpConnected && (
             <MPConnectBanner connected={mpConnected} onConnect={onConnect} onDisconnect={onDisconnect} />
           )}
@@ -430,61 +427,42 @@ export default function DashboardHome({
       )}
 
       {nextAppt && (
-        <div className="card" style={{ width: '100%', maxWidth: 'none', marginBottom: 'var(--space-4)', padding: 'var(--space-5)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 'var(--space-3)', borderBottom: '1px solid var(--color-border)', marginBottom: 'var(--space-4)' }}>
-            <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', fontSize: 'var(--text-sm)', color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: 0 }}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: 16, height: 16, color: 'var(--color-primary)' }}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <div className="card proximo-turno">
+          <div className="proximo-turno__cabecera">
+            <h2 className="proximo-turno__titulo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
               Próximo Turno Programado
             </h2>
-            <div style={{
-              backgroundColor: 'var(--green-50)',
-              color: 'var(--color-primary)',
-              padding: 'var(--space-1) var(--space-3)',
-              borderRadius: 'var(--radius-full)',
-              fontSize: 'var(--text-xs)',
-              fontWeight: 'bold',
-              border: '1px solid var(--green-200)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}>
-              <span style={{ display: 'inline-block', width: '6px', height: '6px', backgroundColor: 'var(--color-primary)', borderRadius: '50%' }}></span>
+            <div className="pildora pildora--azul">
               {getCountdownString(nextAppt)}
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
-            <div style={{ textAlign: 'left' }}>
-              <p style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'var(--font-weight-bold)', color: 'var(--color-text-primary)' }}>
+          <div className="proximo-turno__cuerpo">
+            <div>
+              <p className="proximo-turno__paciente">
                 {nextAppt.patientName}
               </p>
-              <div style={{ display: 'flex', gap: 'var(--space-4)', marginTop: 'var(--space-2)', flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <div className="proximo-turno__datos">
+                <span>
                   <Icon.CalendarSmall size={14} /> <strong>Fecha:</strong> {formatDate(nextAppt.fecha)}
                 </span>
-                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span>
                   <Icon.Clock size={14} /> <strong>Horario:</strong> {nextAppt.hour} hs
                 </span>
-                <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span>
                   <Icon.Stethoscope size={14} /> <strong>Modalidad:</strong> {(nextAppt.modalidad ? nextAppt.modalidad === 'ONLINE' : !!nextAppt.meetLink) ? 'Online' : 'Presencial'}
                 </span>
               </div>
-              <div style={{ marginTop: 'var(--space-3)', fontSize: 'var(--text-xs)', display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                <span style={{ color: 'var(--color-text-secondary)' }}>Asistencia:</span>
-                <span className="badge" style={{ 
-                  backgroundColor: nextAppt.attendanceStatus === 'LLEGO' ? 'var(--green-100)' : nextAppt.attendanceStatus === 'AUSENTE' ? '#fdf2f2' : 'var(--neutral-100)',
-                  color: nextAppt.attendanceStatus === 'LLEGO' ? 'var(--green-700)' : nextAppt.attendanceStatus === 'AUSENTE' ? 'var(--color-danger)' : 'var(--color-text-secondary)',
-                  fontWeight: 'bold',
-                  fontSize: '11px',
-                  padding: '2px 8px',
-                  borderRadius: 'var(--radius-full)'
-                }}>
+              <div className="proximo-turno__asistencia">
+                <span>Asistencia:</span>
+                <span className={`pildora ${nextAppt.attendanceStatus === 'LLEGO' ? 'pildora--verde' : nextAppt.attendanceStatus === 'AUSENTE' ? 'pildora--rojo' : ''}`}>
                   {nextAppt.attendanceStatus || 'SIN CONFIRMAR'}
                 </span>
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <div className="proximo-turno__acciones">
               {(nextAppt.modalidad ? nextAppt.modalidad === 'ONLINE' : !!nextAppt.meetLink) && nextAppt.meetLink && nextAppt.status === 'confirmed' && (
                 <a
                   href={nextAppt.meetLink}
@@ -492,7 +470,6 @@ export default function DashboardHome({
                   rel="noopener noreferrer"
                   className="btn btn--primary"
                   id="btn-next-meet"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)' }}
                 >
                   <Icon.Video />
                   Unirse al Meet
@@ -513,9 +490,9 @@ export default function DashboardHome({
 
       <div className="dashboard-home-maingrid">
       <div className="card dashboard-home-cal-panel">
-        <div className="card__header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+        <div className="card__header card__header--envolver">
           <div>
-            <h2 className="card__title" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
+            <h2 className="card__title inicio-cal__titulo">
               <span>
                 {calendarView === 'monthly' ? 'Calendario Mensual' : calendarView === 'weekly' ? 'Calendario Semanal' : 'Sesiones del Día'}
               </span>
@@ -535,50 +512,49 @@ export default function DashboardHome({
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
+          <div className="inicio-cal__controles">
             {calendarView === 'weekly' && (
               <button
                 onClick={() => setShowInactiveSlots(!showInactiveSlots)}
-                className="btn btn--secondary btn--sm"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-2)',
-                  borderColor: showInactiveSlots ? 'var(--color-primary)' : 'var(--color-border)',
-                  backgroundColor: showInactiveSlots ? 'var(--green-50)' : 'transparent',
-                  color: showInactiveSlots ? 'var(--color-primary)' : 'var(--color-text-primary)'
-                }}
+                className={`btn btn--sm ${showInactiveSlots ? 'btn--secondary' : 'btn--ghost'}`}
+                aria-pressed={showInactiveSlots}
               >
                 {showInactiveSlots ? <Icon.EyeOff /> : <Icon.Eye />}
                 {showInactiveSlots ? 'Ocultar no laborables' : 'Ver inactivos'}
               </button>
             )}
             <div className="dashboard-home-seg">
-              <span
+              <button
+                type="button"
                 onClick={() => setCalendarView('monthly')}
                 className={calendarView === 'monthly' ? 'active' : ''}
+                aria-pressed={calendarView === 'monthly'}
               >
                 Mensual
-              </span>
-              <span
+              </button>
+              <button
+                type="button"
                 onClick={() => setCalendarView('weekly')}
                 className={calendarView === 'weekly' ? 'active' : ''}
+                aria-pressed={calendarView === 'weekly'}
               >
                 Semanal
-              </span>
-              <span
+              </button>
+              <button
+                type="button"
                 onClick={() => setCalendarView('today')}
                 className={calendarView === 'today' ? 'active' : ''}
+                aria-pressed={calendarView === 'today'}
               >
                 Diario
-              </span>
+              </button>
             </div>
           </div>
         </div>
 
         {calendarView === 'today' ? (
           dayAppointments.length === 0 && dayExternalEvents.length === 0 ? (
-            <p style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', padding: 'var(--space-6)', textAlign: 'center' }}>
+            <p className="inicio-vacio">
               No tenés sesiones programadas para este día.
             </p>
           ) : (
@@ -593,58 +569,18 @@ export default function DashboardHome({
           )
         ) : calendarView === 'weekly' ? (
           /* Weekly Calendar Matrix Grid — identical design system, grid gap, and background colors as Monthly view */
-          <div style={{ width: '100%', overflowX: 'auto', marginTop: 'var(--space-3)' }}>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: '55px repeat(7, minmax(85px, 1fr))',
-              gap: '2px',
-              backgroundColor: 'var(--color-border)',
-              borderRadius: 'var(--radius-lg)',
-              overflow: 'hidden',
-              boxShadow: 'var(--shadow-sm)'
-            }}>
+          <div className="semana">
+            <div className="semana__grilla">
               {/* Corner Header */}
-              <div style={{
-                backgroundColor: 'var(--green-50)',
-                color: 'var(--color-primary)',
-                padding: '6px 2px',
-                textAlign: 'center',
-                fontWeight: 'bold',
-                fontSize: '11px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+              <div className="semana__cabecera">
                 HORA
               </div>
 
               {/* Day Headers (7 Days: Lun - Dom) */}
               {weekdaysWithDates.map((day) => (
-                <div key={day.num} style={{
-                  backgroundColor: 'var(--green-50)',
-                  color: 'var(--color-primary)',
-                  padding: '6px 2px',
-                  textAlign: 'center',
-                  fontWeight: 'bold',
-                  fontSize: '11px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '2px'
-                }}>
-                  <span style={{ fontSize: '10px', textTransform: 'uppercase', opacity: 0.85 }}>{day.abbr}</span>
-                  <div style={{
-                    fontWeight: day.isToday ? 'bold' : '500',
-                    fontSize: '11px',
-                    color: day.isToday ? 'white' : 'var(--color-primary)',
-                    borderRadius: '50%',
-                    padding: '2px 6px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: day.isToday ? 'var(--color-primary)' : 'transparent'
-                  }}>
+                <div key={day.num} className="semana__cabecera semana__cabecera--dia">
+                  <span>{day.abbr}</span>
+                  <div className={`semana__fecha${day.isToday ? ' semana__fecha--hoy' : ''}`}>
                     {day.dayNum}/{day.monthNum}
                   </div>
                 </div>
@@ -670,16 +606,7 @@ export default function DashboardHome({
                 return (
                   <React.Fragment key={slot}>
                     {/* Hour Label Column */}
-                    <div style={{
-                      backgroundColor: 'var(--green-50)',
-                      color: 'var(--color-primary)',
-                      fontSize: '11px',
-                      fontWeight: 'bold',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: '4px'
-                    }}>
+                    <div className="semana__hora">
                       {slot} hs
                     </div>
 
@@ -702,29 +629,9 @@ export default function DashboardHome({
                       const isCellVisible = apptsInCell.length > 0 || externalEvent || isActive || showInactiveSlots;
 
                       return (
-                        <div key={day.num} style={{
-                          backgroundColor: day.isToday ? '#F0F9F1' : '#ffffff',
-                          minHeight: '52px',
-                          padding: '4px',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: apptsInCell.length > 1 ? 'flex-start' : 'center',
-                          gap: '3px',
-                          opacity: isCellVisible ? 1 : 0.4
-                        }}>
+                        <div key={day.num} className={`semana__celda${day.isToday ? ' semana__celda--hoy' : ''}${apptsInCell.length > 1 ? ' semana__celda--varios' : ''}${isCellVisible ? '' : ' semana__celda--apagada'}`}>
                           {externalEvent && (
-                            <div style={{
-                              padding: '4px 6px',
-                              borderRadius: 'var(--radius-sm)',
-                              backgroundColor: '#eef4fe',
-                              border: '1px solid #c9dcfb',
-                              borderLeft: '3px solid #4285f4',
-                              fontSize: '10px',
-                              fontWeight: '600',
-                              color: 'var(--color-text-primary)',
-                              width: '100%'
-                            }}>
+                            <div className="semana__evento">
                               <Icon.CalendarSmall size={12} /> {externalEvent.title}
                             </div>
                           )}
@@ -732,76 +639,29 @@ export default function DashboardHome({
                             <div
                               key={appt.id}
                               onClick={() => setSelectedAppt(appt)}
-                              style={{
-                                padding: '4px 6px',
-                                borderRadius: 'var(--radius-sm)',
-                                backgroundColor: 'var(--color-surface)',
-                                border: '1px solid var(--color-border)',
-                                borderLeft: appt.status === 'confirmed'
-                                  ? '3px solid var(--color-primary)'
-                                  : appt.status === 'completed'
-                                    ? '3px solid var(--neutral-400)'
-                                    : '3px solid #f59e0b',
-                                boxShadow: 'var(--shadow-xs)',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '2px',
-                                cursor: 'pointer',
-                                width: '100%',
-                                transition: 'transform 0.15s ease'
-                              }}
-                              onMouseEnter={(e) => {
-                                e.currentTarget.style.transform = 'translateY(-1px)';
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.transform = 'translateY(0)';
-                              }}
+                              className={`semana__turno semana__turno--${appt.status === 'confirmed' ? 'turno' : appt.status === 'completed' ? 'completado' : 'pendiente'}`}
                             >
-                              <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--color-text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              <div className="semana__turno-fila">
+                                <span className="semana__turno-nombre">
                                   {appt.horaInicio ? `${appt.horaInicio} · ` : ''}{appt.patientName}
                                 </span>
                                 {appt.meetUrl && (
-                                  <span title="Videollamada Google Meet" style={{ color: '#1a73e8', display: 'inline-flex' }}><Icon.Video size={12} /></span>
+                                  <span title="Videollamada Google Meet" className="semana__meet"><Icon.Video size={12} /></span>
                                 )}
                               </div>
                               {appt.attendanceStatus && appt.attendanceStatus !== 'ESPERANDO' && (
-                                <div style={{
-                                  fontSize: '9px',
-                                  fontWeight: '600',
-                                  color: appt.attendanceStatus === 'LLEGO'
-                                    ? 'var(--color-primary)'
-                                    : appt.attendanceStatus === 'AUSENTE'
-                                      ? 'var(--color-danger)'
-                                      : '#10b981',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '2px'
-                                }}>
-                                  <span style={{ display: 'inline-flex' }}>{appt.attendanceStatus === 'LLEGO' ? <Icon.User size={12} /> : appt.attendanceStatus === 'AUSENTE' ? <Icon.X size={12} /> : <Icon.Check size={12} />}</span>
+                                <div className={`semana__asistencia${appt.attendanceStatus === 'AUSENTE' ? ' semana__asistencia--ausente' : ''}`}>
+                                  <span className="semana__asistencia-icono">{appt.attendanceStatus === 'LLEGO' ? <Icon.User size={12} /> : appt.attendanceStatus === 'AUSENTE' ? <Icon.X size={12} /> : <Icon.Check size={12} />}</span>
                                   {appt.attendanceStatus}
                                 </div>
                               )}
                             </div>
                           )) : isActive ? (
-                            <div style={{
-                              textAlign: 'center',
-                              fontSize: '10px',
-                              color: 'var(--color-primary)',
-                              fontWeight: '600',
-                              backgroundColor: 'rgba(0, 166, 80, 0.08)',
-                              padding: '2px 5px',
-                              borderRadius: 'var(--radius-sm)'
-                            }}>
+                            <div className="semana__libre">
                               Disponible
                             </div>
                           ) : (
-                            <div style={{
-                              textAlign: 'center',
-                              fontSize: '10px',
-                              color: 'var(--neutral-400)',
-                              fontStyle: 'italic'
-                            }}>
+                            <div className="semana__nada">
                               —
                             </div>
                           )}
@@ -815,28 +675,10 @@ export default function DashboardHome({
           </div>
         ) : (
           /* Monthly Calendar Grid — spans 100% of container on desktop */
-          <div style={{ width: '100%', margin: 'var(--space-3) 0 0' }}>
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(7, 1fr)',
-              gap: '2px',
-              backgroundColor: 'var(--color-border)',
-              borderRadius: 'var(--radius-lg)',
-              overflow: 'hidden',
-              boxShadow: 'var(--shadow-sm)',
-              width: '100%'
-            }}>
+          <div className="mes">
+            <div className="mes__grilla">
               {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((dName) => (
-                <div key={dName} style={{
-                  backgroundColor: 'var(--green-50)',
-                  color: 'var(--color-primary)',
-                  padding: '8px 2px',
-                  textAlign: 'center',
-                  fontWeight: 'bold',
-                  fontSize: '11px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.02em'
-                }}>
+                <div key={dName} className="mes__dia-semana">
                   {dName}
                 </div>
               ))}
@@ -848,65 +690,32 @@ export default function DashboardHome({
                 const dayExternalEvts = externalEvents.filter(e => e.fecha === dateStr);
                 const dayItemsTotal = dayAppts.length + dayExternalEvts.length;
 
+                const etiqueta = `${d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}: ${
+                  dayItemsTotal === 0 ? 'sin turnos' : [
+                    dayAppts.length > 0 && `${dayAppts.length} ${dayAppts.length === 1 ? 'turno' : 'turnos'}`,
+                    dayExternalEvts.length > 0 && `${dayExternalEvts.length} ${dayExternalEvts.length === 1 ? 'evento' : 'eventos'}`,
+                  ].filter(Boolean).join(' y ')}`;
+                const marcas = [
+                  ...dayAppts.map(a => ({ id: `t-${a.id}`, tono: a.status === 'pending' ? 'pendiente' : a.status === 'completed' ? 'completado' : 'turno' })),
+                  ...dayExternalEvts.map(e => ({ id: `e-${e.id}`, tono: 'evento' })),
+                ];
+
                 return (
-                  <div key={index} style={{
-                    backgroundColor: isToday ? '#F0F9F1' : '#ffffff',
-                    minHeight: '60px',
-                    padding: '6px 4px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '4px',
-                    opacity: isCurrentMonth ? 1 : 0.35,
-                    transition: 'background-color 0.15s ease'
-                  }}>
-                    <div style={{
-                      fontWeight: isToday ? 'bold' : '500',
-                      fontSize: '12px',
-                      color: isToday ? 'white' : 'var(--color-text-primary)',
-                      borderRadius: '50%',
-                      width: '24px',
-                      height: '24px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: isToday ? 'var(--color-primary)' : 'transparent'
-                    }}>
-                      {d.getDate()}
-                    </div>
-                    {dayItemsTotal > 0 && (
-                      <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center' }}>
-                        {dayAppts.map((a) => (
-                          <span
-                            key={a.id}
-                            onClick={() => setSelectedAppt(a)}
-                            title={`Turno: ${a.hour} hs - ${a.patientName}`}
-                            style={{
-                              width: '8px',
-                              height: '8px',
-                              borderRadius: '50%',
-                              backgroundColor: a.status === 'confirmed' ? 'var(--color-primary)' : '#f59e0b',
-                              display: 'inline-block',
-                              cursor: 'pointer'
-                            }}
-                          />
-                        ))}
-                        {dayExternalEvts.map((evt) => (
-                          <span
-                            key={evt.id}
-                            title={`Evento: ${evt.title}`}
-                            style={{
-                              width: '8px',
-                              height: '8px',
-                              borderRadius: '50%',
-                              backgroundColor: '#3b82f6',
-                              display: 'inline-block'
-                            }}
-                          />
-                        ))}
-                      </div>
+                  <button
+                    key={index}
+                    type="button"
+                    className={`mes-dia${isToday ? ' mes-dia--hoy' : ''}${isCurrentMonth ? '' : ' mes-dia--fuera'}`}
+                    aria-label={etiqueta}
+                    onClick={() => setDiaAbierto(dateStr)}
+                  >
+                    <span className="mes-dia__numero">{d.getDate()}</span>
+                    {marcas.length > 0 && (
+                      <span className="mes-dia__marcas" aria-hidden="true">
+                        {marcas.slice(0, 4).map(m => <span key={m.id} className={`mes-dia__marca mes-dia__marca--${m.tono}`} />)}
+                        {marcas.length > 4 && <span className="mes-dia__mas">+{marcas.length - 4}</span>}
+                      </span>
                     )}
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -939,7 +748,7 @@ export default function DashboardHome({
             </div>
           </div>
           {upcomingCombinedEvents.length === 0 ? (
-            <p style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)', textAlign: 'center', padding: 'var(--space-4) 0' }}>
+            <p className="inicio-vacio">
               No tenés sesiones ni eventos próximos programados.
             </p>
           ) : (
@@ -952,7 +761,7 @@ export default function DashboardHome({
                 ))}
               </ul>
               {eventsTotalPages > 1 && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 'var(--space-3)', marginTop: 'var(--space-2)', borderTop: '1px solid var(--color-border)' }}>
+                <div className="paginador">
                   <button
                     type="button"
                     onClick={() => setEventsPage(p => Math.max(1, p - 1))}
@@ -961,7 +770,7 @@ export default function DashboardHome({
                   >
                     ◀ Anterior
                   </button>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', fontWeight: 600 }}>
+                  <span className="paginador__estado">
                     Página {eventsValidPage} de {eventsTotalPages}
                   </span>
                   <button
@@ -1004,121 +813,86 @@ export default function DashboardHome({
       </div>
       </div>
 
+      {diaAbierto && (
+        <DiaAgendaModal
+          fecha={diaAbierto}
+          turnos={scheduledAppointments.filter(a => a.fecha === diaAbierto && a.status !== 'cancelled')}
+          eventos={externalEvents.filter(e => e.fecha === diaAbierto)}
+          onCerrar={() => setDiaAbierto(null)}
+          onVerTurno={(t) => { setDiaAbierto(null); setSelectedAppt(t); }}
+          onVerDia={() => {
+            const [a, m, d] = diaAbierto.split('-').map(Number);
+            setCurrentDate(new Date(a, m - 1, d));
+            setCalendarView('today');
+            setDiaAbierto(null);
+          }}
+          onNuevoTurno={onNavigate ? () => { setDiaAbierto(null); onNavigate('agenda'); } : undefined}
+        />
+      )}
+
       {/* Appointment Detail Popup Modal */}
       {selectedAppt && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          zIndex: 1100,
-          padding: 'var(--space-4)'
-        }}>
-          <div className="card" style={{
-            maxWidth: '540px',
-            width: '100%',
-            padding: 0,
-            boxShadow: 'var(--shadow-xl)',
-            backgroundColor: '#ffffff',
-            borderRadius: 'var(--radius-lg)',
-            display: 'flex',
-            flexDirection: 'column',
-            overflow: 'hidden'
-          }}>
+        <div className="dialogo-fondo dialogo-fondo--hoja">
+          <div className="hoja" role="dialog" aria-modal="true" aria-labelledby="ficha-turno-titulo">
             {/* Header */}
-            <div style={{
-              padding: 'var(--space-5)',
-              borderBottom: '1px solid var(--color-border)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              backgroundColor: 'var(--neutral-50)'
-            }}>
+            <div className="hoja__cabecera">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+                <h3 className="hoja__titulo" id="ficha-turno-titulo">
                   Detalle del Turno #{selectedAppt.id}
                 </h3>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', marginTop: '4px' }}>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                <div className="hoja__subtitulo">
+                  <span>
                     Registrado el {formatDate(selectedAppt.fecha)}
                   </span>
                   {selectedAppt.modalidad && (
-                    <span style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      fontSize: '11px',
-                      fontWeight: 'bold',
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-full, 999px)',
-                      backgroundColor: selectedAppt.modalidad === 'ONLINE' ? '#e0f2fe' : '#f3e8ff',
-                      color: selectedAppt.modalidad === 'ONLINE' ? '#0369a1' : '#7e22ce',
-                    }}>
+                    <span className={`pildora ${selectedAppt.modalidad === 'ONLINE' ? 'pildora--azul' : 'pildora--violeta'}`}>
                       {selectedAppt.modalidad === 'ONLINE' ? <Icon.Video size={11} /> : <Icon.Building size={11} />}
                       {selectedAppt.modalidad === 'ONLINE' ? 'Online' : 'Presencial'}
                     </span>
                   )}
                 </div>
               </div>
-              <button 
+              <button
                 onClick={() => {
                   setSelectedAppt(null);
                   setIsRescheduling(false);
-                }} 
-                style={{ border: 'none', background: 'none', fontSize: '20px', cursor: 'pointer', color: 'var(--color-text-secondary)' }}
+                }}
+                className="hoja__cerrar"
+                aria-label="Cerrar"
               >
                 &times;
               </button>
             </div>
 
             {/* Content */}
-            <div style={{
-              padding: 'var(--space-5)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-4)',
-              maxHeight: '450px',
-              overflowY: 'auto'
-            }}>
+            <div className="hoja__cuerpo">
               {/* Patient info block */}
               <div>
-                <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'bold', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                <label className="ficha__seccion">
                   Información del Paciente
                 </label>
-                <div className="turno-modal-grid" style={{
-                  marginTop: 'var(--space-2)',
-                  backgroundColor: 'var(--neutral-50)',
-                  padding: 'var(--space-4)',
-                  borderRadius: 'var(--radius-lg)',
-                  border: '1px solid var(--color-border)'
-                }}>
+                <div className="turno-modal-grid ficha__caja">
                   <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>Nombre Completo</label>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: '600' }}>
+                    <label className="ficha__etiqueta">Nombre Completo</label>
+                    <span className="ficha__valor ficha__valor--fuerte">
                       {selectedAppt.patientName}
                     </span>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>Email</label>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: '500' }}>
+                    <label className="ficha__etiqueta">Email</label>
+                    <span className="ficha__valor">
                       {selectedAppt.patientInfo?.email || '-'}
                     </span>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>DNI</label>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: '500' }}>
+                    <label className="ficha__etiqueta">DNI</label>
+                    <span className="ficha__valor">
                       {selectedAppt.patientInfo?.dni || '-'}
                     </span>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>Dato de Contacto</label>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: '500' }}>
+                    <label className="ficha__etiqueta">Dato de Contacto</label>
+                    <span className="ficha__valor">
                       {selectedAppt.patientInfo?.telefono || '-'}
                     </span>
                   </div>
@@ -1129,16 +903,10 @@ export default function DashboardHome({
                   the médico needs to be able to act from here too, not just from the list. */}
               {selectedAppt.ocupaAgenda === false && selectedAppt.status === 'confirmed' && (
                 <div>
-                  <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'bold', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                  <label className="ficha__seccion">
                     Documento
                   </label>
-                  <div style={{
-                    marginTop: 'var(--space-2)',
-                    backgroundColor: 'var(--neutral-50)',
-                    padding: 'var(--space-4)',
-                    borderRadius: 'var(--radius-lg)',
-                    border: '1px solid var(--color-border)'
-                  }}>
+                  <div className="ficha__caja">
                     <DocumentActions appt={selectedAppt} onMarcarDocumentoEnviado={onMarcarDocumentoEnviado} onNavigate={onNavigate} />
                   </div>
                 </div>
@@ -1146,28 +914,22 @@ export default function DashboardHome({
 
               {/* Cobertura / Obra Social details */}
               <div>
-                <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'bold', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                <label className="ficha__seccion">
                   Detalles de Cobertura
                 </label>
-                <div className="turno-modal-grid" style={{
-                  marginTop: 'var(--space-2)',
-                  backgroundColor: 'var(--neutral-50)',
-                  padding: 'var(--space-4)',
-                  borderRadius: 'var(--radius-lg)',
-                  border: '1px solid var(--color-border)'
-                }}>
+                <div className="turno-modal-grid ficha__caja">
                   <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>Obra Social</label>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: '600' }}>{selectedAppt.patientInfo?.obraSocial || 'Particular'}</span>
+                    <label className="ficha__etiqueta">Obra Social</label>
+                    <span className="ficha__valor ficha__valor--fuerte">{selectedAppt.patientInfo?.obraSocial || 'Particular'}</span>
                   </div>
                   <div>
-                    <label style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>Plan</label>
-                    <span style={{ fontSize: 'var(--text-sm)', fontWeight: '600' }}>{selectedAppt.patientInfo?.credencial?.plan || '-'}</span>
+                    <label className="ficha__etiqueta">Plan</label>
+                    <span className="ficha__valor ficha__valor--fuerte">{selectedAppt.patientInfo?.credencial?.plan || '-'}</span>
                   </div>
                   {selectedAppt.metadataAfiliado && (
-                    <div style={{ gridColumn: '1 / -1' }}>
-                      <label style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>N° de Afiliado Obra Social</label>
-                      <span style={{ fontSize: 'var(--text-sm)', fontWeight: '600' }}>{selectedAppt.metadataAfiliado}</span>
+                    <div className="ficha__ancho">
+                      <label className="ficha__etiqueta">N° de Afiliado Obra Social</label>
+                      <span className="ficha__valor ficha__valor--fuerte">{selectedAppt.metadataAfiliado}</span>
                     </div>
                   )}
                 </div>
@@ -1186,57 +948,28 @@ export default function DashboardHome({
                 }
                 if (missing.length === 0) return null;
                 return (
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '12px',
-                    padding: '12px 16px',
-                    backgroundColor: '#fffbeb',
-                    border: '1px solid #fde68a',
-                    borderRadius: 'var(--radius-lg, 10px)',
-                    marginTop: 'var(--space-3)',
-                    color: '#92400e',
-                    fontSize: '13px',
-                    lineHeight: '1.5',
-                    boxShadow: '0 1px 3px rgba(217, 119, 6, 0.05)'
-                  }}>
-                    <div style={{
-                      width: '28px',
-                      height: '28px',
-                      borderRadius: '50%',
-                      backgroundColor: '#fef3c7',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                      marginTop: '1px'
-                    }}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="#d97706" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: 16, height: 16 }}>
+                  <div className="aviso-panel aviso-panel--ambar aviso-panel--arriba" role="status">
+                    <div className="aviso-panel__icono">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width="16" height="16" aria-hidden="true">
                         <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
                         <line x1="12" y1="9" x2="12" y2="13" />
                         <line x1="12" y1="17" x2="12.01" y2="17" />
                       </svg>
                     </div>
                     <div>
-                      <strong style={{ display: 'block', color: '#78350f', fontWeight: '600', marginBottom: '2px' }}>
+                      <strong className="aviso-panel__titulo">
                         Datos Incompletos del Paciente
                       </strong>
-                      <span>El perfil del paciente requiere completar los siguientes campos: <strong style={{ color: '#b45309' }}>{missing.join(', ')}</strong>.</span>
+                      <span>El perfil del paciente requiere completar los siguientes campos: <strong>{missing.join(', ')}</strong>.</span>
                     </div>
                   </div>
                 );
               })()}
 
               {/* Reschedule Section */}
-              <div style={{
-                padding: 'var(--space-4) 0',
-                borderTop: '1px solid var(--color-border)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 'var(--space-2)'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <label style={{ fontSize: 'var(--text-xs)', fontWeight: 'bold', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+              <div className="reprogramar">
+                <div className="reprogramar__fila">
+                  <label className="ficha__seccion">
                     Reprogramar Consulta
                   </label>
                   <button 
@@ -1245,42 +978,28 @@ export default function DashboardHome({
                       setRescheduleDate(selectedAppt.fecha || '');
                       setRescheduleHour(selectedAppt.hour || '09:00');
                     }}
-                    style={{
-                      border: 'none',
-                      background: 'none',
-                      color: 'var(--color-primary)',
-                      fontSize: '11px',
-                      fontWeight: 'bold',
-                      cursor: 'pointer',
-                      textDecoration: 'underline'
-                    }}
+                    className="enlace-boton"
                   >
                     {isRescheduling ? 'Cancelar' : 'Modificar fecha/hora'}
                   </button>
                 </div>
 
                 {isRescheduling && (
-                  <div className="turno-modal-reschedule-grid" style={{
-                    backgroundColor: 'var(--neutral-50)',
-                    padding: 'var(--space-3)',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border)',
-                    marginTop: 'var(--space-2)'
-                  }}>
+                  <div className="turno-modal-reschedule-grid ficha__caja">
                     <div>
-                      <label style={{ fontSize: '9px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '2px' }}>Nueva Fecha (DD/MM/AAAA)</label>
+                      <label className="ficha__etiqueta">Nueva Fecha (DD/MM/AAAA)</label>
                       <DateInputDDMMYYYY
                         value={rescheduleDate}
                         onChange={setRescheduleDate}
-                        style={{ width: '100%', fontSize: '11px', padding: '4px' }}
+                        className="form-input"
                       />
                     </div>
                     <div>
-                      <label style={{ fontSize: '9px', color: 'var(--color-text-secondary)', display: 'block', marginBottom: '2px' }}>Hora</label>
+                      <label className="ficha__etiqueta">Hora</label>
                       <select
                         value={rescheduleHour}
                         onChange={(e) => setRescheduleHour(e.target.value)}
-                        style={{ width: '100%', fontSize: '11px', padding: '4px' }}
+                        className="form-select"
                       >
                         {baseSlots.map(slot => (
                           <option key={slot} value={slot}>{slot} hs</option>
@@ -1293,8 +1012,7 @@ export default function DashboardHome({
                         setSelectedAppt(null);
                         setIsRescheduling(false);
                       }}
-                      className="btn btn--primary btn--sm"
-                      style={{ height: '26px', fontSize: '10px', padding: '0 var(--space-2)' }}
+                      className="btn btn--primary reprogramar__guardar"
                     >
                       Guardar
                     </button>
@@ -1305,21 +1023,13 @@ export default function DashboardHome({
             </div>
 
             {/* Footer */}
-            <div style={{
-              padding: 'var(--space-5)',
-              borderTop: '1px solid var(--color-border)',
-              display: 'flex',
-              justifyContent: 'flex-end',
-              gap: 'var(--space-3)',
-              backgroundColor: 'var(--neutral-50)'
-            }}>
+            <div className="hoja__pie">
               <button className="btn btn--secondary" onClick={() => setSelectedAppt(null)}>
                 Cerrar
               </button>
               {selectedAppt.status !== 'completed' && (
                 <button
-                  className="btn btn--ghost"
-                  style={{ color: 'var(--color-danger)' }}
+                  className="btn btn--ghost btn--texto-peligro"
                   onClick={() => {
                     onCancelAppointment(Number(selectedAppt.id));
                     setSelectedAppt(null);
@@ -1334,7 +1044,6 @@ export default function DashboardHome({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="btn btn--primary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)' }}
                 >
                   <Icon.Video /> Unirse al Meet
                 </a>

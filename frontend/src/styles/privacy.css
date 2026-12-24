@@ -27,10 +27,10 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-family: var(--font-heading);
+  font-family: var(--font-marca);
   font-size: var(--text-2xl);
   font-weight: var(--font-weight-bold);
-  color: var(--color-primary);
+  color: var(--color-marca);
   letter-spacing: -0.03em;
   text-decoration: none;
 }
@@ -169,3 +169,43 @@
     columns: 1;
   }
 }
+
+/* ── Mi Cuenta ─────────────────────────────────────────────── */
+.mi-cuenta { width: 100%; max-width: 680px; display: flex; flex-direction: column; gap: var(--space-5); }
+.mi-cuenta__cabecera { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-4); }
+.mi-cuenta__avatar { width: 56px; height: 56px; font-size: var(--text-lg); flex-shrink: 0; }
+.mi-cuenta__identidad { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mi-cuenta__identidad h1 { margin: 0; font-family: var(--font-heading); font-size: var(--text-2xl); font-weight: var(--font-weight-bold); line-height: 1.2; }
+.mi-cuenta__identidad p { margin: 2px 0 0; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.mi-cuenta .card__title { margin: 0 0 var(--space-4); }
+.mi-cuenta__titulo { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--space-3); margin-bottom: var(--space-4); }
+.mi-cuenta__titulo .card__title { margin: 0; }
+.mi-cuenta .btn--danger:disabled { background: var(--neutral-300); border-color: transparent; cursor: not-allowed; }
+.mi-cuenta__campos { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4) var(--space-5); }
+.mi-cuenta__campos .form-group, .mi-cuenta__form .form-group { margin: 0; min-width: 0; }
+.mi-cuenta__cobertura { margin-top: var(--space-5); padding-top: var(--space-2); border-top: 1px solid var(--color-border); }
+.mi-cuenta__cobertura .mi-cuenta__campos { margin-top: var(--space-2); }
+.mi-cuenta__filas { margin-top: calc(-1 * var(--space-2)); }
+.mi-cuenta__filas > * + * { border-top: 1px solid var(--color-border); }
+.mi-cuenta__fila, .mi-cuenta__desplegable summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: 60px; padding: var(--space-3) 0; cursor: pointer; }
+.mi-cuenta__fila strong, .mi-cuenta__desplegable summary strong { display: block; font-size: var(--text-sm); font-weight: var(--font-weight-semi); }
+.mi-cuenta__fila small, .mi-cuenta__desplegable summary small { display: block; margin-top: 2px; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.mi-cuenta__desplegable summary { list-style: none; border-radius: var(--radius-sm); }
+.mi-cuenta__desplegable summary::-webkit-details-marker { display: none; }
+.mi-cuenta__desplegable summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.mi-cuenta__desplegable summary svg { flex-shrink: 0; color: var(--neutral-500); transition: transform var(--transition-fast); }
+.mi-cuenta__desplegable[open] summary svg { transform: rotate(180deg); }
+.mi-cuenta__desplegable--peligro summary strong { color: var(--color-error); }
+.mi-cuenta__contenido { padding: var(--space-2) 0 var(--space-4); font-size: var(--text-sm); line-height: 1.55; color: var(--color-text-secondary); }
+.mi-cuenta__contenido p { margin: 0 0 var(--space-4); }
+.mi-cuenta__contenido ul { margin: 0 0 var(--space-4); padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
+.mi-cuenta__form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); max-width: 360px; }
+.mi-cuenta__form .form-group { width: 100%; }
+.mi-cuenta__acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+@media (max-width: 640px) {
+  .mi-cuenta__campos { grid-template-columns: 1fr; }
+  .mi-cuenta .form-input { font-size: 16px; }
+  .mi-cuenta__form { max-width: none; }
+  .mi-cuenta .btn { width: 100%; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .mi-cuenta__desplegable summary svg { transition: none; } }

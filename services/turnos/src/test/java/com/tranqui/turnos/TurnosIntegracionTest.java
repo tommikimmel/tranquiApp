@@ -265,6 +265,24 @@ class TurnosIntegracionTest {
     }
 
     @Test
+    void reserva_sinDatosDelPaciente_409_salvoElProfesionalEnSuAgenda() {
+        when(interno.buscarOCrearPaciente(any())).thenReturn(new ClienteInterno.PacienteMonolito(PACIENTE, 3, "PACIENTE",
+                "martina@mail.com", "Martina", null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, true));
+        String cuerpo = reserva(LocalDate.now().plusDays(5), "09:00");
+
+        for (String sesion : new String[]{null, token("martina@mail.com", "PACIENTE"), "token-falso"}) {
+            ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", sesion, cuerpo);
+            assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(r.getBody()).contains("Para reservar, completá tus datos: apellido, sexo");
+        }
+        assertThat(turnos.cantidad()).isZero();
+
+        String profesional = token(personas.porId(MEDICO).orElseThrow().email(), "PSIQUIATRA");
+        assertThat(pedir(HttpMethod.POST, "/api/turnos/reservar", profesional, cuerpo).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
     void reserva_conElMonolitoCaido_503YNoQuedaNada() {
         when(interno.buscarOCrearPaciente(any())).thenThrow(new ResourceAccessException("caído"));
 

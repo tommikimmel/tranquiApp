@@ -4,9 +4,8 @@
    Primary: Verde Tranqui #1B8A5A (to confirm against real logo)
    ============================================================ */
 
-/* Sora/Inter are loaded via <link rel="preconnect"/"stylesheet"> in index.html instead of a
-   CSS @import here — @import blocks the browser from discovering the font URL until after
-   this entire stylesheet has downloaded and parsed, delaying the font fetch unnecessarily. */
+/* B0: la app usa la fuente del sistema (ver --font-system). La única fuente externa es Sora 700,
+   solo para el nombre "tranqui" junto al logo (--font-marca). */
 
 /* ── Design Tokens ─────────────────────────────────────────── */
 :root {
@@ -22,18 +21,19 @@
   --green-800: #124a25;
   --green-900: #0a2e17;
 
-  /* Neutral (tinta) */
+  /* Neutros (B0, estética Apple): grises neutros en vez de la tinta verdosa. El 500 y el 600
+     pasan AA sobre blanco y sobre #F5F5F7; el 400 queda solo para detalles decorativos. */
   --neutral-0:   #ffffff;
-  --neutral-50:  #FBFCFA;
-  --neutral-100: #F2F5F1;
-  --neutral-200: #E7EEE9;
-  --neutral-300: #D3DBD5;
-  --neutral-400: #97A398;
-  --neutral-500: rgba(23,43,31,.5);
-  --neutral-600: rgba(23,43,31,.7);
-  --neutral-700: #33473A;
-  --neutral-800: #172B1F;
-  --neutral-900: #0d1810;
+  --neutral-50:  #F5F5F7;
+  --neutral-100: #EFEFF2;
+  --neutral-200: #E3E3E8;
+  --neutral-300: #D2D2D7;
+  --neutral-400: #A1A1A6;
+  --neutral-500: #6E6E73;
+  --neutral-600: #6E6E73;
+  --neutral-700: #424245;
+  --neutral-800: #1D1D1F;
+  --neutral-900: #000000;
 
   /* State colors */
   --color-error:    #D64545;
@@ -41,14 +41,34 @@
   --color-danger:   var(--color-error);
   --color-warning:  #C98A1B;
   --color-warning-bg: #FFF6E8;
+  --color-warning-texto: #7A4B06; /* texto sobre --color-warning-bg con contraste AA */
+  --color-aviso-oscuro: #FFD98A;  /* aviso ámbar sobre fondos oscuros (embudo de Reactivar) */
   --color-success:  var(--green-500);
   --color-info:     var(--green-600);
   --color-info-bg:  var(--green-50);
 
+  /* Tonos de agenda y avisos: el verde queda para la marca y las acciones principales;
+     lo que hay que mirar (turnos, pendientes, eventos, urgencias) usa su propio color. */
+  --tono-turno:         #2F6FEB;
+  --tono-turno-bg:      #EBF1FE;
+  --tono-pendiente:     #C27A0E;
+  --tono-pendiente-bg:  #FFF4E0;
+  --tono-evento:        #7A5AF0;
+  --tono-evento-bg:     #F2EEFE;
+  --tono-completado:    #6B7A70;
+  --tono-completado-bg: #F2F5F1;
+  --tono-urgente:       #D64545;
+  --tono-urgente-bg:    #FDECEC;
+
   /* Semantic */
-  --color-primary:       var(--green-500);
-  --color-primary-hover: var(--green-600);
-  --color-primary-active:var(--green-700);
+  /* Acento de acción: el verde marca (#2FA84F) con texto blanco no llega a AA, así que los
+     botones y links usan el verde 600. El 500 sigue para el logo y los detalles de marca. */
+  /* Verde de marca para el nombre junto al logo (los logotipos no están sujetos al contraste AA). */
+  --color-marca:         var(--green-500);
+  --color-marca-hover:   var(--green-600);
+  --color-primary:       var(--green-600);
+  --color-primary-hover: var(--green-700);
+  --color-primary-active:var(--green-800);
   --color-primary-disabled: var(--green-300);
   --color-text-on-primary: #ffffff;
 
@@ -62,8 +82,13 @@
   --color-text-disabled:  var(--neutral-300);
 
   /* Typography */
-  --font-heading: 'Sora', sans-serif;
-  --font-body:    'Inter', sans-serif;
+  /* Pila del sistema: SF Pro en Apple, Segoe UI en Windows, Roboto en Android. Sin fuentes
+     externas: carga instantánea y sin salto de fuente. */
+  --font-system: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-marca: 'Sora', var(--font-system);
+  --font-heading: var(--font-system);
+  --font-body:    var(--font-system);
+  --font-mono:    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
   --text-xs:   0.75rem;   /* 12px */
   --text-sm:   0.875rem;  /* 14px */
@@ -73,6 +98,13 @@
   --text-2xl:  1.5rem;    /* 24px */
   --text-3xl:  1.875rem;  /* 30px */
   --text-4xl:  2.25rem;   /* 36px */
+  /* Escala de títulos B0: 20 / 28 / 40 / 56 */
+  --text-title:   1.75rem; /* 28px */
+  --text-display-sm: 2.5rem; /* 40px */
+  --text-display: 3.5rem;  /* 56px */
+  --tracking-display: -0.03em;
+  --tracking-title:   -0.02em;
+  --tracking-tight:   -0.01em;
 
   --font-weight-regular: 400;
   --font-weight-medium:  500;
@@ -103,15 +135,20 @@
   --radius-full: 9999px;
 
   /* Shadows */
-  --shadow-sm:  0 2px 8px 0 rgba(23,43,31,.05), 0 1px 2px -1px rgba(23,43,31,.04);
-  --shadow-md:  0 12px 32px rgba(30,122,60,.10), 0 2px 8px rgba(23,43,31,.05);
-  --shadow-lg:  0 20px 48px rgba(30,122,60,.14), 0 4px 12px rgba(23,43,31,.06);
-  --shadow-green: 0 8px 20px rgba(39,153,74,.35);
+  /* Sombras casi invisibles, neutras y con desplazamiento: separan sin dibujar un halo. */
+  --shadow-sm:  0 1px 2px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.04);
+  --shadow-md:  0 2px 6px rgba(0,0,0,.04), 0 10px 28px rgba(0,0,0,.07);
+  --shadow-lg:  0 4px 12px rgba(0,0,0,.06), 0 24px 56px rgba(0,0,0,.12);
+  --shadow-green: 0 4px 14px rgba(30,122,60,.22);
+  --hairline: rgba(0,0,0,.08);
 
   /* Transitions */
-  --transition-fast:   150ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-normal: 250ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-slow:   400ms cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out:    cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --transition-fast:   150ms var(--ease-out);
+  --transition-normal: 220ms var(--ease-out);
+  --transition-slow:   300ms var(--ease-out);
 
   /* Layout */
   --sidebar-width: 260px;
@@ -126,26 +163,41 @@
 }
 
 html {
-  font-size: 16px;
+  font-size: 100%; /* respeta el tamaño de letra que eligió la persona en su navegador */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 body {
+  --landing-ancho: 1320px;
+  /* Lo que escribe la gente puede no tener espacios: se corta en vez de salirse de su caja. */
+  overflow-wrap: break-word;
   font-family: var(--font-body);
   font-size: var(--text-base);
   line-height: var(--line-height-normal);
   color: var(--color-text-primary);
-  background:
-    radial-gradient(1200px 600px at 15% -5%, rgba(124,197,62,.08), transparent 60%),
-    radial-gradient(1000px 700px at 95% 10%, rgba(47,168,79,.06), transparent 55%),
-    var(--color-bg);
+  background: var(--color-bg);
+  text-rendering: optimizeLegibility;
 }
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
   line-height: var(--line-height-tight);
   color: var(--color-text-primary);
+}
+h1, h2 { letter-spacing: var(--tracking-title); }
+h3, h4 { letter-spacing: var(--tracking-tight); }
+
+::selection { background: var(--green-100); color: var(--neutral-800); }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 a {
@@ -408,3 +460,42 @@ img, svg {
 .tranqui-toast--warning .tranqui-toast__progress { background: var(--color-warning); }
 .tranqui-toast--info .tranqui-toast__progress { background: var(--color-info); }
 
+/* ── Control segmentado (B0) ─────────────────────────────────
+   Para elegir una opción entre pocas que se excluyen: pista gris y la elegida en blanco.
+   La opción activa se marca con aria-pressed="true". */
+.segmentado {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: var(--neutral-100);
+}
+
+.segmentado__opcion {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 var(--space-5);
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--neutral-700);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-medium);
+  font-family: var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.segmentado__opcion:hover { color: var(--neutral-800); }
+
+.segmentado__opcion[aria-pressed="true"] {
+  background: var(--neutral-0);
+  color: var(--neutral-800);
+  font-weight: var(--font-weight-semi);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.06);
+}

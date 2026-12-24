@@ -5,7 +5,7 @@ import { useAlert } from '../context/AlertContext'
 
 function IconClose({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" width={size} height={size} className="icono-en-linea">
       <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
     </svg>
   )
@@ -33,90 +33,59 @@ export default function PrescriptionsModal({ prescriptions, onClose }: {
     openOfficialPrescriptionPdf(rx, () => showAlert('Esta receta todavía no tiene el documento oficial de QBI2/Innovamed disponible. Contactá a tu médico.', 'error'))
 
   return (
-    <div style={{
-      position: 'fixed',
-      top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      backdropFilter: 'blur(4px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 9999,
-      padding: 'var(--space-4)'
-    }}>
-      <div className="card mobile-modal-card" style={{
-        maxWidth: '650px',
-        width: '100%',
-        maxHeight: '85vh',
-        overflowY: 'auto',
-        position: 'relative',
-        padding: 'var(--space-6)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-4)'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', paddingBottom: 'var(--space-3)' }}>
-          <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>Mis Recetas Médicas</h3>
-          <button onClick={onClose} className="btn btn--ghost btn--sm mobile-modal-close" style={{ fontSize: '16px', padding: '4px' }}><IconClose /></button>
+    <div className="dialogo-fondo">
+      <div className="card mobile-modal-card u-maxw-650px u-w-100pct u-maxh-85vh u-ovy-auto u-pos-relative u-p-space-6 u-d-flex u-fd-column u-gap-space-4 modal-tarjeta">
+        <div className="u-d-flex u-jc-space-between u-ai-center u-bb-1px-solid-color-border u-pb-space-3">
+          <h3 className="u-m-0 u-fs-text-lg u-fw-bold">Mis Recetas Médicas</h3>
+          <button onClick={onClose} className="btn btn--ghost btn--sm mobile-modal-close u-fs-16px u-p-4px"><IconClose /></button>
         </div>
 
         {selectedPrescriptionDetail ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+          <div className="u-d-flex u-fd-column u-gap-space-4">
             <button
-              className="btn btn--ghost btn--sm"
-              style={{ alignSelf: 'flex-start' }}
+              className="btn btn--ghost btn--sm u-as-flex-start"
               onClick={() => setSelectedPrescriptionDetail(null)}
             >
               <Icon.ArrowLeft /> Volver al listado
             </button>
-            <div style={{ padding: 'var(--space-4)', backgroundColor: 'var(--neutral-50)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
-              <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: 'var(--space-2)' }}>
+            <div className="u-p-space-4 u-bg-neutral-50 u-r-radius-md u-b-1px-solid-color-border">
+              <div className="u-fs-text-xs u-c-color-text-secondary u-mb-space-2">
                 Emisión: {formatDateDDMMYYYY(selectedPrescriptionDetail.fechaEmision || selectedPrescriptionDetail.fecha)}
               </div>
-              <h4 style={{ margin: '0 0 var(--space-1)', color: 'var(--color-primary)' }}>
+              <h4 className="u-m-0-0-space-1 u-c-color-primary">
                 Médico Prescriptor: {selectedPrescriptionDetail.medico ? `${selectedPrescriptionDetail.medico.nombre} ${selectedPrescriptionDetail.medico.apellido || ''}` : 'Médico Tratante'}
               </h4>
               {selectedPrescriptionDetail.medico?.matricula && (
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', marginBottom: 'var(--space-3)' }}>
+                <div className="u-fs-text-xs u-c-color-text-secondary u-mb-space-3">
                   Matrícula: {selectedPrescriptionDetail.medico.matricula}
                 </div>
               )}
 
               {selectedPrescriptionDetail.diagnostico && (
-                <div style={{ marginBottom: 'var(--space-3)' }}>
+                <div className="u-mb-space-3">
                   <strong>Diagnóstico (CIE-10):</strong>
-                  <div style={{ fontSize: 'var(--text-sm)' }}>{selectedPrescriptionDetail.diagnostico}</div>
+                  <div className="u-fs-text-sm">{selectedPrescriptionDetail.diagnostico}</div>
                 </div>
               )}
 
-              <div style={{ marginBottom: 'var(--space-3)' }}>
+              <div className="u-mb-space-3">
                 <strong>Medicación prescrita:</strong>
-                <pre style={{
-                  fontFamily: 'inherit',
-                  whiteSpace: 'pre-wrap',
-                  backgroundColor: '#ffffff',
-                  padding: 'var(--space-3)',
-                  borderRadius: 'var(--radius-sm)',
-                  border: '1px solid var(--color-border)',
-                  marginTop: '4px',
-                  fontSize: 'var(--text-sm)'
-                }}>
+                <pre className="u-ff-inherit u-ws-pre-wrap u-bg-neutral-0 u-p-space-3 u-r-radius-sm u-b-1px-solid-color-border u-mt-4px u-fs-text-sm">
                   {selectedPrescriptionDetail.medicamentos}
                 </pre>
               </div>
 
               {selectedPrescriptionDetail.indicaciones && (
-                <div style={{ marginBottom: 'var(--space-3)' }}>
+                <div className="u-mb-space-3">
                   <strong>Indicaciones para el paciente:</strong>
-                  <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                  <div className="u-fs-text-sm u-c-color-text-secondary u-mt-2px">
                     {selectedPrescriptionDetail.indicaciones}
                   </div>
                 </div>
               )}
 
               <button
-                className="btn btn--primary btn--sm"
-                style={{ marginTop: 'var(--space-2)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                className="btn btn--primary btn--sm u-mt-space-2 u-d-inline-flex u-ai-center u-gap-6px"
                 onClick={() => handleViewPdf(selectedPrescriptionDetail)}
               >
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -128,9 +97,9 @@ export default function PrescriptionsModal({ prescriptions, onClose }: {
                 Ver PDF oficial de Receta
               </button>
               {selectedPrescriptionDetail.pdfUrl && (
-                <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: 'var(--space-2)', wordBreak: 'break-all' }}>
+                <div className="u-fs-12px u-c-color-text-secondary u-mt-space-2 u-wb-break-all">
                   <strong>Link del documento (QBI2/Innovamed):</strong>{' '}
-                  <a href={selectedPrescriptionDetail.pdfUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-primary)' }}>
+                  <a className="u-c-color-primary" href={selectedPrescriptionDetail.pdfUrl} target="_blank" rel="noopener noreferrer">
                     {selectedPrescriptionDetail.pdfUrl}
                   </a>
                 </div>
@@ -138,32 +107,24 @@ export default function PrescriptionsModal({ prescriptions, onClose }: {
             </div>
           </div>
         ) : prescriptions.length > 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div className="u-d-flex u-fd-column u-gap-space-3">
             {prescriptions.map((rx, idx) => (
-              <div key={rx.id || idx} style={{
-                padding: 'var(--space-4)',
-                border: '1px solid var(--color-border)',
-                borderRadius: 'var(--radius-md)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 'var(--space-2)'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong style={{ fontSize: 'var(--text-sm)', color: 'var(--color-primary)' }}>
+              <div className="u-p-space-4 u-b-1px-solid-color-border u-r-radius-md u-d-flex u-fd-column u-gap-space-2" key={rx.id || idx}>
+                <div className="u-d-flex u-jc-space-between u-ai-center">
+                  <strong className="u-fs-text-sm u-c-color-primary">
                     {rx.medico ? `${rx.medico.nombre} ${rx.medico.apellido || ''}` : 'Receta Médica'}
                   </strong>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                  <span className="u-fs-text-xs u-c-color-text-secondary">
                     {formatDateDDMMYYYY(rx.fechaEmision || rx.fecha)}
                   </span>
                 </div>
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
+                <div className="texto-dos-lineas">
                   {rx.medicamentos}
                 </div>
-                <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+                <div className="u-d-flex u-gap-space-2 u-mt-space-2">
                   <button
-                    className="btn btn--secondary btn--sm"
+                    className="btn btn--secondary btn--sm u-d-inline-flex u-ai-center u-gap-6px"
                     onClick={() => setSelectedPrescriptionDetail(rx)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
@@ -172,9 +133,8 @@ export default function PrescriptionsModal({ prescriptions, onClose }: {
                     Ver detalle
                   </button>
                   <button
-                    className="btn btn--ghost btn--sm"
+                    className="btn btn--ghost btn--sm u-d-inline-flex u-ai-center u-gap-6px"
                     onClick={() => handleViewPdf(rx)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -189,7 +149,7 @@ export default function PrescriptionsModal({ prescriptions, onClose }: {
             ))}
           </div>
         ) : (
-          <p style={{ textAlign: 'center', color: 'var(--color-text-secondary)', padding: 'var(--space-6)' }}>
+          <p className="u-ta-center u-c-color-text-secondary u-p-space-6">
             No tenés recetas médicas registradas actualmente.
           </p>
         )}

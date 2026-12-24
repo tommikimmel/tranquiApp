@@ -8,7 +8,7 @@ export default function ExternalEventCard({ event, compact, dateLabel }: { event
     <li className={`appointment-item appointment-item--external ${compact ? 'appointment-item--compact' : ''}`}>
       <div className="appointment-item__time">
         {dateLabel && (
-          <div style={{ fontSize: '9px', fontWeight: 'bold', color: 'var(--color-primary)', textTransform: 'uppercase' }}>{dateLabel}</div>
+          <div className="appointment-item__dia">{dateLabel}</div>
         )}
         <div className="appointment-item__hour">{event.allDay ? '' : event.hour}</div>
         <div className="appointment-item__ampm">{event.allDay ? 'Todo el día' : 'hs'}</div>

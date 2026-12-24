@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { Icon } from './Icon'
+import '../styles/tarjeta-profesional.css'
 import '../styles/checkout.css'
 import { api, getBackendOrigin } from '../api/api'
 import { useAlert } from '../context/AlertContext'
@@ -7,6 +8,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { OBRAS_SOCIALES } from '../constants/obrasSociales'
 import { formatDetalleDomicilio } from '../utils/dashboardHelpers'
 import { esperarCheckout } from '../utils/esperarCheckout'
+import { useDatosFaltantesPaciente } from '../hooks/useDatosFaltantesPaciente'
 
 let leafletLoadingPromise: Promise<void> | null = null
 function loadLeafletScript(): Promise<void> {
@@ -54,7 +56,7 @@ function loadLeafletScript(): Promise<void> {
 
 function IconCheck({ size = 12 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
       <polyline points="20 6 9 17 4 12" />
     </svg>
   )
@@ -62,7 +64,7 @@ function IconCheck({ size = 12 }: { size?: number }) {
 
 function IconPhone({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
       <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
     </svg>
   )
@@ -70,7 +72,7 @@ function IconPhone({ size = 16 }: { size?: number }) {
 
 function IconMail({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} aria-hidden="true">
       <rect x="2" y="4" width="20" height="16" rx="2" /><polyline points="2 6 12 13 22 6" />
     </svg>
   )
@@ -90,8 +92,6 @@ interface Professional {
   specialty: string
   matricula: string
   price: number
-  nextSlot: string
-  nextSlotDay: string
   fotoUrl?: string
   telefono?: string
   emailContacto?: string
@@ -170,7 +170,7 @@ function CheckoutHeader({ step, onBack }: { step: CheckoutStep; onBack: () => vo
       <div className="checkout-header__inner">
         {step !== 'confirmed' && (
           <button className="checkout-header__back" onClick={onBack} aria-label="Volver">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ width: 20, height: 20 }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" width="20" height="20" aria-hidden="true">
               <polyline points="15 18 9 12 15 6" />
             </svg>
           </button>
@@ -179,9 +179,9 @@ function CheckoutHeader({ step, onBack }: { step: CheckoutStep; onBack: () => vo
           tranqui
         </a>
         <div className="checkout-header__step-label">{stepLabels[step]}</div>
-        <div style={{ flex: 1 }} />
+        <div className="checkout-header__espacio" />
         <div className="checkout-header__secure">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" style={{ width: 14, height: 14 }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" width="14" height="14" aria-hidden="true">
             <rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg>
           <span>Pago seguro</span>
@@ -257,6 +257,16 @@ function StepSelect({
   const [afiliado, setAfiliado] = useState(cachedUser?.numAfiliado || '')
   const [customTime, setCustomTime] = useState('09:00')
   const [acceptedTerms, setAcceptedTerms] = useState(false)
+  // Lo que el registro simple no pidió (apellido, sexo, nacimiento, documento) se pide acá,
+  // la primera vez que el paciente reserva con un profesional.
+  const datosPaciente = useDatosFaltantesPaciente()
+  const faltanDatos = datosPaciente.faltan.length > 0
+  const erroresDatos = Object.values(datosPaciente.errores)
+  const [guardandoDatos, setGuardandoDatos] = useState(false)
+  const [errorDatos, setErrorDatos] = useState<string | null>(null)
+  // La reserva queda a nombre del email que viaja en el pedido: con la cuenta cargada, es el suyo.
+  const emailCuenta = typeof datosPaciente.cuenta?.email === 'string' ? datosPaciente.cuenta.email : null
+  const emailReserva = emailCuenta ?? email
 
   // Same detection the backend uses (Usuario.isOfrecePresencial/isOfreceOnline): ofrecePresencial
   // defaults to false, ofreceOnline defaults to true, when the profesional never set them
@@ -354,9 +364,9 @@ function StepSelect({
 
     const customIcon = L.divIcon({
       html: `
-        <div style="background-color: #2E7D5B; border: 2px solid #ffffff; border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(0,0,0,0.35);">
+        <div style="background-color: var(--color-primary); color: var(--color-primary); border: 2px solid #ffffff; border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(0,0,0,0.35);">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" fill="#2E7D5B"/>
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" fill="currentColor"/>
             <circle cx="12" cy="10" r="3" fill="#ffffff"/>
           </svg>
         </div>
@@ -576,13 +586,15 @@ function StepSelect({
   const isFixedGenericObraSocialType = isObraSocialType && !!fixedGenericObraSocial
 
   const canPay = name.trim().length > 2 &&
-                  email.includes('@') &&
+                  emailReserva.includes('@') &&
                   phone.length >= 8 &&
                   (isDocumentOnly || (selectedDayIdx !== null && (selectedSlot !== null || tipo === 'SOBRETUNO'))) &&
                   (!isObraSocialType || ((isFixedGenericObraSocialType || effectiveObraSocial.trim().length > 0) && afiliado.trim().length > 4)) &&
                   (!isCustomObraSocialType || (isFixedObraSocialType ? afiliado.trim().length > 4 : (idFinanciadorSel.trim().length > 0 && afiliado.trim().length > 4))) &&
                   (tipo !== 'SOBRETUNO' || /^([01]\d|2[0-3]):[0-5]\d$/.test(customTime)) &&
                   acceptedTerms &&
+                  erroresDatos.length === 0 &&
+                  !guardandoDatos &&
                   paymentStatus !== 'processing';
 
   // The button above is disabled (opacity 0.6) rather than hidden whenever any single
@@ -590,8 +602,9 @@ function StepSelect({
   // obvious which field is missing. Surface exactly what's left so it's never a mystery.
   const missingRequirements: string[] = []
   if (name.trim().length <= 2) missingRequirements.push('tu nombre completo')
-  if (!email.includes('@')) missingRequirements.push('un email válido')
+  if (!emailReserva.includes('@')) missingRequirements.push('un email válido')
   if (phone.length < 8) missingRequirements.push('tu teléfono')
+  missingRequirements.push(...erroresDatos)
   if (isObraSocialType && !isFixedGenericObraSocialType && !effectiveObraSocial.trim()) missingRequirements.push('seleccionar tu Obra Social')
   if (isObraSocialType && afiliado.trim().length <= 4) missingRequirements.push('tu número de afiliado')
   if (isCustomObraSocialType && !isFixedObraSocialType && !idFinanciadorSel.trim()) missingRequirements.push('seleccionar tu Obra Social')
@@ -604,9 +617,21 @@ function StepSelect({
   if (!isDocumentOnly && tipo !== 'SOBRETUNO' && (selectedDayIdx === null || selectedSlot === null)) missingRequirements.push('elegir día y horario del turno')
   if (!acceptedTerms) missingRequirements.push('aceptar los términos de servicio')
 
-  const handlePayClick = () => {
+  const handlePayClick = async () => {
     if (canPay) {
       const formattedPhone = `+54 ${phone.trim().replace(/^\+54\s*/, '')}`;
+      if (faltanDatos) {
+        setGuardandoDatos(true)
+        setErrorDatos(null)
+        try {
+          await datosPaciente.guardar(phone.trim())
+        } catch (e) {
+          setErrorDatos(e instanceof Error && e.message ? e.message : 'No pudimos guardar tus datos. Probá de nuevo.')
+          return
+        } finally {
+          setGuardandoDatos(false)
+        }
+      }
       const financiadorElegido = isCustomObraSocialType && !isFixedObraSocialType
         ? financiadores.find(f => String(f.idfinanciador) === idFinanciadorSel)
         : undefined;
@@ -617,7 +642,7 @@ function StepSelect({
       const slot = isDocumentOnly ? { time: '00:00', available: true } : (selectedSlot || { time: customTime, available: true })
       onSelect(day, slot, {
         name,
-        email,
+        email: emailReserva,
         phone: formattedPhone,
         modalidad,
         // Custom tariffs always travel as PARTICULAR at the TipoTurno-enum level — their real
@@ -638,9 +663,9 @@ function StepSelect({
 
   if (loading) {
     return (
-      <div className="checkout-body" style={{ textAlign: 'center', padding: 'var(--space-10)' }}>
-        <div className="checkout-spinner" style={{ margin: '0 auto var(--space-4)' }} />
-        <p style={{ color: 'var(--color-text-secondary)' }}>Buscando turnos disponibles...</p>
+      <div className="checkout-body checkout-cargando" role="status">
+        <div className="checkout-spinner" />
+        <p>Buscando turnos disponibles...</p>
       </div>
     )
   }
@@ -683,24 +708,21 @@ function StepSelect({
   const publicacionesList = parsePublicaciones(professional.publicaciones)
 
   return (
-    <div className="checkout-body" style={{ maxWidth: '780px', margin: '0 auto' }}>
+    <div className="checkout-body">
       
       {/* Header: médico + bio completa */}
-      <div className="panel" style={{ padding: '24px' }}>
+      <div className="panel panel--perfil">
         <div className="doc-head">
-          <div
-            className="avatar lg"
-            style={{ background: professional.fotoUrl ? 'none' : 'linear-gradient(135deg, #7CC53E, #2FA84F)', overflow: 'hidden' }}
-          >
+          <div className={`avatar lg${professional.fotoUrl ? ' avatar--foto' : ''}`}>
             {professional.fotoUrl ? (
-              <img src={professional.fotoUrl} alt={professional.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              <img src={professional.fotoUrl} alt={professional.name} />
             ) : (
               initials || "CP"
             )}
           </div>
           <div className="doc-info">
             <div className="doc-name-row">
-              <span className="doc-name sora" style={{ fontSize: '22px' }}>{professional.name}</span>
+              <h1 className="doc-name doc-name--grande">{professional.name}</h1>
               <span className="badge-mn">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
                 {professional.matricula}
@@ -711,11 +733,11 @@ function StepSelect({
             <p className="doc-bio">{proBio}</p>
 
             {(professional.telefono || professional.emailContacto) && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
+              <div className="doc-contacto">
                 {professional.telefono && (
                   <a
                     href={`tel:${professional.telefono.replace(/\s+/g, '')}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '13px', color: 'var(--color-text-secondary)', textDecoration: 'none' }}
+                    className="doc-contacto__link"
                   >
                     <IconPhone size={14} /> {professional.telefono}
                   </a>
@@ -723,7 +745,7 @@ function StepSelect({
                 {professional.emailContacto && (
                   <a
                     href={`mailto:${professional.emailContacto}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '13px', color: 'var(--color-text-secondary)', textDecoration: 'none' }}
+                    className="doc-contacto__link"
                   >
                     <IconMail size={14} /> {professional.emailContacto}
                   </a>
@@ -732,19 +754,19 @@ function StepSelect({
             )}
 
             {hasRedes && (
-              <div style={{ display: 'flex', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
+              <div className="doc-redes">
                 {redes?.instagram && (
-                  <a href={redes.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" style={{ color: 'var(--color-text-secondary)', display: 'inline-flex' }}>
+                  <a href={redes.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="doc-redes__link">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75"><rect x="2" y="2" width="20" height="20" rx="5" /><circle cx="12" cy="12" r="4" /><line x1="17.5" y1="6.5" x2="17.5" y2="6.5" /></svg>
                   </a>
                 )}
                 {redes?.linkedin && (
-                  <a href={redes.linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" style={{ color: 'var(--color-text-secondary)', display: 'inline-flex' }}>
+                  <a href={redes.linkedin} target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="doc-redes__link">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-2-2 2 2 0 0 0-2 2v7h-4v-7a6 6 0 0 1 6-6z" /><rect x="2" y="9" width="4" height="12" /><circle cx="4" cy="4" r="2" /></svg>
                   </a>
                 )}
                 {redes?.sitioWeb && (
-                  <a href={redes.sitioWeb} target="_blank" rel="noopener noreferrer" aria-label="Sitio web" style={{ color: 'var(--color-text-secondary)', display: 'inline-flex' }}>
+                  <a href={redes.sitioWeb} target="_blank" rel="noopener noreferrer" aria-label="Sitio web" className="doc-redes__link">
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.75"><circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /></svg>
                   </a>
                 )}
@@ -756,7 +778,7 @@ function StepSelect({
 
       <div className="grid-2">
         {/* Izquierda: tipo + día + horario + pagar */}
-        <div className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+        <div className="panel panel--reserva">
           {!isDocumentOnly && ofreceAmbasModalidades && (
             <div>
               <div className="book-title sora"><span className="dot"></span>Modalidad de la consulta</div>
@@ -767,7 +789,7 @@ function StepSelect({
                   onClick={() => handleSelectModalidad('PRESENCIAL')}
                 >
                   <span className="radio"></span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
+                  <span className="type__texto">
                     <span className="t-name">Presencial</span>
                     <div className="t-desc">Consulta en el consultorio del profesional</div>
                   </span>
@@ -778,7 +800,7 @@ function StepSelect({
                   onClick={() => handleSelectModalidad('ONLINE')}
                 >
                   <span className="radio"></span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
+                  <span className="type__texto">
                     <span className="t-name">Online</span>
                     <div className="t-desc">Videollamada por Google Meet</div>
                   </span>
@@ -798,7 +820,7 @@ function StepSelect({
                   onClick={() => setTipo(s.id)}
                 >
                   <span className="radio"></span>
-                  <span style={{ flex: 1, minWidth: 0 }}>
+                  <span className="type__texto">
                     <span className="t-name">{s.label}</span>
                     <div className="t-desc">{s.desc}</div>
                   </span>
@@ -812,22 +834,21 @@ function StepSelect({
 
           {tipo === 'SOBRETUNO' && (
             <div className="checkout-form__group">
-              <label htmlFor="customTime" className="checkout-form__label" style={{ fontWeight: 'bold', fontSize: '13px' }}>Sugerir horario personalizado (HH:MM) *</label>
+              <label htmlFor="customTime" className="checkout-form__label">Sugerir horario personalizado (HH:MM) *</label>
               <input
                 id="customTime"
                 type="text"
                 placeholder="Ej: 19:30"
-                className="checkout-form__input"
+                className="form-input checkout-form__input"
                 value={customTime}
                 onChange={(e) => setCustomTime(e.target.value)}
-                style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none' }}
               />
             </div>
           )}
 
           {isDocumentOnly && (
-            <div className="checkout-alert" style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: '13px', color: 'var(--color-text-secondary)', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, marginTop: '1px' }}>
+            <div className="checkout-alert checkout-alert--info">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <rect x="4" y="2" width="16" height="20" rx="2" /><path d="M8 7h8M8 11h8M8 15h5" />
               </svg>
               <span>Este servicio es la solicitud de un documento, no un turno con horario fijo — no hace falta elegir día ni hora. El profesional lo va a preparar y hacértelo llegar.</span>
@@ -845,10 +866,11 @@ function StepSelect({
                   onClick={() => setViewMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
                   disabled={viewMonth.getMonth() === new Date().getMonth() && viewMonth.getFullYear() === new Date().getFullYear()}
                   title="Mes anterior"
+                  aria-label="Mes anterior"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M15 19 8 12l7-7"/></svg>
                 </button>
-                <span className="month" style={{ textTransform: 'capitalize' }}>
+                <span className="month">
                   {viewMonth.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' })}
                 </span>
                 <button
@@ -857,6 +879,7 @@ function StepSelect({
                   onClick={() => setViewMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
                   disabled={viewMonth.getMonth() === (new Date().getMonth() + 1) % 12}
                   title="Mes siguiente"
+                  aria-label="Mes siguiente"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6" /></svg>
                 </button>
@@ -918,7 +941,7 @@ function StepSelect({
         </div>
 
         {/* Derecha: consultorio o cartel de atención online */}
-        <div className="panel" style={{ height: 'fit-content' }}>
+        <div className="panel panel--lateral">
           {professional.ofrecePresencial ? (
             <>
               <div className="book-title sora"><span className="dot"></span>Consultorio</div>
@@ -926,13 +949,7 @@ function StepSelect({
               <div className="map-box">
                 <div
                   ref={setMapContainer}
-                  style={{
-                    height: '190px',
-                    width: '100%',
-                    backgroundColor: '#EAF2EA',
-                    position: 'relative',
-                    cursor: 'pointer'
-                  }}
+                  className="map-box__mapa"
                   onClick={() => {
                     const searchParam = professional.domicilioLat && professional.domicilioLng
                       ? `${professional.domicilioLat},${professional.domicilioLng}`
@@ -947,7 +964,7 @@ function StepSelect({
                   <div className="map-addr">
                     <div className="street">{professional.domicilioAtencion}</div>
                     {formatDetalleDomicilio(professional) && (
-                      <div className="street" style={{ fontSize: '0.85em', opacity: 0.8 }}>{formatDetalleDomicilio(professional)}</div>
+                      <div className="street street--detalle">{formatDetalleDomicilio(professional)}</div>
                     )}
                     <a
                       href={
@@ -966,38 +983,17 @@ function StepSelect({
               </div>
             </>
           ) : (
-            <div style={{
-              padding: 'var(--space-5)',
-              backgroundColor: '#f0fdf4',
-              border: '1px solid #bbf7d0',
-              borderRadius: 'var(--radius-md)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              textAlign: 'center',
-              gap: 'var(--space-3)'
-            }}>
-              <div style={{
-                width: 48,
-                height: 48,
-                borderRadius: 'var(--radius-full)',
-                backgroundColor: '#e6f4ea',
-                color: '#2FA84F',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}>
+            <div className="solo-online">
+              <span className="solo-online__icono" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2">
                   <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
                   <line x1="8" y1="21" x2="16" y2="21" />
                   <line x1="12" y1="17" x2="12" y2="21" />
                 </svg>
-              </div>
+              </span>
               <div>
-                <strong style={{ fontSize: 'var(--text-sm)', color: '#1b632d', display: 'block', marginBottom: '4px' }}>
-                  Modalidad 100% Online
-                </strong>
-                <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+                <strong className="solo-online__titulo">Modalidad 100% Online</strong>
+                <p className="solo-online__texto">
                   El profesional únicamente acepta consultas Online. Las sesiones se realizan mediante videoconsulta HD con link automático de Google Meet.
                 </p>
               </div>
@@ -1011,7 +1007,7 @@ function StepSelect({
               "datos personales" + "Confirmar y pagar" section (and the Mercado Pago flow it
               triggers) never renders for them at all. */}
           {(isDocumentOnly || ((selectedSlot || tipo === 'SOBRETUNO') && selectedDayIdx !== null)) && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', borderTop: '1px solid var(--color-border)', marginTop: 'var(--space-4)', paddingTop: 'var(--space-4)', animation: 'pop 0.25s ease' }}>
+            <div className="tus-datos">
               <div className="book-title sora"><span className="dot"></span>Tus datos personales</div>
 
               <div className="checkout-form__group">
@@ -1019,10 +1015,9 @@ function StepSelect({
                 <input
                   type="text"
                   placeholder="Ej: María Gómez"
-                  className="checkout-form__input"
+                  className="form-input checkout-form__input"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none' }}
                 />
               </div>
 
@@ -1031,66 +1026,114 @@ function StepSelect({
                 <input
                   type="email"
                   placeholder="Ej: maria.gomez@gmail.com"
-                  className="checkout-form__input"
-                  value={email}
+                  className="form-input checkout-form__input"
+                  value={emailReserva}
                   onChange={(e) => setEmail(e.target.value)}
-                  style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none' }}
+                  readOnly={!!emailCuenta}
+                  aria-describedby={emailCuenta ? 'checkout-email-ayuda' : undefined}
                 />
+                {emailCuenta && (
+                  <p id="checkout-email-ayuda" className="checkout-datos-faltantes__ayuda">Es el email de tu cuenta. Ahí te llega la confirmación.</p>
+                )}
               </div>
 
               <div className="checkout-form__group">
                 <label className="checkout-form__label">Teléfono celular *</label>
-                <div style={{ display: 'flex', alignItems: 'center' }}>
-                  <span style={{
-                    padding: '10px 12px',
-                    backgroundColor: 'var(--color-bg-secondary, #f0f4f1)',
-                    border: '1px solid var(--color-border)',
-                    borderRight: 'none',
-                    borderRadius: 'var(--radius-md) 0 0 var(--radius-md)',
-                    fontWeight: 'bold',
-                    fontSize: '13px',
-                    color: 'var(--color-text-secondary, #555)',
-                    userSelect: 'none',
-                    display: 'flex',
-                    alignItems: 'center'
-                  }}>
+                <div className="campo-telefono">
+                  <span className="campo-telefono__prefijo" aria-hidden="true">
                     +54
                   </span>
                   <input
                     type="tel"
                     placeholder="Ej: 3515998822"
                     maxLength={11}
-                    className="checkout-form__input"
+                    className="form-input checkout-form__input campo-telefono__input"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, '').slice(0, 11))}
-                    style={{ flex: 1, padding: '10px', borderRadius: '0 var(--radius-md) var(--radius-md) 0', border: '1px solid var(--color-border)', outline: 'none' }}
                   />
                 </div>
               </div>
+
+              {faltanDatos && (
+                <fieldset className="checkout-datos-faltantes">
+                  <legend className="checkout-form__label">Completá tus datos para la historia clínica</legend>
+                  <p className="checkout-datos-faltantes__ayuda">Te los pedimos una sola vez. Quedan guardados en tu cuenta.</p>
+                  {datosPaciente.faltan.includes('apellido') && (
+                    <div className="checkout-form__group">
+                      <label className="checkout-form__label" htmlFor="checkout-apellido">Apellido *</label>
+                      <input id="checkout-apellido" type="text" autoComplete="family-name" className="form-input checkout-form__input"
+                        value={datosPaciente.datos.apellido} onChange={(e) => datosPaciente.cambiar('apellido', e.target.value)} />
+                    </div>
+                  )}
+                  {(datosPaciente.faltan.includes('sexo') || datosPaciente.faltan.includes('fechaNacimiento')) && (
+                    <div className="checkout-datos-faltantes__fila">
+                      {datosPaciente.faltan.includes('sexo') && (
+                        <div className="checkout-form__group">
+                          <label className="checkout-form__label" htmlFor="checkout-sexo">Sexo *</label>
+                          <select id="checkout-sexo" className="form-input checkout-form__input" value={datosPaciente.datos.sexo}
+                            onChange={(e) => datosPaciente.cambiar('sexo', e.target.value)}>
+                            <option value="">Elegí</option>
+                            <option value="F">Femenino</option>
+                            <option value="M">Masculino</option>
+                            <option value="X">Otro</option>
+                          </select>
+                        </div>
+                      )}
+                      {datosPaciente.faltan.includes('fechaNacimiento') && (
+                        <div className="checkout-form__group">
+                          <label className="checkout-form__label" htmlFor="checkout-fecha-nac">Fecha de nacimiento *</label>
+                          <input id="checkout-fecha-nac" type="date" autoComplete="bday" className="form-input checkout-form__input"
+                            min="1900-01-01" max={new Date().toISOString().slice(0, 10)}
+                            value={datosPaciente.datos.fechaNacimiento} onChange={(e) => datosPaciente.cambiar('fechaNacimiento', e.target.value)} />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {datosPaciente.faltan.includes('documento') && (
+                    <div className="checkout-datos-faltantes__fila">
+                      <div className="checkout-form__group">
+                        <label className="checkout-form__label" htmlFor="checkout-tipo-doc">Documento *</label>
+                        <select id="checkout-tipo-doc" className="form-input checkout-form__input" value={datosPaciente.datos.tipoDocumento}
+                          onChange={(e) => datosPaciente.cambiar('tipoDocumento', e.target.value)}>
+                          <option value="DNI">DNI</option>
+                          <option value="LC">LC</option>
+                          <option value="LE">LE</option>
+                          <option value="PASAPORTE">Pasaporte</option>
+                        </select>
+                      </div>
+                      <div className="checkout-form__group">
+                        <label className="checkout-form__label" htmlFor="checkout-num-doc">Número *</label>
+                        <input id="checkout-num-doc" type="text" inputMode="numeric" className="form-input checkout-form__input"
+                          placeholder={datosPaciente.datos.tipoDocumento === 'DNI' ? 'Ej: 38123456' : ''}
+                          value={datosPaciente.datos.numeroDocumento}
+                          onChange={(e) => datosPaciente.cambiar('numeroDocumento', e.target.value.replace(/[^\d]/g, '').slice(0, 12))} />
+                      </div>
+                    </div>
+                  )}
+                  {errorDatos && <p className="form-error" role="alert">{errorDatos}</p>}
+                </fieldset>
+              )}
 
               {isObraSocialType && (
                 <>
                   {isFixedGenericObraSocialType ? (
                     <div className="checkout-form__group">
-                      <label className="checkout-form__label" style={{ fontWeight: 'bold', fontSize: '13px' }}>
+                      <label className="checkout-form__label">
                         Obra Social
                       </label>
-                      <div
-                        className="checkout-form__input"
-                        style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-secondary, #f0f4f1)', display: 'flex', alignItems: 'center' }}
-                      >
+                      <div className="form-input checkout-form__input checkout-form__input--fijo">
                         {fixedGenericObraSocial}
                       </div>
                     </div>
                   ) : (
                     <>
                       <div className="checkout-form__group">
-                        <label htmlFor="obra-social-select" className="checkout-form__label" style={{ fontWeight: 'bold', fontSize: '13px' }}>
+                        <label htmlFor="obra-social-select" className="checkout-form__label">
                           Obra Social *
                         </label>
                         <select
                           id="obra-social-select"
-                          className="checkout-form__input"
+                          className="form-input checkout-form__input"
                           value={OBRAS_SOCIALES.includes(obraSocial) ? obraSocial : (obraSocial ? 'Otra' : '')}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -1099,7 +1142,6 @@ function StepSelect({
                               setCustomObraSocial('');
                             }
                           }}
-                          style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none', backgroundColor: '#fff' }}
                         >
                           <option value="">Seleccionar Obra Social...</option>
                           {OBRAS_SOCIALES.map(os => (
@@ -1110,20 +1152,19 @@ function StepSelect({
 
                       {(obraSocial === 'Otra' || (!OBRAS_SOCIALES.includes(obraSocial) && obraSocial !== '')) && (
                         <div className="checkout-form__group">
-                          <label htmlFor="custom-obra-social" className="checkout-form__label" style={{ fontWeight: 'bold', fontSize: '13px' }}>
+                          <label htmlFor="custom-obra-social" className="checkout-form__label">
                             Nombre de tu Obra Social *
                           </label>
                           <input
                             id="custom-obra-social"
                             type="text"
                             placeholder="Ej: OSAPM, Mutualidad, etc."
-                            className="checkout-form__input"
+                            className="form-input checkout-form__input"
                             value={customObraSocial || (OBRAS_SOCIALES.includes(obraSocial) ? '' : obraSocial)}
                             onChange={(e) => {
                               setCustomObraSocial(e.target.value);
                               setObraSocial('Otra');
                             }}
-                            style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none' }}
                           />
                         </div>
                       )}
@@ -1131,17 +1172,16 @@ function StepSelect({
                   )}
 
                   <div className="checkout-form__group">
-                    <label htmlFor="afiliado-right" className="checkout-form__label" style={{ fontWeight: 'bold', fontSize: '13px' }}>
+                    <label htmlFor="afiliado-right" className="checkout-form__label">
                       Número de afiliado de Obra Social *
                     </label>
                     <input
                       id="afiliado-right"
                       type="text"
                       placeholder="Ej: 1-123456-7"
-                      className="checkout-form__input"
+                      className="form-input checkout-form__input"
                       value={afiliado}
                       onChange={(e) => setAfiliado(e.target.value)}
-                      style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none' }}
                     />
                   </div>
                 </>
@@ -1151,27 +1191,23 @@ function StepSelect({
                 <>
                   {isFixedObraSocialType ? (
                     <div className="checkout-form__group">
-                      <label className="checkout-form__label" style={{ fontWeight: 'bold', fontSize: '13px' }}>
+                      <label className="checkout-form__label">
                         Obra Social
                       </label>
-                      <div
-                        className="checkout-form__input"
-                        style={{ padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-secondary, #f0f4f1)', display: 'flex', alignItems: 'center' }}
-                      >
+                      <div className="form-input checkout-form__input checkout-form__input--fijo">
                         {fixedObraSocial}
                       </div>
                     </div>
                   ) : (
                     <div className="checkout-form__group">
-                      <label htmlFor="financiador-select" className="checkout-form__label" style={{ fontWeight: 'bold', fontSize: '13px' }}>
+                      <label htmlFor="financiador-select" className="checkout-form__label">
                         Obra Social *
                       </label>
                       <select
                         id="financiador-select"
-                        className="checkout-form__input"
+                        className="form-input checkout-form__input"
                         value={idFinanciadorSel}
                         onChange={(e) => setIdFinanciadorSel(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none', backgroundColor: '#fff' }}
                       >
                         <option value="">Seleccionar Obra Social...</option>
                         {financiadores.map(f => (
@@ -1182,37 +1218,35 @@ function StepSelect({
                   )}
 
                   <div className="checkout-form__group">
-                    <label htmlFor="afiliado-custom" className="checkout-form__label" style={{ fontWeight: 'bold', fontSize: '13px' }}>
+                    <label htmlFor="afiliado-custom" className="checkout-form__label">
                       Número de afiliado de Obra Social *
                     </label>
                     <input
                       id="afiliado-custom"
                       type="text"
                       placeholder="Ej: 1-123456-7"
-                      className="checkout-form__input"
+                      className="form-input checkout-form__input"
                       value={afiliado}
                       onChange={(e) => setAfiliado(e.target.value)}
-                      style={{ width: '100%', padding: '10px', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', outline: 'none' }}
                     />
                   </div>
                 </>
               )}
 
-              <div className="checkout-form__group checkout-form__group--checkbox" style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '4px' }}>
+              <div className="checkout-form__group checkout-form__group--checkbox">
                 <input
                   id="acceptedTerms"
                   type="checkbox"
                   checked={acceptedTerms}
                   onChange={(e) => setAcceptedTerms(e.target.checked)}
-                  style={{ marginTop: '3px' }}
                 />
-                <label htmlFor="acceptedTerms" style={{ fontSize: '12px', color: 'var(--color-text-secondary)', lineHeight: '1.4' }}>
+                <label htmlFor="acceptedTerms">
                   Acepto los{' '}
-                  <a href="/terminos" target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>
+                  <a href="/terminos" target="_blank" rel="noreferrer">
                     términos de servicio
                   </a>
                   , la{' '}
-                  <a href="/privacidad" target="_blank" rel="noreferrer" style={{ color: 'var(--color-primary)' }}>
+                  <a href="/privacidad" target="_blank" rel="noreferrer">
                     política de privacidad
                   </a>{' '}
                   y las cancelaciones de la plataforma Tranqui.
@@ -1220,17 +1254,14 @@ function StepSelect({
               </div>
 
               {errorMessage && (
-                <div className="checkout-alert checkout-alert--danger" style={{ padding: '10px', borderRadius: 'var(--radius-md)', backgroundColor: '#fff2f0', border: '1px solid #ffccc7', color: '#ff4d4f', fontSize: '13px' }}>
+                <div className="checkout-alert checkout-alert--danger" role="alert">
                   {errorMessage}
                 </div>
               )}
 
-              <div className="confirm show" style={{ marginTop: '8px' }}>
+              <div className="confirm show">
                 {!canPay && paymentStatus !== 'processing' && missingRequirements.length > 0 && (
-                  <div
-                    className="checkout-alert checkout-alert--warning"
-                    style={{ padding: '10px', borderRadius: 'var(--radius-md)', backgroundColor: '#fffbe6', border: '1px solid #ffe58f', fontSize: '12.5px', color: '#ad7c11', marginBottom: '8px' }}
-                  >
+                  <div className="checkout-alert checkout-alert--warning">
                     Para poder pagar, falta: {missingRequirements.join(', ')}.
                   </div>
                 )}
@@ -1239,7 +1270,6 @@ function StepSelect({
                   className="pay"
                   disabled={!canPay}
                   onClick={handlePayClick}
-                  style={{ opacity: canPay ? 1 : 0.6 }}
                 >
                   {paymentStatus === 'processing'
                     ? 'Procesando pago...'
@@ -1247,8 +1277,8 @@ function StepSelect({
                   }
                 </button>
                 <div className="fine">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Icon.Clock size={14} /> Sesión de 50 minutos</span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Icon.CalendarSmall size={14} /> Cancelación con reembolso hasta 48 hs antes</span>
+                  <span><Icon.Clock size={14} /> Sesión de 50 minutos</span>
+                  <span><Icon.CalendarSmall size={14} /> Cancelación con reembolso hasta 48 hs antes</span>
                 </div>
               </div>
             </div>
@@ -1273,11 +1303,11 @@ function StepSelect({
           <div>
             {professional.pacientesAtiende && professional.pacientesAtiende.length > 0 && (
               <>
-                <div className="seo-title" style={{ fontSize: '14px' }}>Pacientes que atiende</div>
+                <div className="seo-title seo-title--sub">Pacientes que atiende</div>
                 <ul className="info-list">
                   {professional.pacientesAtiende.map((p) => (
                     <li key={p}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="#2FA84F" strokeWidth="2"><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a7 7 0 0 1 14 0v1"/></svg>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a7 7 0 0 1 14 0v1"/></svg>
                       <span>{p}</span>
                     </li>
                   ))}
@@ -1285,17 +1315,17 @@ function StepSelect({
               </>
             )}
 
-            <div className="seo-title" style={{ fontSize: '14px', marginTop: '18px' }}>Formatos de consulta</div>
+            <div className="seo-title seo-title--sub">Formatos de consulta</div>
             <ul className="info-list">
               {professional.ofreceOnline !== false && (
                 <li>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="#2FA84F" strokeWidth="2"><rect x="2" y="5" width="14" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="2" y="5" width="14" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>
                   <span>Videoconsulta <span className="sub">· Google Meet, link automático</span></span>
                 </li>
               )}
               {professional.ofrecePresencial && (
                 <li>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="#2FA84F" strokeWidth="2"><path d="M12 21s7-5.3 7-11a7 7 0 1 0-14 0c0 5.7 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 21s7-5.3 7-11a7 7 0 1 0-14 0c0 5.7 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>
                   <span>En persona <span className="sub">· {professional.domicilioAtencion || "Av. Colón 1234, Córdoba"}</span></span>
                 </li>
               )}
@@ -1303,46 +1333,46 @@ function StepSelect({
           </div>
 
           <div>
-            <div className="seo-title" style={{ fontSize: '14px' }}>Formación y matrícula</div>
+            <div className="seo-title seo-title--sub">Formación y matrícula</div>
             <ul className="info-list">
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="#2FA84F" strokeWidth="2"><path d="m12 3 10 5-10 5L2 8l10-5Z"/><path d="M6 10.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8l10-5Z"/><path d="M6 10.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5"/></svg>
                 <span>{professional.degree}{professional.institucionFormacion ? <span className="sub"> · {professional.institucionFormacion}</span> : null}</span>
               </li>
               <li>
-                <svg viewBox="0 0 24 24" fill="none" stroke="#2FA84F" strokeWidth="2"><circle cx="12" cy="9" r="6"/><path d="m9 14-2 7 5-3 5 3-2-7"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="m9 14-2 7 5-3 5 3-2-7"/></svg>
                 <span>Matrícula {professional.matricula} <span className="sub">· verificada por Tranqui</span></span>
               </li>
               {professional.aniosExperiencia != null && (
                 <li>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="#2FA84F" strokeWidth="2"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>
                   <span>Más de {professional.aniosExperiencia} años de experiencia clínica</span>
                 </li>
               )}
             </ul>
 
             {experienciasList.length > 0 && (
-              <div style={{ marginTop: '16px' }}>
-                <div className="seo-title" style={{ fontSize: '14px', marginBottom: '8px' }}>Experiencias laborales</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="seo-bloque">
+                <div className="seo-title seo-title--sub">Experiencias laborales</div>
+                <div className="seo-lista">
                   {experienciasList.map((exp: any, i: number) => (
-                    <div key={i} style={{ backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: '8px', padding: '10px 12px' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '4px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                    <div key={i} className="seo-item">
+                      <div className="seo-item__fila">
+                        <div className="seo-item__nombre">
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                             <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
                             <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
                           </svg>
-                          <strong style={{ fontSize: '13px', color: 'var(--color-text-primary)' }}>{exp.nombreLugar}</strong>
+                          <strong>{exp.nombreLugar}</strong>
                         </div>
                         {(exp.desde || exp.hasta) && (
-                          <span style={{ fontSize: '11px', color: 'var(--color-primary)', fontWeight: '600' }}>
+                          <span className="seo-item__fecha">
                             {exp.desde} {exp.hasta ? `– ${exp.hasta}` : ''}
                           </span>
                         )}
                       </div>
                       {exp.descripcion && (
-                        <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '4px 0 0', lineHeight: 1.4 }}>
+                        <p className="seo-item__texto">
                           {exp.descripcion}
                         </p>
                       )}
@@ -1353,25 +1383,25 @@ function StepSelect({
             )}
 
             {publicacionesList.length > 0 && (
-              <div style={{ marginTop: '16px' }}>
-                <div className="seo-title" style={{ fontSize: '14px', marginBottom: '8px' }}>Publicaciones</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="seo-bloque">
+                <div className="seo-title seo-title--sub">Publicaciones</div>
+                <div className="seo-lista">
                   {publicacionesList.map((pub: any, i: number) => (
                     <a
                       key={pub.id || i}
                       href={pub.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      style={{ display: 'block', backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: '8px', padding: '10px 12px', textDecoration: 'none' }}
+                      className="seo-item seo-item--link"
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                      <div className="seo-item__nombre">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
                         </svg>
-                        <strong style={{ fontSize: '13px', color: 'var(--color-text-primary)' }}>{pub.titulo}</strong>
+                        <strong>{pub.titulo}</strong>
                       </div>
                       {pub.descripcion && (
-                        <p style={{ fontSize: '12px', color: 'var(--color-text-secondary)', margin: '4px 0 0', lineHeight: 1.4 }}>
+                        <p className="seo-item__texto">
                           {pub.descripcion}
                         </p>
                       )}
@@ -1463,9 +1493,9 @@ function StepConfirmed({
 
     const customIcon = L.divIcon({
       html: `
-        <div style="background-color: #2E7D5B; border: 2px solid #ffffff; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(0,0,0,0.35);">
+        <div style="background-color: var(--color-primary); color: var(--color-primary); border: 2px solid #ffffff; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 8px rgba(0,0,0,0.35);">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" fill="#2E7D5B"/>
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" fill="currentColor"/>
             <circle cx="12" cy="10" r="3" fill="#ffffff"/>
           </svg>
         </div>
@@ -1491,7 +1521,7 @@ function StepConfirmed({
     <div className="checkout-body checkout-body--confirmed">
       <div className="checkout-confirmed">
         <div className="checkout-confirmed__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: 40, height: 40 }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="40" height="40">
             <polyline points="20 6 9 17 4 12" />
           </svg>
         </div>
@@ -1539,7 +1569,7 @@ function StepConfirmed({
       {!isPresencial && !isDocumentOnly && (
         <div className="checkout-meet-card">
           <div className="checkout-meet-card__icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" style={{ width: 24, height: 24 }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" width="24" height="24">
               <polygon points="23 7 16 12 23 17 23 7" /><rect x="1" y="5" width="15" height="14" rx="2" />
             </svg>
           </div>
@@ -1567,21 +1597,21 @@ function StepConfirmed({
 
       {/* In-Person Office Location */}
       {isPresencial && professional.domicilioAtencion && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <div className="checkout-meet-card" style={{ borderLeft: '5px solid var(--color-primary)' }}>
-            <div className="checkout-meet-card__icon" aria-hidden="true" style={{ color: 'var(--color-primary)' }}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" style={{ width: 24, height: 24 }}>
+        <div className="checkout-consultorio">
+          <div className="checkout-meet-card">
+            <div className="checkout-meet-card__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" width="24" height="24">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
                 <circle cx="12" cy="10" r="3" />
               </svg>
             </div>
             <div className="checkout-meet-card__content">
               <div className="checkout-meet-card__label">Dirección del consultorio</div>
-              <div className="checkout-meet-card__sublabel" style={{ fontWeight: '600', color: 'var(--color-text-primary)' }}>
+              <div className="checkout-meet-card__sublabel checkout-meet-card__sublabel--fuerte">
                 {professional.domicilioAtencion}
               </div>
               {formatDetalleDomicilio(professional) && (
-                <div className="checkout-meet-card__sublabel" style={{ color: 'var(--color-text-secondary)' }}>
+                <div className="checkout-meet-card__sublabel">
                   {formatDetalleDomicilio(professional)}
                 </div>
               )}
@@ -1594,8 +1624,7 @@ function StepConfirmed({
               }
               target="_blank"
               rel="noopener noreferrer"
-              className="btn btn--primary btn--sm"
-              style={{ backgroundColor: 'var(--color-primary)', flexShrink: 0 }}
+              className="btn btn--primary btn--sm checkout-meet-card__accion"
             >
               Cómo llegar
             </a>
@@ -1603,20 +1632,11 @@ function StepConfirmed({
 
           {/* Small Mini-Map */}
           {isPresencial && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', fontWeight: 'bold' }}>Ubicación en el mapa:</div>
-              <div 
-                ref={mapContainerRef} 
-                style={{ 
-                  height: '160px', 
-                  width: '100%',
-                  borderRadius: 'var(--radius-md)', 
-                  border: '1px solid var(--color-border)',
-                  overflow: 'hidden',
-                  position: 'relative',
-                  cursor: 'pointer',
-                  backgroundColor: '#EAF2EA'
-                }} 
+            <div className="checkout-minimapa">
+              <div className="checkout-minimapa__titulo">Ubicación en el mapa:</div>
+              <div
+                ref={mapContainerRef}
+                className="checkout-minimapa__mapa"
                 onClick={() => {
                   const searchParam = professional.domicilioLat && professional.domicilioLng 
                     ? `${professional.domicilioLat},${professional.domicilioLng}` 
@@ -1799,77 +1819,32 @@ export default function CheckoutFlow({
         />
       )}
       {showMockPaymentGateway && createdTurn && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          zIndex: 1100,
-          padding: 'var(--space-4)'
-        }}>
-          <div className="card" style={{
-            maxWidth: '480px',
-            width: '100%',
-            padding: 'var(--space-6)',
-            boxShadow: 'var(--shadow-xl)',
-            backgroundColor: '#ffffff',
-            borderRadius: 'var(--radius-lg)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--space-4)'
-          }}>
+        <div className="pago-simulado" role="dialog" aria-modal="true" aria-labelledby="pago-simulado-titulo">
+          <div className="pago-simulado__hoja">
             {/* Header style like Mercado Pago */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderBottom: '2px solid #009EE3', // Mercado Pago blue
-              paddingBottom: 'var(--space-3)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                <span style={{ fontWeight: 'bold', color: '#009EE3', fontSize: 'var(--text-lg)' }}>Mercado Pago</span>
-                <span className="badge badge--neutral" style={{ fontSize: '9px', backgroundColor: '#e5e7eb', color: '#4b5563' }}>SANDBOX / TEST</span>
-              </div>
+            <div className="pago-simulado__encabezado">
+              <span className="pago-simulado__mp">Mercado Pago</span>
+              <span className="badge badge--neutral">SANDBOX / TEST</span>
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
-              <h4 style={{ margin: 0, fontSize: 'var(--text-base)', fontWeight: 'bold' }}>Simulador de Pago de Turno</h4>
-              <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', lineHeight: '1.4' }}>
+            <div className="pago-simulado__intro">
+              <h4 id="pago-simulado-titulo">Simulador de Pago de Turno</h4>
+              <p>
                 Estás en modo de desarrollo local. Para facilitar las pruebas sin configurar cuentas reales ni túneles SSL (como ngrok), podés aprobar o rechazar el pago simulando la llamada del webhook de Mercado Pago de forma directa.
               </p>
             </div>
 
             {holdTimer !== null && (
-              <div style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                backgroundColor: holdTimer > 0 ? '#fffbe6' : '#fff2f0',
-                border: holdTimer > 0 ? '1px solid #ffe58f' : '1px solid #ffccc7',
-                borderRadius: 'var(--radius-md)', padding: '10px 14px', fontSize: '13px',
-                color: holdTimer > 0 ? '#ad7c11' : '#ff4d4f', fontWeight: 'bold'
-              }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}><Icon.Clock size={14} /> Reserva bloqueada por 5 minutos:</span>
-                <span style={{ fontSize: '15px', fontFamily: 'monospace' }}>
+              <div className={`pago-simulado__reloj${holdTimer > 0 ? '' : ' pago-simulado__reloj--vencido'}`}>
+                <span><Icon.Clock size={14} /> Reserva bloqueada por 5 minutos:</span>
+                <span className="pago-simulado__tiempo">
                   {holdTimer > 0 ? formatTimer(holdTimer) : '00:00 (Expirado)'}
                 </span>
               </div>
             )}
 
             {/* Turn details */}
-            <div style={{
-              backgroundColor: 'var(--neutral-50)',
-              padding: 'var(--space-4)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--color-border)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-2)',
-              fontSize: 'var(--text-xs)'
-            }}>
+            <div className="pago-simulado__detalle">
               <div><strong>Turno ID:</strong> #{createdTurn.turnoId}</div>
               <div><strong>Profesional:</strong> {professional.name}</div>
               <div><strong>Fecha:</strong> {createdTurn.fecha ? createdTurn.fecha.split('-').reverse().join('/') : ''} a las {createdTurn.horaInicio} hs</div>
@@ -1877,7 +1852,7 @@ export default function CheckoutFlow({
             </div>
 
             {/* Actions */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-4)' }}>
+            <div className="pago-simulado__acciones">
               <button
                 disabled={simulatingWebhook}
                 onClick={async () => {
@@ -1926,8 +1901,7 @@ export default function CheckoutFlow({
                     setSimulatingWebhook(false);
                   }
                 }}
-                className="btn btn--primary"
-                style={{ backgroundColor: 'var(--color-primary)', border: 'none', justifyContent: 'center' }}
+                className="btn btn--primary btn--bloque"
               >
                 {simulatingWebhook ? 'Simulando acreditación...' : 'Simular Pago Exitoso (Aprobar)'}
               </button>
@@ -1947,8 +1921,7 @@ export default function CheckoutFlow({
                   setPaymentStatus('error');
                   setErrorMessage("Pago rechazado por el usuario en la simulación.");
                 }}
-                className="btn btn--ghost"
-                style={{ color: 'var(--color-danger)', border: '1px solid var(--color-danger)', justifyContent: 'center' }}
+                className="btn btn--ghost btn--bloque pago-simulado__rechazar"
               >
                 Simular Pago Rechazado (Cancelar)
               </button>

@@ -443,18 +443,20 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
         </div>
 
         {ofreceAmbasModalidades && (
-          <div className="agenda-view-copy-row" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-3)' }}>
-            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+          <div className="agenda-view-copy-row">
+            <div className="segmentado" role="group" aria-label="Agenda">
               <button
                 type="button"
-                className={`btn btn--sm ${activeModalidad === 'PRESENCIAL' ? 'btn--primary' : 'btn--secondary'}`}
+                className="segmentado__opcion"
+                aria-pressed={activeModalidad === 'PRESENCIAL'}
                 onClick={() => setActiveModalidad('PRESENCIAL')}
               >
                 Presencial
               </button>
               <button
                 type="button"
-                className={`btn btn--sm ${activeModalidad === 'ONLINE' ? 'btn--primary' : 'btn--secondary'}`}
+                className="segmentado__opcion"
+                aria-pressed={activeModalidad === 'ONLINE'}
                 onClick={() => setActiveModalidad('ONLINE')}
               >
                 Online
@@ -508,7 +510,7 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
             />
           </div>
           <div className="agenda-view-row-inline">
-            <div className="agenda-view-field" style={{ flex: 1, marginBottom: 0 }}>
+            <div className="agenda-view-field agenda-view-field--crece">
               <label>Categoría</label>
               <div className="agenda-view-select-wrap">
                 <select value={newTaskCategory} onChange={(e: any) => setNewTaskCategory(e.target.value)}>

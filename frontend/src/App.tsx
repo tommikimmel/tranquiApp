@@ -1,4 +1,4 @@
-import { useState, useEffect, Suspense, lazy } from 'react'
+import { useState, useEffect, useRef, Suspense, lazy } from 'react'
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import './styles/index.css'
 import './styles/dashboard.css'
@@ -10,6 +10,7 @@ import './styles/dashboard.css'
 import LandingPage from './components/LandingPage'
 import CheckoutRoute from './components/CheckoutRoute'
 import Sidebar from './components/Sidebar'
+import { requisitosConfiguracionInicial } from './utils/configuracionInicial'
 import MPConnectBanner from './components/MPConnectBanner'
 import GoogleCalendarConnectBanner from './components/GoogleCalendarConnectBanner'
 import StatsOverview from './components/StatsOverview'
@@ -20,7 +21,10 @@ const PrescriptionView = lazy(() => import('./components/PrescriptionView'))
 const SettingsView = lazy(() => import('./components/SettingsView'))
 const FeesServicesView = lazy(() => import('./components/FeesServicesView'))
 const ChoosePlanView = lazy(() => import('./components/ChoosePlanView'))
+const BandaDemo = lazy(() => import('./demo/BandaDemo'))
 const DashboardHome = lazy(() => import('./components/DashboardHome'))
+const ConfiguracionInicial = lazy(() => import('./components/ConfiguracionInicial'))
+const TarjetaEnVerificacion = lazy(() => import('./components/TarjetaEnVerificacion'))
 const LoginPage = lazy(() => import('./components/LoginPage'))
 const PatientsView = lazy(() => import('./components/PatientsView'))
 const ClinicalHistoryView = lazy(() => import('./components/ClinicalHistoryView'))
@@ -44,7 +48,9 @@ import { Icon } from './components/Icon'
 import type { Appointment, ExternalEvent, NavSection } from './types/dashboard'
 import type { CheckoutTarget } from './types/checkout'
 import { getNotificationVisual, getDoctorSlug } from './utils/dashboardHelpers'
-import { getMissingRequirements } from './utils/medicoProfile'
+import { estaEnDemo } from './demo/modoDemo'
+import { DEMO_ACTIVA } from './constants/features'
+import EntrarDemo from './demo/EntrarDemo'
 
 // Mirrors the backend's SubscriptionAccessFilter check (status ACTIVE + currentPeriodEnd still
 // in the future) — the single source of truth for whether the dashboard should render or the
@@ -91,6 +97,9 @@ export default function App() {
   // API states
   const [currentUser, setCurrentUser] = useState<any>(null)
   const [medicoInfo, setMedicoInfo] = useState<any>(null)
+  const medicoInfoRef = useRef<Record<string, unknown> | null>(null)
+  const colaPerfilRef = useRef<Promise<void>>(Promise.resolve())
+  useEffect(() => { medicoInfoRef.current = medicoInfo }, [medicoInfo])
   const [todayAppointments, setTodayAppointments] = useState<any[]>([])
   const [allAppointments, setAllAppointments] = useState<any[]>([])
   const [externalEvents, setExternalEvents] = useState<ExternalEvent[]>([])
@@ -104,8 +113,6 @@ export default function App() {
   const [statsPeriod, setStatsPeriod] = useState<'DIARIO' | 'SEMANAL' | 'MENSUAL'>('MENSUAL')
   const [loadingDashboard, setLoadingDashboard] = useState(false)
   const [loadingSession, setLoadingSession] = useState(true)
-  const [showUnverifiedAlert, setShowUnverifiedAlert] = useState(true)
-  const [showDashboardAlertList, setShowDashboardAlertList] = useState(false)
   const [hasUnreadChats, setHasUnreadChats] = useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
@@ -127,13 +134,6 @@ export default function App() {
         .then((status) => setHasUnreadChats(!!status))
         .catch((err) => console.error("Error refreshing unread chats status:", err))
     }
-  }
-
-  const handleCloseUnverifiedAlert = () => {
-    setShowUnverifiedAlert(false)
-    setTimeout(() => {
-      setShowUnverifiedAlert(true)
-    }, 120000) // 2 minutes
   }
 
   // Check user session on app load (Recovery from localStorage)
@@ -168,7 +168,8 @@ export default function App() {
 
   // Route protection guard
   useEffect(() => {
-    if (loadingSession) return
+    // /demo entra solo a la demo, aunque haya una sesión real abierta.
+    if (loadingSession || location.pathname.startsWith('/demo')) return
 
     if (currentUser) {
       const isPro = currentUser.rol === 'PSIQUIATRA' || currentUser.rol === 'MEDICO' || currentUser.rol === 'ADMIN'
@@ -239,7 +240,13 @@ export default function App() {
         })
         .catch((err) => {
           console.error("Error al inicializar dashboard:", err)
+          // Sin olvidar al usuario, /login lo devolvía al panel y el panel a /login, sin fin y con cientos de pedidos.
+          setCurrentUser(null)
+          localStorage.removeItem('tranqui_user')
           navigate('/login', { replace: true })
+          showAlert(err instanceof Error && err.message === 'Unauthorized'
+            ? 'Tu sesión venció. Volvé a ingresar.'
+            : 'No pudimos cargar tu panel. Probá ingresar de nuevo en unos minutos.', 'error')
         })
         .finally(() => {
           setLoadingDashboard(false)
@@ -280,7 +287,8 @@ export default function App() {
     // Igual que el resto de la carga del dashboard: si el paywall todavía está bloqueando al
     // profesional (o no se terminó de chequear), /api/medicos/perfil devuelve 403 — evita
     // disparar ese fetch (y el 403 ruidoso en consola) hasta que subscriptionAccess === 'allowed'.
-    if (currentUser && currentUser.rol === 'PSIQUIATRA' && view === 'dashboard' && subscriptionAccess === 'allowed') {
+    // En la demo no hay avisos en vivo: nada se conecta al servidor.
+    if (!estaEnDemo() && currentUser && currentUser.rol === 'PSIQUIATRA' && view === 'dashboard' && subscriptionAccess === 'allowed') {
       const clients: Client[] = [];
       api.getPerfil().then((perfil) => {
         if (perfil && perfil.id) {
@@ -383,15 +391,25 @@ export default function App() {
   // values again — and worse, re-imported the saved availability slots against the stale
   // duración, silently dropping slots that no longer "fit" the mismatched grid. Routing the save
   // through here and updating medicoInfo keeps the two in sync.
-  const handleSaveAgendaConfig = async (config: { duracionTurnoMinutos: number; intervaloEntreTurnosMinutos: number }) => {
-    const updated = await api.actualizarConfigAgenda(config)
-    setMedicoInfo(updated)
+  // Un guardado del perfil por vez, en el orden en que se pidieron.
+  const guardarEnPerfil = (guardar: (perfil: Record<string, unknown> | null) => Promise<Record<string, unknown>>) => {
+    const turno = colaPerfilRef.current.then(async () => {
+      const updated = await guardar(medicoInfoRef.current)
+      medicoInfoRef.current = updated
+      setMedicoInfo(updated)
+    })
+    colaPerfilRef.current = turno.catch(() => { /* el error lo muestra quien guardó */ })
+    return turno
   }
 
-  const handleSaveSettings = async (data: any) => {
-    const updated = await api.actualizarPerfil(data)
-    setMedicoInfo(updated)
+  const handleSaveAgendaConfig = async (config: { duracionTurnoMinutos: number; intervaloEntreTurnosMinutos: number }) => {
+    await guardarEnPerfil(() => api.actualizarConfigAgenda(config))
   }
+
+  // Recibe solo lo que cambió: el PUT reemplaza el perfil entero, así que se completa con el último que
+  // devolvió el servidor y no con el que tenía la pantalla (Configuración y Honorarios se pisaban).
+  const handleSaveSettings = (cambios: Record<string, unknown>) =>
+    guardarEnPerfil((perfil) => api.actualizarPerfil({ ...perfil, ...cambios }))
 
   const handleSendPrescription = async (data: any) => {
     await api.enviarReceta(data)
@@ -625,16 +643,38 @@ export default function App() {
   const renderContent = () => {
     if (loadingDashboard) {
       return (
-        <div style={{ textAlign: 'center', padding: 'var(--space-20)' }}>
-          <div className="checkout-spinner" style={{ margin: '0 auto var(--space-4)' }} />
-          <p style={{ color: 'var(--color-text-secondary)' }}>Cargando panel de control...</p>
+        <div className="panel-cargando" role="status">
+          <div className="checkout-spinner" />
+          <p>Cargando panel de control...</p>
         </div>
       )
     }
 
     switch (activeNav) {
-      case 'dashboard': 
+      case 'dashboard': {
+        // Configuración inicial obligatoria: hasta que no esté todo lo necesario para recibir turnos,
+        // Inicio es la configuración (docs/specs/2026-12-22-configuracion-inicial-obligatoria.md).
+        const configuracion = requisitosConfiguracionInicial(medicoInfo, {
+          disponibilidad: { ONLINE: availabilityOnline, PRESENCIAL: availabilityPresencial },
+          mpConectado: mpConnected,
+          mpHabilitado: mpEnabled,
+        })
+        if (medicoInfo && !configuracion.completa) {
+          return (
+            <ConfiguracionInicial
+              medicoInfo={medicoInfo}
+              disponibilidad={{ ONLINE: availabilityOnline, PRESENCIAL: availabilityPresencial }}
+              mpConectado={mpConnected}
+              mpHabilitado={mpEnabled}
+              onGuardarPerfil={handleSaveSettings}
+              onGuardarDisponibilidad={handleSaveAvailability}
+              onConectarMp={handleConnect}
+            />
+          )
+        }
         return (
+          <>
+          {medicoInfo && !medicoInfo.verificadoAdmin && <TarjetaEnVerificacion />}
           <DashboardHome
             mpConnected={mpConnected}
             mpEnabled={mpEnabled}
@@ -657,7 +697,9 @@ export default function App() {
             medicoInfo={medicoInfo}
             onNavigate={(section, state) => navigate('/panel/' + section, { state })}
           />
+          </>
         )
+      }
       case 'agenda':
         return (
           <AgendaView
@@ -679,7 +721,7 @@ export default function App() {
           return (
             <div className="card">
               <div className="card__header"><h2 className="card__title">Recetas Electrónicas</h2></div>
-              <p style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+              <p className="card__texto">
                 Tu plan actual no incluye recetas electrónicas. Esta función es parte del plan Clínico, para psiquiatras y médicos.
               </p>
             </div>
@@ -691,17 +733,11 @@ export default function App() {
         return (
           <div className="card">
             <div className="card__header"><h2 className="card__title">Recetas Electrónicas</h2></div>
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-3) var(--space-4)',
-              backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 'var(--radius-md)', color: '#92400E',
-            }}>
-              <span style={{
-                fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.03em',
-                background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: '999px', padding: '3px 9px', flexShrink: 0,
-              }}>
+            <div className="aviso-panel aviso-panel--ambar">
+              <span className="pildora pildora--ambar">
                 Próximamente
               </span>
-              <span style={{ fontSize: 'var(--text-xs)' }}>
+              <span className="aviso-panel__texto">
                 Estamos terminando la integración oficial con QBI2/Innovamed para la emisión de recetas electrónicas con validez legal.
               </span>
             </div>
@@ -712,7 +748,7 @@ export default function App() {
       case 'payments': return (
         <div className="card">
           <div className="card__header"><h2 className="card__title">Cobros y liquidaciones</h2></div>
-          <p style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>Próximamente — historial de pagos recibidos (Tranqui es 100% libre de comisiones).</p>
+          <p className="card__texto">Próximamente — historial de pagos recibidos (Tranqui es 100% libre de comisiones).</p>
         </div>
       )
       case 'honorarios':
@@ -742,7 +778,6 @@ export default function App() {
 
   const isPro = currentUser && (currentUser.rol === 'PSIQUIATRA' || currentUser.rol === 'MEDICO')
   const unreadCount = notifications.filter(n => !n.leido).length
-  const showBanner = view === 'dashboard' && medicoInfo && !medicoInfo.verificado && showUnverifiedAlert;
 
   // Aviso (no bloqueante) de vencimiento próximo — el bloqueo real ya lo maneja
   // subscriptionAccess/SubscriptionAccessFilter; esto es solo para avisar con anticipación.
@@ -754,6 +789,7 @@ export default function App() {
     <LandingPage
       currentUser={currentUser}
       onNavigateToDashboard={() => navigate('/login')}
+      onCrearCuenta={() => navigate('/login?registro')}
       onBook={handleBook}
       onLogout={handleLogout}
       onGoToDashboard={() => navigate('/panel')}
@@ -761,156 +797,9 @@ export default function App() {
   )
 
   const proDashboardElement = (
+    <>
+    {estaEnDemo() && <Suspense fallback={null}><BandaDemo /></Suspense>}
     <div className="dashboard-layout">
-      {showBanner && (
-        <>
-          <style>{`
-            @keyframes slideDownAlert {
-              from {
-                transform: translate(-50%, -100%);
-                opacity: 0;
-              }
-              to {
-                transform: translate(-50%, 0);
-                opacity: 1;
-              }
-            }
-          `}</style>
-          <div style={{
-            position: 'fixed',
-            top: '20px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            zIndex: 10000,
-            background: 'linear-gradient(135deg, rgba(255, 246, 232, 0.96) 0%, rgba(255, 255, 255, 0.98) 100%)',
-            backdropFilter: 'blur(16px) saturate(180%)',
-            border: '1px solid rgba(201, 138, 27, 0.3)',
-            borderRadius: 'var(--radius-lg)',
-            padding: 'var(--space-4) var(--space-5)',
-            color: 'var(--color-text-primary)',
-            boxShadow: '0 16px 36px -6px rgba(201, 138, 27, 0.15), 0 4px 12px rgba(0, 0, 0, 0.04)',
-            maxWidth: '540px',
-            width: '92%',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--space-3)',
-            animation: 'slideDownAlert 0.35s cubic-bezier(0.16, 1, 0.3, 1) both'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '10px',
-                  backgroundColor: 'var(--color-warning)',
-                  color: '#ffffff',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 4px 12px rgba(201, 138, 27, 0.3)',
-                  flexShrink: 0
-                }}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: '16px', height: '16px' }}>
-                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                    <line x1="12" y1="9" x2="12" y2="13" />
-                    <line x1="12" y1="17" x2="12.01" y2="17" />
-                  </svg>
-                </div>
-                <div>
-                  <h4 style={{ fontFamily: 'var(--font-heading)', fontSize: 'var(--text-sm)', fontWeight: 'var(--font-weight-bold)', color: '#92400e', margin: 0 }}>Verificación de perfil pendiente</h4>
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <button
-                  onClick={() => setShowDashboardAlertList(!showDashboardAlertList)}
-                  style={{
-                    background: 'rgba(201, 138, 27, 0.1)',
-                    border: '1px solid rgba(201, 138, 27, 0.25)',
-                    color: '#92400e',
-                    fontSize: '11.5px',
-                    fontWeight: '600',
-                    padding: '4px 10px',
-                    borderRadius: 'var(--radius-full)',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    transition: 'all 0.2s'
-                  }}
-                >
-                  {showDashboardAlertList ? 'Ocultar' : 'Ver qué falta'}
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: '10px', height: '10px', transform: showDashboardAlertList ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
-                <button 
-                  onClick={handleCloseUnverifiedAlert}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--neutral-500)',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    borderRadius: '50%',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    transition: 'background-color 0.2s',
-                    flexShrink: 0
-                  }}
-                  title="Cerrar aviso"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: '14px', height: '14px' }}>
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            
-            <div style={{ fontSize: '13px', color: 'var(--color-text-secondary)', lineHeight: '1.45', fontFamily: 'var(--font-body)' }}>
-              Completá tu perfil para aparecer en el buscador de pacientes y recibir reservas de turnos.
-            </div>
-
-            {showDashboardAlertList && (
-              <div style={{ 
-                display: 'flex', 
-                flexDirection: 'column', 
-                gap: '5px', 
-                backgroundColor: 'var(--color-surface)', 
-                border: '1px solid var(--color-border)',
-                borderRadius: '8px',
-                padding: '10px 12px',
-                animation: 'fadeIn 0.2s ease-out'
-              }}>
-                {getMissingRequirements(medicoInfo, mpConnected, mpEnabled).map((req, idx) => (
-                  <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--color-text-primary)' }}>
-                    <span style={{ width: '4px', height: '4px', borderRadius: '50%', backgroundColor: 'var(--color-warning)', flexShrink: 0 }} />
-                    <span>{req}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '2px' }}>
-              <button
-                onClick={() => {
-                  navigate('/panel/settings')
-                  window.scrollTo({ top: 0, behavior: 'smooth' })
-                }}
-                className="btn btn--primary btn--sm"
-                style={{ 
-                  padding: '4px 10px',
-                  fontSize: '11px',
-                  fontWeight: '600'
-                }}
-              >
-                Configurar Perfil
-              </button>
-            </div>
-          </div>
-        </>
-      )}
       <Sidebar
         activeNav={activeNav}
         onNavChange={(section) => navigate('/panel/' + section)}
@@ -922,7 +811,7 @@ export default function App() {
       />
 
       <header className="dashboard-header" role="banner">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <div className="dashboard-header__inicio">
           <button
             className="btn btn--icon btn--ghost dashboard-mobile-nav-toggle"
             onClick={() => setMobileSidebarOpen(!mobileSidebarOpen)}
@@ -937,10 +826,10 @@ export default function App() {
           <h1 className="dashboard-header__title">{pageTitle[activeNav]}</h1>
         </div>
 
-        <div className="dashboard-header__actions" style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <div className="dashboard-header__actions">
           
           {/* Interactive Notifications Bell */}
-          <div style={{ position: 'relative' }}>
+          <div className="notificaciones">
             <button
               className="btn btn--ghost btn--sm dashboard-header__action-btn"
               onClick={() => {
@@ -951,77 +840,40 @@ export default function App() {
                 }
               }}
               aria-label="Notificaciones"
-              style={{ position: 'relative' }}
+              aria-expanded={showNotifications}
             >
               <Icon.Bell hasUnread={unreadCount > 0} />
               <span className="dashboard-header__action-label">Notificaciones</span>
               {unreadCount > 0 && (
-                <span style={{
-                  backgroundColor: 'var(--color-error)',
-                  color: 'white',
-                  borderRadius: '999px',
-                  padding: '2px 6px',
-                  fontSize: '10px',
-                  fontWeight: 'bold',
-                  lineHeight: 1
-                }}>
+                <span className="contador-rojo">
                   {unreadCount}
                 </span>
               )}
             </button>
 
             {showNotifications && (
-              <div className="card" style={{
-                position: 'absolute',
-                top: '48px',
-                right: '0',
-                width: '320px',
-                maxHeight: '400px',
-                overflowY: 'auto',
-                zIndex: 1000,
-                boxShadow: 'var(--shadow-lg)',
-                border: '1px solid var(--color-border)',
-                padding: 'var(--space-3)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 'var(--space-2)'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', paddingBottom: 'var(--space-2)' }}>
-                  <strong style={{ fontSize: 'var(--text-sm)' }}>Historial de Notificaciones</strong>
+              <div className="notificaciones__panel">
+                <div className="notificaciones__cabecera">
+                  <strong>Historial de Notificaciones</strong>
                 </div>
 
                 {notifications.length === 0 ? (
-                  <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', textAlign: 'center', padding: 'var(--space-4)' }}>
+                  <p className="notificaciones__vacio">
                     No tenés notificaciones.
                   </p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+                  <div className="notificaciones__lista">
                     {notifications.map((n) => {
                       const { Icon: NotifIcon, color: notifColor } = getNotificationVisual(n.tipo)
                       return (
-                        <div key={n.id} style={{
-                          padding: 'var(--space-3)',
-                          borderRadius: 'var(--radius-md)',
-                          backgroundColor: n.leido ? '#ffffff' : '#f0fdf4',
-                          borderTop: '1px solid var(--color-border)',
-                          borderRight: '1px solid var(--color-border)',
-                          borderBottom: '1px solid var(--color-border)',
-                          borderLeft: `4px solid ${n.leido ? 'var(--color-border)' : notifColor}`,
-                          fontSize: '11px',
-                          transition: 'all 0.2s',
-                          color: 'var(--color-text-primary)',
-                          boxShadow: 'var(--shadow-xs)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '2px'
-                        }}>
-                          <div style={{ fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '6px', color: n.leido ? 'var(--color-text-secondary)' : 'var(--color-primary)' }}>
-                            <span style={{ color: notifColor, display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                        <div key={n.id} className={`notificacion${n.leido ? '' : ' notificacion--nueva'}`}>
+                          <div className="notificacion__titulo">
+                            <span className="notificacion__icono" style={{ color: notifColor }}>
                               <NotifIcon size={14} />
                             </span>
                             {n.titulo}
                           </div>
-                          <div style={{ color: 'var(--color-text-secondary)', fontSize: '10px' }}>
+                          <div className="notificacion__mensaje">
                             {n.mensaje}
                           </div>
                         </div>
@@ -1064,8 +916,7 @@ export default function App() {
               <img
                 src={medicoInfo.fotoUrl}
                 alt={medicoInfo.name}
-                className="sidebar__avatar"
-                style={{ cursor: 'pointer', objectFit: 'cover', border: '1.5px solid var(--color-border)', width: '34px', height: '34px', borderRadius: '50%' }}
+                className="sidebar__avatar dashboard-header__avatar dashboard-header__avatar--foto"
                 aria-label="Ir a Configuración"
                 role="button"
                 tabIndex={0}
@@ -1074,11 +925,10 @@ export default function App() {
               />
             ) : (
               <div
-                className="sidebar__avatar"
                 aria-label="Ir a Configuración"
                 role="button"
                 tabIndex={0}
-                style={{ cursor: 'pointer', width: '34px', height: '34px' }}
+                className="sidebar__avatar dashboard-header__avatar"
                 onClick={() => navigate('/panel/settings')}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate('/panel/settings'); } }}
               >
@@ -1112,30 +962,14 @@ export default function App() {
         </Suspense>
       )}
 
-      <main 
-        className="dashboard-main" 
-        role="main" 
+      <main
+        className={`dashboard-main${activeNav === 'patients' ? ' dashboard-main--pacientes' : ''}`}
+        role="main"
         id="main-content"
-        style={activeNav === 'patients' ? { 
-          overflow: 'hidden', 
-          height: 'calc(100vh - var(--header-height))', 
-          maxHeight: 'calc(100vh - var(--header-height))', 
-          display: 'flex', 
-          flexDirection: 'column', 
-          padding: 'var(--space-6)' 
-        } : {}}
       >
         {showExpiryWarning && (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 'var(--space-3)',
-            padding: 'var(--space-3) var(--space-4)', marginBottom: 'var(--space-4)',
-            backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: 'var(--radius-md)',
-            color: '#78350f', fontSize: 'var(--text-sm)'
-          }}>
-            <div style={{
-              width: '28px', height: '28px', borderRadius: '50%', backgroundColor: '#fef3c7',
-              color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0
-            }}>
+          <div className="aviso-panel aviso-panel--ambar" role="status">
+            <div className="aviso-panel__icono">
               <Icon.AlertTriangle size={16} />
             </div>
             <div>
@@ -1153,74 +987,30 @@ export default function App() {
       </main>
 
       {newPatientAlert && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          animation: 'fadeIn 0.2s ease-out'
-        }}>
-          <div className="card" style={{
-            maxWidth: '400px',
-            width: '90%',
-            padding: 'var(--space-6)',
-            textAlign: 'center',
-            boxShadow: 'var(--shadow-lg)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-lg)',
-            backgroundColor: 'var(--color-surface)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 'var(--space-4)'
-          }}>
-            <div style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '50%',
-              backgroundColor: newPatientAlert.tipo === 'CANCELADO' ? '#fee2e2' : '#d1fae5',
-              color: newPatientAlert.tipo === 'CANCELADO' ? 'var(--color-danger, #dc2626)' : 'var(--color-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
+        <div className="dialogo-fondo">
+          <div className="dialogo" role="alertdialog" aria-modal="true">
+            <div className={`dialogo__icono ${newPatientAlert.tipo === 'CANCELADO' ? 'dialogo__icono--peligro' : 'dialogo__icono--exito'}`}>
               {newPatientAlert.tipo === 'CANCELADO' ? (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: 24, height: 24 }}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="24" height="24" aria-hidden="true">
                   <circle cx="12" cy="12" r="9" /><path d="M15 9l-6 6M9 9l6 6" />
                 </svg>
               ) : (
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: 24, height: 24 }}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="24" height="24" aria-hidden="true">
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" />
                 </svg>
               )}
             </div>
-            <h3 style={{
-              fontFamily: 'var(--font-heading)',
-              fontSize: 'var(--text-lg)',
-              fontWeight: 'var(--font-weight-bold)',
-              color: 'var(--color-text-primary)',
-              margin: 0
-            }}>
+            <h3 className="dialogo__titulo">
               {newPatientAlert.tipo === 'CANCELADO' ? 'Turno Cancelado' : '¡Nuevo Paciente Registrado!'}
             </h3>
-            <p style={{
-              fontSize: 'var(--text-sm)',
-              color: 'var(--color-text-secondary)',
-              lineHeight: 'var(--line-height-relaxed)',
-              margin: 0
-            }}>
+            <p className="dialogo__texto">
               {newPatientAlert.tipo === 'CANCELADO'
                 ? <>El paciente <strong>{newPatientAlert.nombre}</strong> canceló su turno.</>
                 : <>El paciente <strong>{newPatientAlert.nombre}</strong> ha reservado un nuevo turno y el pago ha sido aprobado correctamente.</>}
             </p>
             <button
-              className="btn btn--primary"
+              className="btn btn--primary btn--bloque dialogo__accion"
               onClick={() => setNewPatientAlert(null)}
-              style={{ width: '100%', marginTop: 'var(--space-2)' }}
             >
               Entendido
             </button>
@@ -1229,75 +1019,30 @@ export default function App() {
       )}
 
       {cancelConfirm && (
-        <div style={{
-          position: 'fixed',
-          top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.5)',
-          backdropFilter: 'blur(4px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          animation: 'fadeIn 0.2s ease-out'
-        }}>
-          <div className="card" style={{
-            maxWidth: '400px',
-            width: '90%',
-            padding: 'var(--space-6)',
-            textAlign: 'center',
-            boxShadow: 'var(--shadow-lg)',
-            border: '1px solid var(--color-border)',
-            borderRadius: 'var(--radius-lg)',
-            backgroundColor: 'var(--color-surface)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 'var(--space-4)'
-          }}>
-            <div style={{
-              width: '48px',
-              height: '48px',
-              borderRadius: '50%',
-              backgroundColor: '#fee2e2',
-              color: 'var(--color-danger, #dc2626)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: 24, height: 24 }}>
+        <div className="dialogo-fondo">
+          <div className="dialogo" role="alertdialog" aria-modal="true">
+            <div className="dialogo__icono dialogo__icono--peligro">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="24" height="24" aria-hidden="true">
                 <circle cx="12" cy="12" r="9" /><path d="M15 9l-6 6M9 9l6 6" />
               </svg>
             </div>
-            <h3 style={{
-              fontFamily: 'var(--font-heading)',
-              fontSize: 'var(--text-lg)',
-              fontWeight: 'var(--font-weight-bold)',
-              color: 'var(--color-text-primary)',
-              margin: 0
-            }}>
+            <h3 className="dialogo__titulo">
               ¿Cancelar este turno?
             </h3>
-            <p style={{
-              fontSize: 'var(--text-sm)',
-              color: 'var(--color-text-secondary)',
-              lineHeight: 'var(--line-height-relaxed)',
-              margin: 0
-            }}>
+            <p className="dialogo__texto">
               Esta acción no se puede deshacer y se le va a avisar al paciente.
               {cancelConfirm.refundNote && <><br /><br />{cancelConfirm.refundNote}</>}
             </p>
-            <div style={{ display: 'flex', gap: 'var(--space-3)', width: '100%', marginTop: 'var(--space-2)' }}>
+            <div className="dialogo__acciones">
               <button
                 className="btn btn--secondary"
                 onClick={() => setCancelConfirm(null)}
-                style={{ flex: 1 }}
               >
                 Volver
               </button>
               <button
-                className="btn btn--primary"
+                className="btn btn--danger"
                 onClick={confirmCancelAppointment}
-                style={{ flex: 1, backgroundColor: 'var(--color-danger, #dc2626)', borderColor: 'var(--color-danger, #dc2626)' }}
               >
                 Cancelar turno
               </button>
@@ -1306,11 +1051,12 @@ export default function App() {
         </div>
       )}
     </div>
+    </>
   )
 
   return (
     <Suspense fallback={
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh' }}>
+      <div className="app-suspense">
         <div className="app-suspense-spinner" />
       </div>
     }>
@@ -1335,6 +1081,8 @@ export default function App() {
         <Route path="/reserva/:proId" element={<CheckoutRoute currentUser={currentUser} loadingSession={loadingSession} />} />
         <Route path="/privacidad" element={<PrivacyPolicyPage currentUser={currentUser} />} />
         <Route path="/terminos" element={<TermsPage currentUser={currentUser} />} />
+        {DEMO_ACTIVA && <Route path="/demo" element={<EntrarDemo />} />}
+        {DEMO_ACTIVA && <Route path="/demo/nueva" element={<EntrarDemo escenario="nueva" />} />}
         <Route
           path="/mi-cuenta"
           element={

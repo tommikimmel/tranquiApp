@@ -51,6 +51,25 @@ class LocalDemoSeederTest {
         }
     }
 
+    // El stack local: los servicios copian del monolito, así que tiene que haber algo para copiar.
+    @Nested
+    @SpringBootTest(properties = {"app.demo-data=true", "identidad.externo=true", "suscripciones.externo=true"})
+    @ActiveProfiles("local")
+    @Transactional
+    class PerfilLocalConServiciosExternos {
+        @Autowired
+        UsuarioRepository usuarioRepository;
+        @Autowired
+        SubscriptionRepository subscriptionRepository;
+
+        @Test
+        void siembraIgualLasCuentasYSusSuscripciones() {
+            assertTrue(usuarioRepository.findByEmail(LocalDemoSeeder.MARCADOR).isPresent());
+            assertEquals(4, subscriptionRepository.findAll().stream()
+                    .filter(s -> s.getProfessional().getEmail().endsWith("@demo.tranqui")).count());
+        }
+    }
+
     @Nested
     @SpringBootTest(properties = "app.demo-data=true")
     @ActiveProfiles("local")

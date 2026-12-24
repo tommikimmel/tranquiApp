@@ -27,24 +27,9 @@ export default function PatientDirectorySidebar({
   unreadCounts?: Record<number, number>
 }) {
   return (
-    <div style={{
-      borderRight: '1px solid var(--color-border)',
-      display: 'flex',
-      flexDirection: 'column',
-      height: '100%'
-    }}>
-      <div style={{
-        padding: 'var(--space-4) var(--space-5)',
-        borderBottom: '1px solid var(--color-border)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-3)'
-      }}>
-        <div style={{
-          fontWeight: 'var(--font-weight-bold)',
-          fontSize: 'var(--text-base)',
-          color: 'var(--color-text-primary)'
-        }}>
+    <div className="directorio">
+      <div className="directorio__cabecera">
+        <div className="directorio__titulo">
           {title}
         </div>
         <input
@@ -53,26 +38,18 @@ export default function PatientDirectorySidebar({
           placeholder={searchPlaceholder}
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
-          style={{
-            width: '100%',
-            padding: 'var(--space-2) var(--space-3)',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--color-border)',
-            fontSize: 'var(--text-xs)',
-            outline: 'none',
-            fontFamily: 'var(--font-body)'
-          }}
+          aria-label={searchPlaceholder}
         />
       </div>
 
-      <div style={{ flex: 1, overflowY: 'auto' }}>
+      <div className="directorio__lista">
         {loadingPatients ? (
-          <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-            <div className="checkout-spinner" style={{ margin: '0 auto var(--space-2)' }} />
+          <div className="directorio__estado" role="status">
+            <div className="checkout-spinner" />
             Cargando pacientes...
           </div>
         ) : filteredPatients.length === 0 ? (
-          <div style={{ padding: 'var(--space-6)', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+          <div className="directorio__estado">
             No se encontraron pacientes.
           </div>
         ) : (
@@ -82,98 +59,45 @@ export default function PatientDirectorySidebar({
             const unread = unreadCounts?.[patient.id] || 0
 
             return (
-              <div
+              <button
+                type="button"
                 key={patient.id}
                 onClick={() => onSelectPatient(patient)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 'var(--space-3)',
-                  padding: 'var(--space-3) var(--space-4)',
-                  cursor: 'pointer',
-                  borderTop: '1px solid var(--color-border)',
-                  borderRight: '1px solid var(--color-border)',
-                  borderBottom: '1px solid var(--color-border)',
-                  borderLeft: isSelected
-                    ? '4px solid var(--color-primary)'
-                    : isHighPriority
-                      ? '4px solid #f59e0b'
-                      : '1px solid var(--color-border)',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: isSelected ? 'var(--green-50)' : '#ffffff',
-                  transition: 'all 0.2s',
-                  position: 'relative',
-                  margin: 'var(--space-2) var(--space-3)',
-                  boxShadow: isSelected ? 'var(--shadow-sm)' : 'none'
-                }}
+                aria-pressed={isSelected}
+                className={`directorio__fila${isSelected ? ' directorio__fila--activa' : ''}`}
               >
-                <div style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '50%',
-                  backgroundColor: isHighPriority ? '#fef3c7' : 'var(--neutral-100)',
-                  color: isHighPriority ? 'var(--color-warning)' : 'var(--color-text-secondary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 'var(--font-weight-semi)',
-                  fontSize: 'var(--text-xs)',
-                  border: '1px solid var(--color-border)'
-                }}>
+                <div className={`directorio__avatar${isHighPriority ? ' directorio__avatar--urgente' : ''}`}>
                   {getInitials(patient.nombre)}
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{
-                    fontSize: 'var(--text-sm)',
-                    fontWeight: 'var(--font-weight-semi)',
-                    color: 'var(--color-text-primary)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}>
-                    <span>{patient.nombre}</span>
+                <div className="directorio__info">
+                  <div className="directorio__nombre-fila">
+                    <span className="directorio__nombre">{patient.nombre}</span>
                     {unread > 0 && (
-                      <span style={{
-                        backgroundColor: 'var(--color-error)',
-                        color: 'white',
-                        borderRadius: '50%',
-                        width: '18px',
-                        height: '18px',
-                        fontSize: '9px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontWeight: 'bold',
-                        marginLeft: '4px',
-                        flexShrink: 0
-                      }}>
+                      <span className="contador-rojo">
                         {unread}
                       </span>
                     )}
                   </div>
-                  <div style={{ display: 'flex', gap: '4px', alignItems: 'center', marginTop: '2px', flexWrap: 'wrap' }}>
+                  <div className="directorio__meta">
                     {patient.sinTurno && (
-                      <span className="badge badge--neutral" style={{ fontSize: '8.5px', padding: '1px 5px', backgroundColor: '#e2e8f0', color: '#475569', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ width: 9, height: 9 }}>
+                      <span className="pildora">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="10" height="10" aria-hidden="true">
                           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                         </svg>
                         Sin Turno
                       </span>
                     )}
                     {isHighPriority && (
-                      <span className="badge badge--warning" style={{ fontSize: '8px', padding: '0px 3px' }}>
+                      <span className="pildora pildora--rojo">
                         Urgente
                       </span>
                     )}
-                    <span style={{ fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+                    <span className="directorio__ultima">
                       Última: {patient.ultimaVisita || 'Ninguna'}
                     </span>
                   </div>
                 </div>
-              </div>
+              </button>
             )
           })
         )}
