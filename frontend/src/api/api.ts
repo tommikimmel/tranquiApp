@@ -214,6 +214,18 @@ export const api = {
 
   // Admin APIs
   getAdminUsers: () => apiFetch('/admin/users'),
+  getAdminUsersPagina: (filtros: {
+    buscar?: string
+    rol?: string
+    estado?: string
+    orden: 'usuario' | 'email' | 'registro'
+    direccion: 'asc' | 'desc'
+    pagina: number
+    tamano: number
+  }) => apiFetch('/admin/users/pagina?' + new URLSearchParams(
+    Object.entries(filtros).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])
+  )),
+  getAdminUsersResumen: () => apiFetch('/admin/users/resumen'),
   updateUserRol: (id: number | string, rol: string) => 
     apiFetch(`/admin/users/${id}/rol`, { method: 'PUT', body: { rol } as any }),
   verifyProfessional: (id: number | string) => 

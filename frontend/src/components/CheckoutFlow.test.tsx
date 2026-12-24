@@ -36,8 +36,6 @@ function baseProfessional(overrides: Record<string, unknown> = {}) {
     specialty: 'Psiquiatría',
     matricula: 'MP1234',
     price: 20000,
-    nextSlot: '10:00',
-    nextSlotDay: 'Hoy',
     ofreceOnline: true,
     ofrecePresencial: false,
     ...overrides,

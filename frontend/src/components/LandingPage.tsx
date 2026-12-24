@@ -180,8 +180,6 @@ interface Professional {
   tags: string[]
   price: number
   tariffs: Tariff[]
-  nextSlot: string
-  nextSlotDay: string
   fotoUrl?: string
   online: boolean
   color: string
@@ -334,9 +332,6 @@ function ProCard({ pro, onBook, onChat, currentUser, availabilityDateLabel, avai
           <div className="doc-tags">
             {pro.ofreceOnline && <span className="tag online">Online</span>}
             {pro.ofrecePresencial && <span className="tag presencial">Presencial</span>}
-            {pro.nextSlot && (
-              <span className="tag next">Próximo turno: {pro.nextSlotDay.toLowerCase()} {pro.nextSlot} hs</span>
-            )}
           </div>
 
           {(pro.telefono || pro.emailContacto) && (
@@ -637,8 +632,6 @@ interface BookTarget {
   specialty: string
   matricula: string
   price: number
-  nextSlot: string
-  nextSlotDay: string
   fotoUrl?: string
   telefono?: string
   emailContacto?: string
@@ -862,8 +855,6 @@ export default function LandingPage({
         const mapped = res.map((m: any) => ({
           ...m,
           id: String(m.id),
-          nextSlot: m.nextSlot || "16:00",
-          nextSlotDay: m.nextSlotDay || "Hoy",
           online: m.online !== undefined ? m.online : true,
           ofreceOnline: m.ofreceOnline !== undefined ? m.ofreceOnline : true,
           ofrecePresencial: m.ofrecePresencial !== undefined ? m.ofrecePresencial : false,
@@ -1027,8 +1018,6 @@ export default function LandingPage({
         specialty: pro.specialty,
         matricula: pro.matricula,
         price: pro.price,
-        nextSlot: pro.nextSlot,
-        nextSlotDay: pro.nextSlotDay,
         fotoUrl: pro.fotoUrl,
         domicilioAtencion: pro.domicilioAtencion,
         domicilioLat: pro.domicilioLat,

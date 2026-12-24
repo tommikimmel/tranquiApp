@@ -32,6 +32,19 @@ const AREAS: Array<[RegExp, string]> = [
 ]
 const nombreArea = (interno: string) => AREAS.find(([patron]) => patron.test(interno.toLowerCase()))?.[1] ?? interno
 
+// Para qué sirve cada parte, y qué áreas atiende además de la propia.
+const PARTES: Record<string, { hace: string; incluye?: string }> = {
+  'Entrada a la plataforma': { hace: 'Recibe todo lo que hacen las personas en la app' },
+  'Sistema central': { hace: 'Funciones que todavía no se separaron' },
+  'Cuentas e ingreso': { hace: 'Registro, inicio de sesión y tickets de soporte' },
+  'Perfiles profesionales': { hace: 'Buscador, perfiles e historia clínica', incluye: 'Historia clínica' },
+  'Turnos y agenda': { hace: 'Reservas, horarios y cancelaciones' },
+  'Pagos': { hace: 'Cobro de sesiones y suscripciones', incluye: 'Suscripciones' },
+  'Mensajes': { hace: 'Chat entre profesionales y pacientes' },
+  'Avisos y correos': { hace: 'Mails y notificaciones' },
+  'Google Calendar': { hace: 'Sincroniza la agenda con Google' },
+}
+
 type Combinar = (a: number, b: number) => number
 const sumar: Combinar = (a, b) => a + b
 
@@ -63,9 +76,11 @@ const ultimo = (puntos?: PuntoMetrica[]) => (puntos?.length ? puntos[puntos.leng
 const maximo = (puntos?: PuntoMetrica[]) => (puntos?.length ? Math.max(...puntos.map(p => p.valor)) : 0)
 const promedio = (puntos?: PuntoMetrica[]) => (puntos?.length ? puntos.reduce((total, p) => total + p.valor, 0) / puntos.length : 0)
 const numero = (valor: number, decimales = 0) => valor.toLocaleString('es-AR', { maximumFractionDigits: decimales })
+const porMinuto = (valor: number) => (valor < 0.1 ? 'menos de 0,1' : `hasta ${numero(valor, 1)}`)
 const segundos = (ms: number) => (ms < 100 ? 'menos de 0,1 s' : `${numero(ms / 1000, 1)} s`)
 
 type Tono = 'ok' | 'alerta' | 'peligro' | 'neutro'
+const tonoUso = (uso: number): Tono => (uso >= 85 ? 'peligro' : uso >= 70 ? 'alerta' : 'ok')
 
 function Tarjeta({ titulo, valor, detalle, tono = 'neutro', uso }: { titulo: string; valor: string; detalle: string; tono?: Tono; uso?: number | null }) {
   return (
@@ -383,8 +398,21 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
 
   const usoTarjeta = (titulo: string, uso: number | null, detalle: string) => (
     <Tarjeta titulo={titulo} valor={uso === null ? 'Sin datos' : `${numero(uso)} %`} uso={uso}
-      tono={uso === null ? 'neutro' : uso >= 85 ? 'peligro' : uso >= 70 ? 'alerta' : 'ok'}
+      tono={uso === null ? 'neutro' : tonoUso(uso)}
       detalle={uso === null ? 'Todavía no hay mediciones' : detalle} />
+  )
+  const avisos: { valor: string; tono: Tono } = sinEntregar === null ? { valor: 'Sin datos', tono: 'neutro' }
+    : sinEntregar > 0 ? { valor: `${sinEntregar} sin entregar`, tono: 'peligro' }
+      : demorados > 0 ? { valor: `${numero(demorados)} con demora`, tono: 'alerta' } : { valor: 'Al día', tono: 'ok' }
+  const tarjetaPartes = (
+    <div className="card obs-tarjeta obs-resumen__ancha">
+      <div className="obs-tarjeta__titulo">Partes de la plataforma</div>
+      <div className={`obs-tarjeta__valor obs-tarjeta__valor--${!medidos.length ? 'neutro' : conProblemas.length ? 'peligro' : 'ok'}`}>
+        {medidos.length ? `${medidos.length - conProblemas.length} de ${medidos.length}` : 'Sin datos'}
+      </div>
+      <div className="obs-tarjeta__detalle">{medidos.length ? 'funcionando' : 'No pudimos consultar su estado'}</div>
+      <div className="obs-lista__fila obs-resumen__pie"><span>Avisos entre partes</span><strong className={`obs-tarjeta__valor--${avisos.tono}`}>{avisos.valor}</strong></div>
+    </div>
   )
   const tarjetaServicios = (
     <Tarjeta titulo="Partes de la plataforma" valor={medidos.length ? `${medidos.length - conProblemas.length} de ${medidos.length}` : 'Sin datos'}
@@ -398,7 +426,7 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
   const tarjetaFallas = (
     <Tarjeta titulo="Fallas de la app" valor={pedidos === null ? 'Sin datos' : picoFallas > 0 ? 'Hubo fallas' : 'Ninguna'}
       tono={pedidos === null ? 'neutro' : picoFallas > 0 ? 'peligro' : 'ok'}
-      detalle={pedidos === null ? 'Todavía no hay mediciones' : picoFallas > 0 ? `hasta ${numero(picoFallas, 1)} por minuto en el período` : 'en el período elegido'} />
+      detalle={pedidos === null ? 'Todavía no hay mediciones' : picoFallas > 0 ? `${porMinuto(picoFallas)} por minuto en el período` : 'en el período elegido'} />
   )
   const tarjetaVelocidad = (
     <Tarjeta titulo="Velocidad de respuesta" valor={demora === null ? 'Sin datos' : demora > 500 ? 'Lenta' : 'Rápida'}
@@ -406,8 +434,7 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
       detalle={demora === null ? 'Todavía no hay mediciones' : `la app responde en ${segundos(demora)}`} />
   )
   const tarjetaAvisos = (
-    <Tarjeta titulo="Avisos entre partes" valor={sinEntregar === null ? 'Sin datos' : sinEntregar > 0 ? `${sinEntregar} sin entregar` : demorados > 0 ? `${numero(demorados)} con demora` : 'Al día'}
-      tono={sinEntregar === null ? 'neutro' : sinEntregar > 0 ? 'peligro' : demorados > 0 ? 'alerta' : 'ok'}
+    <Tarjeta titulo="Avisos entre partes" valor={avisos.valor} tono={avisos.tono}
       detalle={sinEntregar === null ? 'Todavía no hay mediciones' : 'correos, pagos y turnos que se comunican entre sí'} />
   )
 
@@ -431,6 +458,53 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
     sinEntregar === null && 'avisos',
   ].filter(Boolean)
 
+  // Lo que se sabe de cada parte. Si algo no se midió queda en null y se muestra "Sin datos".
+  const usoPorArea = porArea((trafico?.porServicio ?? []).map(s => ({ nombre: s.nombre, valor: promedio(s.puntos) })), sumar)
+  const demoraPorArea = porArea((latencia?.rutasMasLentas ?? []).map(r => ({ nombre: r.ruta, valor: r.latenciaMs })), Math.max)
+  const memoriaPorArea = porArea((recursos?.contenedoresRam ?? []).map(s => ({ nombre: s.nombre, valor: ultimo(s.puntos) ?? 0 })), sumar)
+  const esperaPorArea = porArea(colas.map(c => ({ nombre: c.cola, valor: c.mensajes })), sumar)
+  const sinEntregarPorArea = porArea((eventos?.dlqRabbitMQ ?? []).map(c => ({ nombre: c.cola, valor: c.mensajes })), sumar)
+  const usoTotal = pedidos === null ? null : promedio(trafico?.reqTotalPorMinuto)
+  const partes = servicios.map(s => {
+    const de = (lista: Array<{ nombre: string; valor: number }>, combinar: Combinar) => {
+      const propios = lista.filter(i => i.nombre === s.nombre || i.nombre === PARTES[s.nombre]?.incluye)
+      return propios.length ? propios.map(i => i.valor).reduce((a, b) => combinar(a, b)) : null
+    }
+    const esEntrada = s.nombre === 'Entrada a la plataforma'
+    return {
+      ...s,
+      uso: esEntrada ? usoTotal : de(usoPorArea, sumar),
+      demora: esEntrada ? demora : de(demoraPorArea, Math.max),
+      memoria: de(memoriaPorArea, sumar),
+      espera: de(esperaPorArea, sumar),
+      sinEntregar: de(sinEntregarPorArea, sumar),
+    }
+  }).sort((a, b) => GRAVEDAD.indexOf(b.estado) - GRAVEDAD.indexOf(a.estado) || (b.uso ?? -1) - (a.uso ?? -1))
+  const masUsada = usoPorArea.find(a => a.valor > 0 && a.nombre !== 'Comunicación interna')
+  const masLenta = demoraPorArea.find(a => a.nombre !== 'Comunicación interna')
+
+  const usoServidor = [
+    { nombre: 'Procesador', uso: cpu, detalle: 'en uso' },
+    { nombre: 'Memoria', uso: ram, detalle: 'en uso' },
+    { nombre: 'Disco', uso: discoUsado, detalle: recursos?.discoLibreGb == null ? 'ocupado' : `ocupado; quedan ${numero(recursos.discoLibreGb)} GB libres` },
+  ]
+  const tarjetaServidor = (
+    <div className="card obs-tarjeta obs-resumen__ancha">
+      <div className="obs-tarjeta__titulo">Servidor</div>
+      <ul className="obs-medidas">
+        {usoServidor.map(m => (
+          <li key={m.nombre}>
+            <div className="obs-lista__fila"><span>{m.nombre}</span><span>{m.uso === null ? 'Sin datos' : <><strong>{numero(m.uso)} %</strong> {m.detalle}</>}</span></div>
+            {m.uso !== null && (
+              <div className="obs-barra" aria-hidden="true">
+                <div className={`obs-barra__uso obs-barra__uso--${tonoUso(m.uso)}`} style={{ width: `${Math.min(100, m.uso)}%` }} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
   const tarjetasServidor = (
     <>
       {usoTarjeta('Procesador del servidor', cpu, 'en uso')}
@@ -537,13 +611,12 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
                   </div>
                 </div>
               )}
-              <div className="obs-grilla">
-                {tarjetaServicios}
+              <div className="obs-resumen">
+                {tarjetaPartes}
                 {tarjetaActividad}
                 {tarjetaFallas}
                 {tarjetaVelocidad}
-                {tarjetasServidor}
-                {tarjetaAvisos}
+                {tarjetaServidor}
               </div>
               <div className="obs-grilla obs-grilla--paneles">
                 {graficoActividad}
@@ -553,21 +626,54 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
           )}
 
           {activeTab === 'servicios' && (servicios.length > 0 ? (
-            <div className="obs-grilla">
-              {servicios.map((s) => {
-                const [clase, texto] = s.estado === 'UP' ? ['badge--success', 'Funciona']
-                  : s.estado === 'DOWN' ? ['badge--error', 'No funciona']
-                    : s.estado === 'DEGRADADO' ? ['badge--warning', 'Con problemas'] : ['badge--neutral', 'Sin datos']
-                return (
-                  <div key={s.nombre} className="card obs-tarjeta">
-                    <div className="obs-panel__titulo">{s.nombre}</div>
-                    <div><span className={`badge ${clase}`}>{texto}</span></div>
-                    {/* El nombre interno queda a mano para pasárselo a quien da soporte técnico. */}
-                    <div className="obs-tarjeta__detalle">Nombre técnico: {s.internos.join(', ')}</div>
-                  </div>
-                )
-              })}
-            </div>
+            <>
+              <div className="obs-grilla">
+                {tarjetaServicios}
+                <Tarjeta titulo="La más usada" valor={masUsada?.nombre ?? 'Sin datos'} detalle={masUsada ? `${numero(masUsada.valor, 1)} acciones por minuto` : 'Todavía no hay mediciones'} />
+                <Tarjeta titulo="La que más tarda" valor={masLenta?.nombre ?? 'Sin datos'} detalle={masLenta ? `responde en ${segundos(masLenta.valor)}` : 'Todavía no hay mediciones'} />
+                {tarjetaAvisos}
+              </div>
+              <ul className="card obs-partes">
+                {partes.map((s) => {
+                  const [clase, texto] = s.estado === 'UP' ? ['badge--success', 'Funciona']
+                    : s.estado === 'DOWN' ? ['badge--error', 'No funciona']
+                      : s.estado === 'DEGRADADO' ? ['badge--warning', 'Con problemas'] : ['badge--neutral', 'Sin datos']
+                  return (
+                    <li key={s.nombre} className="obs-partes__fila">
+                      <div className="obs-partes__nombre">
+                        <div className="obs-panel__titulo">{s.nombre} <span className={`badge ${clase}`}>{texto}</span></div>
+                        {PARTES[s.nombre] && <div className="obs-tarjeta__detalle">{PARTES[s.nombre].hace}</div>}
+                        {/* El nombre interno queda a mano para pasárselo a quien da soporte técnico. */}
+                        <div className="obs-tarjeta__detalle">Nombre técnico: {s.internos.join(', ')}</div>
+                      </div>
+                      <div>
+                        <div className="obs-tarjeta__detalle">Uso</div>
+                        <div className="obs-panel__titulo">{s.uso === null ? 'Sin datos' : `${numero(s.uso, 1)} por minuto`}</div>
+                        {s.uso !== null && !!usoTotal && (
+                          <div className="obs-barra" aria-hidden="true"><div className="obs-barra__uso" style={{ width: `${Math.min(100, (s.uso / usoTotal) * 100)}%` }} /></div>
+                        )}
+                      </div>
+                      <div>
+                        <div className="obs-tarjeta__detalle">Responde en</div>
+                        <div className={`obs-panel__titulo${s.demora !== null && s.demora > 500 ? ' obs-tarjeta__valor--alerta' : ''}`}>{s.demora === null ? 'Sin datos' : segundos(s.demora)}</div>
+                      </div>
+                      <div>
+                        <div className="obs-tarjeta__detalle">Avisos</div>
+                        <div className={`obs-panel__titulo${s.sinEntregar ? ' obs-tarjeta__valor--peligro' : ''}`}>
+                          {s.sinEntregar ? `${numero(s.sinEntregar)} sin entregar` : s.espera === null ? (esperaPorArea.length ? 'No usa' : 'Sin datos') : s.espera > 0 ? `${numero(s.espera)} en espera` : 'Al día'}
+                        </div>
+                      </div>
+                      {memoriaPorArea.length > 0 && (
+                        <div>
+                          <div className="obs-tarjeta__detalle">Memoria</div>
+                          <div className="obs-panel__titulo">{s.memoria === null ? 'Sin datos' : `${numero(s.memoria)} MB`}</div>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </>
           ) : (
             <div className="card obs-panel__vacio">No pudimos consultar el estado de cada parte de la plataforma.</div>
           ))}
@@ -583,7 +689,7 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
                 <Barras titulo="Procesador por parte" detalle="Cuánto usa cada una ahora" vacio="Todavía no hay mediciones."
                   items={porArea((recursos?.contenedoresCpu ?? []).map(s => ({ nombre: s.nombre, valor: ultimo(s.puntos) ?? 0 })), sumar)} formato={v => `${numero(v, 1)} %`} />
                 <Barras titulo="Memoria por parte" detalle="Cuánto usa cada una ahora" vacio="Todavía no hay mediciones."
-                  items={porArea((recursos?.contenedoresRam ?? []).map(s => ({ nombre: s.nombre, valor: ultimo(s.puntos) ?? 0 })), sumar)} formato={v => `${numero(v)} MB`} />
+                  items={memoriaPorArea} formato={v => `${numero(v)} MB`} />
               </div>
             </>
           )}
@@ -594,14 +700,14 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
                 {tarjetaActividad}
                 {tarjetaFallas}
                 <Tarjeta titulo="Pedidos frenados" valor={pedidos === null ? 'Sin datos' : picoFrenados > 0 ? 'Hubo' : 'Ninguno'} tono={picoFrenados > 0 ? 'alerta' : 'neutro'}
-                  detalle={picoFrenados > 0 ? `hasta ${numero(picoFrenados, 1)} por minuto, por repetirse demasiado rápido` : 'por repetirse demasiado rápido'} />
+                  detalle={picoFrenados > 0 ? `${porMinuto(picoFrenados)} por minuto, por repetirse demasiado rápido` : 'por repetirse demasiado rápido'} />
               </div>
               <div className="obs-grilla obs-grilla--paneles">
                 {graficoActividad}
                 <SvgLineChart titulo="Fallas" subtitulo="Por minuto" unidad="por minuto" vacio={pedidos === null ? undefined : 'Ninguna falla en este período'}
                   series={[{ nombre: 'Fallas', color: '#d03b3b', puntos: trafico?.errores5xx || [] }]} />
                 <Barras titulo="Lo más usado" detalle="Promedio de cada parte en el período" vacio="Todavía no hay mediciones."
-                  items={porArea((trafico?.porServicio ?? []).map(s => ({ nombre: s.nombre, valor: promedio(s.puntos) })), sumar)} formato={v => `${numero(v, 1)} por minuto`} />
+                  items={usoPorArea} formato={v => `${numero(v, 1)} por minuto`} />
               </div>
             </>
           )}
@@ -612,7 +718,7 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
               <div className="obs-grilla obs-grilla--paneles">
                 {graficoVelocidad}
                 <Barras titulo="Lo que más tarda" detalle="Tiempo de respuesta de cada parte" vacio="Todavía no hay mediciones."
-                  items={porArea((latencia?.rutasMasLentas ?? []).map(r => ({ nombre: r.ruta, valor: r.latenciaMs })), Math.max)} formato={segundos} />
+                  items={demoraPorArea} formato={segundos} />
               </div>
             </>
           )}
@@ -625,9 +731,9 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
               <div className="obs-grilla">{tarjetaAvisos}</div>
               <div className="obs-grilla obs-grilla--paneles">
                 <Barras titulo="Avisos en espera" detalle="Se entregan solos en unos segundos" vacio="Todavía no hay mediciones."
-                  items={porArea(colas.map(c => ({ nombre: c.cola, valor: c.mensajes })), sumar)} formato={v => (v === 0 ? 'Al día' : numero(v))} />
+                  items={esperaPorArea} formato={v => (v === 0 ? 'Al día' : numero(v))} />
                 <Barras titulo="Avisos sin entregar" detalle="Si hay alguno, avisale a soporte técnico" vacio="Todavía no hay mediciones."
-                  items={porArea((eventos?.dlqRabbitMQ ?? []).map(c => ({ nombre: c.cola, valor: c.mensajes })), sumar)} formato={v => (v === 0 ? 'Ninguno' : numero(v))} />
+                  items={sinEntregarPorArea} formato={v => (v === 0 ? 'Ninguno' : numero(v))} />
               </div>
             </>
           )}

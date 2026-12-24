@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Icon } from './Icon'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
@@ -174,14 +174,14 @@ function Avatar({ name, fotoUrl, size = 40 }: { name: string; fotoUrl?: string; 
   )
 }
 
-function StatCard({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: number; tone: 'primary' | 'warning' | 'success' | 'neutral' }) {
+function StatCard({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value?: number; tone: 'primary' | 'warning' | 'success' | 'neutral' }) {
   return (
     <div className="card admin-stat">
       <div className={`admin-stat__icono admin-stat__icono--${tone}`}>
         {icon}
       </div>
       <div>
-        <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-lh-1_1">{value}</div>
+        <div className="u-fs-text-2xl u-fw-bold u-c-color-text-primary u-lh-1_1">{value ?? '—'}</div>
         <div className="u-fs-text-xs u-c-color-text-secondary">{label}</div>
       </div>
     </div>
@@ -197,6 +197,136 @@ const SECCIONES: Array<{ id: Seccion; label: string; icono: React.ReactNode }> =
   { id: 'tickets', label: 'Tickets de soporte', icono: <Icon.MessageCircle size={20} /> },
   { id: 'observabilidad', label: 'Observabilidad', icono: <Icon.Activity size={20} /> },
 ]
+
+type Orden = 'usuario' | 'email' | 'registro'
+type Resumen = { total: number; pendientes: number; profesionalesVerificados: number; pacientes: number }
+
+const TAMANOS = [10, 20, 50, 100]
+const TAMANO_MAXIMO = 100 // el mismo tope que valida el servidor
+
+/** Una página de cuentas resuelta por el servidor. Mientras carga la siguiente, deja a la vista la anterior. */
+function usePaginaUsuarios(activa: boolean, filtros: { buscar?: string; rol?: string; estado?: string; orden: Orden; direccion: 'asc' | 'desc' }) {
+  const { buscar, rol, estado, orden, direccion } = filtros
+  const [pagina, setPagina] = useState(0)
+  const [tamano, setTamano] = useState(20)
+  const [datos, setDatos] = useState<{ contenido: User[]; total: number } | null>(null)
+  const [cargando, setCargando] = useState(true)
+  const [fallo, setFallo] = useState(false)
+  const [vuelta, setVuelta] = useState(0)
+
+  // Cambiar un filtro, el orden o el tamaño vuelve a la primera página.
+  const clave = [buscar, rol, estado, orden, direccion, tamano].join('|')
+  const [claveAnterior, setClaveAnterior] = useState(clave)
+  if (clave !== claveAnterior) {
+    setClaveAnterior(clave)
+    setPagina(0)
+  }
+
+  useEffect(() => {
+    if (!activa) return
+    let vigente = true
+    setCargando(true)
+    setFallo(false)
+    api.getAdminUsersPagina({ buscar, rol, estado, orden, direccion, pagina, tamano })
+      .then((res: any) => {
+        if (!vigente) return
+        // La página quedó vacía (por ejemplo, se aprobó al último pendiente): ir a la última que existe.
+        if (res.contenido.length === 0 && res.total > 0) {
+          setPagina(Math.ceil(res.total / tamano) - 1)
+          return
+        }
+        setDatos({ contenido: res.contenido, total: res.total })
+        setCargando(false)
+      })
+      .catch((err: unknown) => {
+        if (!vigente) return
+        console.error(err)
+        setFallo(true)
+        setCargando(false)
+      })
+    return () => { vigente = false }
+  }, [activa, buscar, rol, estado, orden, direccion, pagina, tamano, vuelta])
+
+  const recargar = useCallback(() => setVuelta(v => v + 1), [])
+  return { usuarios: datos?.contenido ?? [], total: datos?.total ?? 0, listo: datos !== null, cargando, fallo, pagina, setPagina, tamano, setTamano, recargar }
+}
+
+type PaginaUsuarios = ReturnType<typeof usePaginaUsuarios>
+
+function Filtro<T extends string>({ nombre, valor, opciones, onCambio }: { nombre: string; valor: T; opciones: Array<[T, string]>; onCambio: (valor: T) => void }) {
+  return (
+    <div className="admin-filtros__grupo" role="group" aria-label={nombre}>
+      <span className="admin-filtros__nombre">{nombre}</span>
+      {opciones.map(([id, texto]) => (
+        <button key={id} type="button" aria-pressed={valor === id} onClick={() => onCambio(id)} className={`btn btn--sm ${valor === id ? 'btn--primary' : 'btn--ghost'}`}>
+          {texto}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Cantidad por página: las habituales u "Otro", con un número a elección. */
+function TamanoPagina({ valor, onCambio }: { valor: number; onCambio: (tamano: number) => void }) {
+  const [otro, setOtro] = useState(false)
+  const [texto, setTexto] = useState('')
+  const [error, setError] = useState(false)
+  const aplicar = () => {
+    if (!texto) return
+    const n = Number(texto)
+    const valido = n >= 1 && n <= TAMANO_MAXIMO
+    setError(!valido)
+    if (valido) onCambio(n)
+  }
+  return (
+    <div className="admin-paginador__tamano">
+      <label htmlFor="tamano-pagina">Por página</label>
+      <select id="tamano-pagina" className="form-select" value={otro ? 'otro' : valor}
+        onChange={e => {
+          setError(false)
+          setOtro(e.target.value === 'otro')
+          if (e.target.value === 'otro') setTexto(String(valor))
+          else onCambio(Number(e.target.value))
+        }}>
+        {TAMANOS.map(t => <option key={t} value={t}>{t}</option>)}
+        <option value="otro">Otro</option>
+      </select>
+      {otro && (
+        <input className="form-input admin-paginador__otro" aria-label="Cantidad por página" aria-invalid={error || undefined} aria-describedby={error ? 'tamano-error' : undefined}
+          inputMode="numeric" maxLength={3} autoFocus value={texto}
+          onChange={e => { setTexto(e.target.value.replace(/\D/g, '')); setError(false) }}
+          onBlur={aplicar} onKeyDown={e => { if (e.key === 'Enter') aplicar() }} />
+      )}
+      {error && <span id="tamano-error" className="registro-error-campo" role="alert">Entre 1 y {TAMANO_MAXIMO}</span>}
+    </div>
+  )
+}
+
+function Paginador({ p, etiqueta }: { p: PaginaUsuarios; etiqueta: string }) {
+  if (p.total === 0) return null
+  const paginas = Math.ceil(p.total / p.tamano)
+  const desde = p.pagina * p.tamano + 1
+  return (
+    <nav className="admin-paginador" aria-label={etiqueta}>
+      <span role="status">Mostrando {desde} a {Math.min(desde + p.tamano - 1, p.total)} de {p.total}</span>
+      <TamanoPagina valor={p.tamano} onCambio={p.setTamano} />
+      <div className="admin-paginador__botones">
+        <button type="button" className="btn btn--secondary btn--sm" disabled={p.pagina === 0 || p.cargando} onClick={() => p.setPagina(p.pagina - 1)}>Anterior</button>
+        <span>Página {p.pagina + 1} de {paginas}</span>
+        <button type="button" className="btn btn--secondary btn--sm" disabled={p.pagina + 1 >= paginas || p.cargando} onClick={() => p.setPagina(p.pagina + 1)}>Siguiente</button>
+      </div>
+    </nav>
+  )
+}
+
+function FalloLista({ onReintentar }: { onReintentar: () => void }) {
+  return (
+    <div className="u-ta-center u-p-space-8" role="alert">
+      <p className="u-fs-text-sm u-c-color-text-secondary">No pudimos cargar las cuentas.</p>
+      <button type="button" className="btn btn--secondary btn--sm" onClick={onReintentar}>Reintentar</button>
+    </div>
+  )
+}
 
 function RoleBadge({ rol }: { rol: User['rol'] }) {
   const cls = rol === 'ADMIN' ? 'badge--warning' : rol === 'PSIQUIATRA' ? 'badge--success' : rol === 'VISITADOR' ? 'badge--info' : 'badge--neutral'
@@ -222,8 +352,8 @@ function VerificationStatus({ user }: { user: User }) {
   }
   const missing = getMissingProfileFields(user)
   return (
-    <span className="badge badge--warning" title={`Le falta completar: ${missing.join(', ')}`}>
-      <IconClock size={12} /> Aprobado, perfil incompleto ({missing.length})
+    <span className="badge badge--warning" title={`Aprobado. Le falta completar: ${missing.join(', ')}`}>
+      <IconClock size={12} /> Perfil incompleto ({missing.length})
     </span>
   )
 }
@@ -387,38 +517,52 @@ interface AdminDashboardProps {
 export default function AdminDashboard({ currentUser, onLogout }: AdminDashboardProps) {
   useDocumentTitle('Panel de Administración — Tranqui App')
   const { showAlert } = useAlert()
-  const [users, setUsers] = useState<User[]>([])
-  const [loading, setLoading] = useState(true)
+  const [resumen, setResumen] = useState<Resumen | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
-  const [roleFilter, setRoleFilter] = useState<'TODOS' | User['rol']>('TODOS')
+  const [buscar, setBuscar] = useState('')
+  const [rol, setRol] = useState<'' | User['rol']>('')
+  const [estado, setEstado] = useState<'' | 'PENDIENTE' | 'VERIFICADO'>('')
+  const [orden, setOrden] = useState<{ por: Orden; direccion: 'asc' | 'desc' }>({ por: 'registro', direccion: 'desc' })
   const [activeSection, setActiveSection] = useState<Seccion>('subscriptions')
   const [menuAbierto, setMenuAbierto] = useState(false)
   const [detailUser, setDetailUser] = useState<User | null>(null)
   const [resettingPasswordFor, setResettingPasswordFor] = useState<number | null>(null)
   const [generatedPassword, setGeneratedPassword] = useState<{ email: string; password: string } | null>(null)
 
-  const fetchUsers = async () => {
-    setLoading(true)
-    try {
-      const data = await api.getAdminUsers()
-      setUsers(data || [])
-    } catch (err: any) {
-      console.error(err)
-      showAlert('Error al cargar la lista de usuarios', 'error')
-    } finally {
-      setLoading(false)
-    }
-  }
+  const cuentas = usePaginaUsuarios(activeSection === 'users', { buscar, rol, estado, orden: orden.por, direccion: orden.direccion })
+  const pendientes = usePaginaUsuarios(activeSection === 'pending', { estado: 'PENDIENTE', orden: 'registro', direccion: 'asc' })
+
+  const cargarResumen = useCallback(() => {
+    api.getAdminUsersResumen()
+      .then((res: any) => setResumen(res))
+      .catch((err: unknown) => {
+        console.error(err)
+        showAlert('Error al cargar el resumen de usuarios', 'error')
+      })
+  }, [showAlert])
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al entrar; después lo recarga cada cambio.
+  useEffect(() => { cargarResumen() }, [])
 
   useEffect(() => {
-    fetchUsers()
-  }, [])
+    const espera = setTimeout(() => setBuscar(searchTerm.trim()), 300)
+    return () => clearTimeout(espera)
+  }, [searchTerm])
+
+  const recargar = () => {
+    cargarResumen()
+    cuentas.recargar()
+    pendientes.recargar()
+  }
+
+  const ordenarPor = (por: Orden) =>
+    setOrden(o => ({ por, direccion: o.por === por && o.direccion === 'asc' ? 'desc' : 'asc' }))
 
   const handleVerify = async (userId: number) => {
     try {
       await api.verifyProfessional(userId)
       showAlert('Profesional verificado y aceptado con éxito.', 'success')
-      fetchUsers()
+      recargar()
     } catch (err: any) {
       showAlert('Error al verificar profesional', 'error')
     }
@@ -429,7 +573,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
       try {
         await api.rejectProfessional(userId)
         showAlert('Profesional rechazado / declinado.', 'warning')
-        fetchUsers()
+        recargar()
       } catch (err: any) {
         showAlert('Error al rechazar profesional', 'error')
       }
@@ -440,7 +584,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
     try {
       await api.updateUserRol(userId, newRole)
       showAlert(`Rol actualizado con éxito a ${newRole === 'PSIQUIATRA' ? 'Profesional' : 'Paciente'}.`, 'success')
-      fetchUsers()
+      recargar()
     } catch (err: any) {
       showAlert('Error al actualizar el rol', 'error')
     }
@@ -461,33 +605,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
     }
   }
 
-  // Pending professionals: role is PSIQUIATRA and verificadoAdmin is not true (false or null)
-  const pendingProfessionals = users.filter(
-    (u) => u.rol === 'PSIQUIATRA' && u.verificadoAdmin !== true
-  )
-
-  const stats = useMemo(() => {
-    const profesionales = users.filter(u => u.rol === 'PSIQUIATRA')
-    return {
-      total: users.length,
-      pendientes: pendingProfessionals.length,
-      profesionalesVerificados: profesionales.filter(u => u.verificadoAdmin === true).length,
-      pacientes: users.filter(u => u.rol === 'PACIENTE').length,
-    }
-  }, [users, pendingProfessionals.length])
-
-  const filteredUsers = users.filter((u) => {
-    const term = searchTerm.toLowerCase()
-    const matchesSearch = !term ||
-      u.nombre.toLowerCase().includes(term) ||
-      (u.apellido && u.apellido.toLowerCase().includes(term)) ||
-      u.email.toLowerCase().includes(term) ||
-      u.rol.toLowerCase().includes(term)
-    const matchesRole = roleFilter === 'TODOS' || u.rol === roleFilter
-    return matchesSearch && matchesRole
-  })
-
-  const contadores: Partial<Record<Seccion, number>> = { pending: pendingProfessionals.length, users: users.length }
+  const contadores: Partial<Record<Seccion, number>> = { pending: resumen?.pendientes, users: resumen?.total }
   const nombreAdmin = `${currentUser.nombre || ''} ${currentUser.apellido || ''}`.trim() || 'Administrador'
   const irA = (seccion: Seccion) => {
     setActiveSection(seccion)
@@ -567,16 +685,16 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
       <main className="dashboard-main u-minw-0" id="main-content">
         {activeSection !== 'observabilidad' && (
           <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-180px-1fr u-gap-space-3">
-            <StatCard icon={<IconUsers size={20} />} label="Usuarios totales" value={stats.total} tone="neutral" />
-            <StatCard icon={<IconClock size={20} />} label="Pendientes de verificación" value={stats.pendientes} tone="warning" />
-            <StatCard icon={<IconCheckCircle size={20} />} label="Profesionales verificados" value={stats.profesionalesVerificados} tone="success" />
-            <StatCard icon={<IconHeart size={20} />} label="Pacientes" value={stats.pacientes} tone="primary" />
+            <StatCard icon={<IconUsers size={20} />} label="Usuarios totales" value={resumen?.total} tone="neutral" />
+            <StatCard icon={<IconClock size={20} />} label="Pendientes de verificación" value={resumen?.pendientes} tone="warning" />
+            <StatCard icon={<IconCheckCircle size={20} />} label="Profesionales verificados" value={resumen?.profesionalesVerificados} tone="success" />
+            <StatCard icon={<IconHeart size={20} />} label="Pacientes" value={resumen?.pacientes} tone="primary" />
           </div>
         )}
 
         {/* ── SECTION 0: SUBSCRIPTIONS & ARCA INVOICING ── */}
         {activeSection === 'subscriptions' && (
-          <AdminSubscriptionsView users={users} />
+          <AdminSubscriptionsView />
         )}
 
         {/* ── SECTION 1: PENDING VERIFICATION ── */}
@@ -591,12 +709,14 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
               </p>
             </div>
 
-            {loading ? (
+            {pendientes.fallo ? (
+              <FalloLista onReintentar={pendientes.recargar} />
+            ) : !pendientes.listo ? (
               <div className="u-ta-center u-p-space-8">
                 <div className="checkout-spinner u-m-0-auto-space-3" />
                 <p className="u-fs-text-sm u-c-color-text-secondary">Cargando profesionales...</p>
               </div>
-            ) : pendingProfessionals.length === 0 ? (
+            ) : pendientes.total === 0 ? (
               <div className="card u-p-space-8 u-ta-center u-b-1px-solid-color-border">
                 <div className="u-w-44px u-h-44px u-r-50pct u-bg-green-50 u-c-color-primary u-d-flex u-ai-center u-jc-center u-m-0-auto-8px">
                   <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -608,8 +728,8 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                 </p>
               </div>
             ) : (
-              <div className="u-d-flex u-fd-column u-gap-space-4">
-                {pendingProfessionals.map((pro) => (
+              <div className="u-d-flex u-fd-column u-gap-space-4" aria-busy={pendientes.cargando}>
+                {pendientes.usuarios.map((pro) => (
                   <div
                     key={pro.id}
                     className={`card admin-pendiente${pro.verificadoAdmin === false ? ' admin-pendiente--rechazado' : ''}`}
@@ -651,6 +771,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                     </div>
                   </div>
                 ))}
+                <Paginador p={pendientes} etiqueta="Páginas de pendientes" />
               </div>
             )}
           </div>
@@ -675,16 +796,9 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
             </div>
 
             <div className="u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-space-3">
-              <div className="u-d-flex u-gap-6px u-fwr-wrap">
-                {(['TODOS', 'PSIQUIATRA', 'PACIENTE', 'ADMIN'] as const).map(r => (
-                  <button
-                    key={r}
-                    onClick={() => setRoleFilter(r)}
-                    className={`btn btn--sm ${roleFilter === r ? 'btn--primary' : 'btn--ghost'}`}
-                  >
-                    {r === 'TODOS' ? 'Todos' : r === 'PSIQUIATRA' ? 'Profesionales' : r === 'PACIENTE' ? 'Pacientes' : 'Admins'}
-                  </button>
-                ))}
+              <div className="admin-filtros">
+                <Filtro nombre="Rol" valor={rol} onCambio={setRol} opciones={[['', 'Todos'], ['PSIQUIATRA', 'Profesionales'], ['PACIENTE', 'Pacientes'], ['VISITADOR', 'Visitadores'], ['ADMIN', 'Admins']]} />
+                <Filtro nombre="Estado" valor={estado} onCambio={setEstado} opciones={[['', 'Todos'], ['PENDIENTE', 'Sin verificar'], ['VERIFICADO', 'Verificados']]} />
               </div>
 
               <div className="u-pos-relative">
@@ -692,7 +806,9 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                   <IconSearch />
                 </span>
                 <input
-                  type="text"
+                  type="search"
+                  aria-label="Buscar usuarios"
+                  maxLength={100}
                   className="admin-dashboard__search-input u-p-8px-12px-8px-34px u-r-radius-md u-b-1px-solid-color-border u-fs-text-sm u-minw-260px"
                   placeholder="Buscar por nombre, email o rol..."
                   value={searchTerm}
@@ -701,25 +817,36 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
               </div>
             </div>
 
-            {loading ? (
+            {cuentas.fallo ? (
+              <FalloLista onReintentar={cuentas.recargar} />
+            ) : !cuentas.listo ? (
               <div className="u-ta-center u-p-space-8">
                 <div className="checkout-spinner u-m-0-auto-space-3" />
                 <p className="u-fs-text-sm u-c-color-text-secondary">Cargando usuarios...</p>
               </div>
             ) : (
-              <div className="u-ovx-auto">
+              <div className="u-ovx-auto" aria-busy={cuentas.cargando}>
                 <table className="u-w-100pct u-bcol-collapse u-fs-text-sm u-ta-left">
                   <thead>
                     <tr className="u-bb-2px-solid-color-border u-c-color-text-secondary">
-                      <th className="u-p-12px-space-2">Usuario</th>
-                      <th className="u-p-12px-space-2">Email</th>
+                      {([['usuario', 'Usuario'], ['email', 'Email']] as const).map(([por, titulo]) => {
+                        const activo = orden.por === por
+                        return (
+                          <th key={por} className="u-p-12px-space-2" aria-sort={activo ? (orden.direccion === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                            <button type="button" className={`admin-orden${activo ? ' admin-orden--activo' : ''}`} onClick={() => ordenarPor(por)}>
+                              {titulo}
+                              <span className="admin-orden__flecha" aria-hidden="true">{activo && orden.direccion === 'desc' ? <Icon.ArrowDown /> : <Icon.ArrowUp />}</span>
+                            </button>
+                          </th>
+                        )
+                      })}
                       <th className="u-p-12px-space-2">Rol</th>
                       <th className="u-p-12px-space-2">Estado</th>
                       <th className="u-p-12px-space-2 u-ta-right">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredUsers.map((user) => (
+                    {cuentas.usuarios.map((user) => (
                       <tr className="u-bb-1px-solid-color-border u-tr-background-color-0_2s" key={user.id}>
                         <td className="u-p-12px-space-2">
                           <div className="u-d-flex u-ai-center u-gap-10px">
@@ -751,7 +878,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                                 onClick={() => handleResetPassword(user)}
                                 title="Generar una contraseña temporal y mandársela por mail"
                               >
-                                {resettingPasswordFor === user.id ? 'Reseteando...' : 'Resetear contraseña'}
+                                {resettingPasswordFor === user.id ? 'Reseteando...' : 'Resetear clave'}
                               </button>
                             )}
                             {user.rol === 'ADMIN' ? (
@@ -769,7 +896,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                         </td>
                       </tr>
                     ))}
-                    {filteredUsers.length === 0 && (
+                    {cuentas.total === 0 && (
                       <tr>
                         <td className="u-ta-center u-p-space-8 u-c-color-text-secondary" colSpan={5}>
                           No se encontraron usuarios que coincidan con la búsqueda.
@@ -780,6 +907,7 @@ export default function AdminDashboard({ currentUser, onLogout }: AdminDashboard
                 </table>
               </div>
             )}
+            {!cuentas.fallo && <Paginador p={cuentas} etiqueta="Páginas de usuarios" />}
           </div>
         )}
       </main>

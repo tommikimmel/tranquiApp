@@ -9,8 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * Acceso JDBC a la tabla {@code usuario} (Fase 9, I2a), replicando las consultas
@@ -127,6 +130,73 @@ public class Usuarios {
     public List<Usuario> paginados(int pagina, int tamanio) {
         int offset = Math.max(0, pagina) * tamanio;
         return jdbc.query("SELECT " + COLUMNAS + " FROM usuario ORDER BY id ASC LIMIT ? OFFSET ?", mapeo, tamanio, offset);
+    }
+
+    /** Columnas por las que el administrador puede ordenar. Lo que llega del pedido solo elige una de esta lista. */
+    private static final Map<String, List<String>> ORDENES = Map.of(
+            "usuario", List.of("LOWER(nombre) COLLATE \"es-x-icu\"", "LOWER(apellido) COLLATE \"es-x-icu\""),
+            "email", List.of("LOWER(email)"),
+            "registro", List.of("fecha_registro"));
+
+    private static final Map<String, String> DIRECCIONES = Map.of("asc", "ASC", "desc", "DESC");
+
+    private static final Map<String, String> ESTADOS = Map.of(
+            "PENDIENTE", "rol = 'PSIQUIATRA' AND verificado_admin IS NOT TRUE",
+            "VERIFICADO", "rol = 'PSIQUIATRA' AND verificado_admin IS TRUE");
+
+    // El rol se busca por el código y por el nombre que ve el administrador.
+    private static final String TEXTO_BUSCABLE = """
+            LOWER(CONCAT_WS(' ', nombre, apellido, email, rol,
+                CASE rol WHEN 'PSIQUIATRA' THEN 'profesional' WHEN 'ADMIN' THEN 'administrador' END))""";
+
+    public record Pagina(List<Usuario> contenido, long total) {}
+
+    public record Resumen(long total, long pendientes, long profesionalesVerificados, long pacientes) {}
+
+    /** Página del listado del administrador. {@code buscar}, {@code rol} y {@code estado} vacíos no filtran. */
+    @Transactional(readOnly = true)
+    public Pagina paginaAdmin(String buscar, String rol, String estado, String orden, String direccion, int pagina, int tamano) {
+        List<String> columnas = ORDENES.get(orden);
+        String sentido = DIRECCIONES.get(direccion);
+        if (columnas == null || sentido == null) {
+            throw new IllegalArgumentException("Orden inválido");
+        }
+        StringBuilder filtro = new StringBuilder(" FROM usuario WHERE TRUE");
+        List<Object> valores = new ArrayList<>();
+        if (!buscar.isBlank()) {
+            filtro.append(" AND STRPOS(").append(TEXTO_BUSCABLE).append(", LOWER(?)) > 0");
+            valores.add(buscar.trim());
+        }
+        if (!rol.isBlank()) {
+            filtro.append(" AND rol = ?");
+            valores.add(rol);
+        }
+        if (!estado.isBlank()) {
+            String condicion = ESTADOS.get(estado);
+            if (condicion == null) {
+                throw new IllegalArgumentException("Estado inválido");
+            }
+            filtro.append(" AND ").append(condicion);
+        }
+        Long total = jdbc.queryForObject("SELECT count(*)" + filtro, Long.class, valores.toArray());
+
+        String ordenSql = columnas.stream().map(c -> c + " " + sentido + " NULLS LAST, ").collect(Collectors.joining());
+        valores.add(tamano);
+        valores.add((long) pagina * tamano);
+        List<Usuario> contenido = jdbc.query(
+                "SELECT " + COLUMNAS + filtro + " ORDER BY " + ordenSql + "id " + sentido + " LIMIT ? OFFSET ?",
+                mapeo, valores.toArray());
+        return new Pagina(contenido, total != null ? total : 0);
+    }
+
+    public Resumen resumen() {
+        return jdbc.queryForObject("""
+                SELECT count(*),
+                       count(*) FILTER (WHERE rol = 'PSIQUIATRA' AND verificado_admin IS NOT TRUE),
+                       count(*) FILTER (WHERE rol = 'PSIQUIATRA' AND verificado_admin IS TRUE),
+                       count(*) FILTER (WHERE rol = 'PACIENTE')
+                FROM usuario
+                """, (rs, n) -> new Resumen(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)));
     }
 
     public List<Usuario> buscarPorRol(String rol) {

@@ -102,7 +102,6 @@
 
 .tag.online,
 .tag.presencial { background: var(--neutral-100); color: var(--neutral-700); }
-.tag.next { background: var(--tono-turno-bg); color: #1F57C3; font-weight: var(--font-weight-semi); }
 
 .doc-contacto { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }
 

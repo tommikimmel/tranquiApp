@@ -1,0 +1,37 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, it, vi } from 'vitest'
+import AdminSubscriptionsView from './AdminSubscriptionsView'
+import { api } from '../api/api'
+
+const showAlert = vi.fn()
+vi.mock('../context/AlertContext', () => ({ useAlert: () => ({ showAlert }) }))
+vi.mock('../api/api', () => ({
+  api: {
+    getAdminSubscriptionOverview: vi.fn().mockResolvedValue({}),
+    getAdminSubscriptionsList: vi.fn().mockResolvedValue([]),
+    getAdminSubscriptionPlans: vi.fn().mockResolvedValue([{ id: 1, code: 'clinico', name: 'Clínico', priceArs: 100, isActive: true }]),
+    getSubscriptionEvents: vi.fn().mockResolvedValue([]),
+    getAdminUsers: vi.fn(),
+  },
+}))
+
+it('las cuentas se piden recién al abrir el cobro manual, y si fallan avisa', async () => {
+  vi.mocked(api.getAdminUsers)
+    .mockResolvedValueOnce([{ id: 3, nombre: 'Lucía', apellido: 'Pro', email: 'l@test.com', rol: 'PSIQUIATRA' }, { id: 4, nombre: 'Pablo', apellido: 'Paciente', email: 'p@test.com', rol: 'PACIENTE' }])
+    .mockRejectedValueOnce(new Error('caído'))
+  const user = userEvent.setup()
+  render(<AdminSubscriptionsView />)
+  const abrir = await screen.findByRole('button', { name: /manual/i })
+  expect(api.getAdminUsers).not.toHaveBeenCalled()
+
+  await user.click(abrir)
+  await user.click(await screen.findByText('Lucía Pro'))
+  expect(screen.getByText(/Profesional seleccionado/)).toBeInTheDocument()
+  expect(screen.queryByText('Pablo Paciente')).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Cerrar' }))
+  await user.click(abrir)
+  expect(showAlert).toHaveBeenCalledWith('No se pudo cargar la lista de profesionales', 'error')
+  expect(screen.queryByText('Cargando profesionales…')).not.toBeInTheDocument()
+})

@@ -29,7 +29,7 @@ test('verificación de matrícula: el admin aprueba a un profesional recién reg
   await json(await auth(anonimo, '/api/auth/verify-email', { email, codigo: await codigoDelMail(email) }), 'verificación')
 
   const admin = await sesion(CUENTAS.admin)
-  const buscar = async () => (await json(await admin.get('/api/admin/users'), 'usuarios') as Json[]).find((u) => u.email === email)
+  const buscar = async () => (await json(await admin.get(`/api/admin/users/pagina?rol=PSIQUIATRA&buscar=${email}`), 'usuarios')).contenido.find((u: Json) => u.email === email)
   const nuevo = await buscar()
   expect(nuevo?.verificadoAdmin).not.toBe(true)
   await json(await admin.post(`/api/admin/users/${nuevo.id}/verify`), 'verificar')

@@ -44,8 +44,6 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
           specialty: m.specialty,
           matricula: m.matricula,
           price: m.price,
-          nextSlot: m.nextSlot || '16:00',
-          nextSlotDay: m.nextSlotDay || 'Hoy',
           fotoUrl: m.fotoUrl,
           telefono: m.telefono,
           emailContacto: m.emailContacto,

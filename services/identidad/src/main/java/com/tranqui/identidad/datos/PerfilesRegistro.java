@@ -6,9 +6,14 @@ import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.data.PerfilProfesionalData;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -57,9 +62,28 @@ public class PerfilesRegistro {
             if (json == null) {
                 return Optional.empty();
             }
-            return Optional.of(mapper.readValue(json, PerfilProfesionalData.class));
+            return Optional.of(leer(usuarioId, json));
         } catch (EmptyResultDataAccessException e) {
             return Optional.empty();
+        }
+    }
+
+    /** Los perfiles de varios usuarios en una sola consulta; el que no tiene perfil no aparece. */
+    public Map<Long, PerfilProfesionalData> buscarPorUsuarioIds(List<Long> ids) {
+        Map<Long, PerfilProfesionalData> perfiles = new HashMap<>();
+        if (ids.isEmpty()) {
+            return perfiles;
+        }
+        jdbc.query("SELECT usuario_id, perfil FROM perfil_registro WHERE usuario_id IN ("
+                        + String.join(",", Collections.nCopies(ids.size(), "?")) + ")",
+                (RowCallbackHandler) rs -> perfiles.put(rs.getLong(1), leer(rs.getLong(1), rs.getString(2))),
+                ids.toArray());
+        return perfiles;
+    }
+
+    private PerfilProfesionalData leer(Long usuarioId, String json) {
+        try {
+            return mapper.readValue(json, PerfilProfesionalData.class);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Error al deserializar PerfilProfesionalData para usuario " + usuarioId, e);
         }

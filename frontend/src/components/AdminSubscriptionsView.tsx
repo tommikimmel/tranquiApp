@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useEffect, useRef, useState, useMemo } from 'react'
 import { Icon } from './Icon'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
@@ -173,8 +173,12 @@ interface UserLite {
   verificadoAdmin?: boolean
 }
 
-export default function AdminSubscriptionsView({ users = [] }: { users?: UserLite[] }) {
+export default function AdminSubscriptionsView() {
   const { showAlert } = useAlert()
+  // Las cuentas solo hacen falta para el cobro manual: se piden al abrir ese formulario.
+  const [users, setUsers] = useState<UserLite[]>([])
+  const [cargandoUsers, setCargandoUsers] = useState(false)
+  const aperturaCobro = useRef(0)
   const [loading, setLoading] = useState(true)
   const [subTab, setSubTab] = useState<'overview' | 'subscriptions' | 'plans' | 'events'>('overview')
 
@@ -248,7 +252,7 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
     fetchData()
   }, [])
 
-  const openManualModal = () => {
+  const openManualModal = async (professionalId?: number) => {
     const newIdemKey = 'ADM-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9)
     setManualIdempotencyKey(newIdemKey)
     setSelectedProf(null)
@@ -261,6 +265,22 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
     setManualReference('')
     setManualNotes('')
     setShowManualModal(true)
+
+    // Si se cierra y se abre para otro profesional, la respuesta vieja no puede preseleccionar al anterior.
+    const apertura = ++aperturaCobro.current
+    setUsers([])
+    setCargandoUsers(true)
+    try {
+      const lista: UserLite[] = (await api.getAdminUsers()) || []
+      if (apertura !== aperturaCobro.current) return
+      setUsers(lista)
+      const elegido = lista.find((u) => u.id === professionalId)
+      if (elegido) handleSelectProf(elegido)
+    } catch {
+      if (apertura === aperturaCobro.current) showAlert('No se pudo cargar la lista de profesionales', 'error')
+    } finally {
+      if (apertura === aperturaCobro.current) setCargandoUsers(false)
+    }
   }
 
   const handlePlanChange = (planId: number) => {
@@ -483,7 +503,7 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
             </svg>
             Precios Base de Planes
           </button>
-          <button onClick={openManualModal} className="btn btn--primary btn--sm u-fw-bold u-d-inline-flex u-ai-center u-gap-5px">
+          <button onClick={() => openManualModal()} className="btn btn--primary btn--sm u-fw-bold u-d-inline-flex u-ai-center u-gap-5px">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
             </svg>
@@ -717,16 +737,7 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                             </button>
                             <button
                               className="btn btn--primary btn--sm"
-                              onClick={() => {
-                                // openManualModal() es lo que genera la clave de idempotencia
-                                // (y resetea el resto del formulario) — llamarlo primero y recién
-                                // después preseleccionar el profesional evita mandar el pago con
-                                // idempotencyKey vacío (rechazado por el backend: "La clave de
-                                // idempotencia es obligatoria").
-                                openManualModal()
-                                const profUser = users.find((u) => u.id === sub.professionalId)
-                                if (profUser) handleSelectProf(profUser)
-                              }}
+                              onClick={() => openManualModal(sub.professionalId)}
                             >
                               Cobro / Renovar
                             </button>
@@ -1122,6 +1133,7 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                   className="form-input u-w-100pct"
                 />
 
+                {cargandoUsers && <span className="form-helper" role="status">Cargando profesionales…</span>}
                 {!selectedProf && eligibleProfessionals.length > 0 && (
                   <div className="u-maxh-160px u-ovy-auto u-b-1px-solid-color-border u-r-radius-sm u-mt-4px u-bg-neutral-0"
                   >

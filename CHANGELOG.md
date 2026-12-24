@@ -8,6 +8,11 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Agregado
 
+- **Usuarios del administrador, paginados desde el servidor:** búsqueda por nombre, mail o rol, filtros de rol y estado,
+  cantidad por página y orden con un clic en "Usuario" o "Email", siempre sobre todas las cuentas. "Pendientes de
+  verificación" también se pagina (ver `docs/specs/2026-12-23-usuarios-admin-paginados.md`).
+- **Partes de la plataforma, en Observabilidad:** qué hace cada una, cuánto se usa, cuánto tarda en el período elegido y
+  si tiene avisos sin entregar. El resumen general entra en una sola fila.
 - **Día de la agenda en Inicio:** tocar un día del calendario mensual abre lo que hay ese día (turnos,
   eventos de Google Calendar) con acceso a cada turno, a crear uno nuevo y a la vista diaria.
 - **Íconos nuevos en el menú del panel**, con variante rellena para la sección activa.
@@ -129,6 +134,9 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Arreglado
 
+- **Buscador público:** se quitó "Próximo turno: hoy 16:00" de las tarjetas: era un texto fijo, no un turno real.
+- **Observabilidad que ocultaba las fallas:** "Fallas de la app" decía siempre "Ninguna" porque buscaba el código de error en
+  la etiqueta equivocada, y "Velocidad de respuesta" quedaba sin datos porque la consulta excedía la memoria disponible.
 - **La demo completa (`/demo`) abría la configuración inicial en lugar del panel**, porque al perfil de ejemplo le faltaba la foto. Ahora tiene una imagen con sus iniciales y un test lo cuida.
 
 ## [v2.0.0] - 2026-12-02

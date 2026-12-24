@@ -131,7 +131,7 @@ describe('AdminObservabilidadView', () => {
     expect(screen.getByText('Todo funciona bien')).toBeInTheDocument()
     expect(screen.getByText('2 de 2')).toBeInTheDocument()
     expect(screen.getByText('18 %')).toBeInTheDocument()
-    expect(screen.getByText('ocupado; quedan 52 GB libres')).toBeInTheDocument()
+    expect(screen.getByText(/ocupado; quedan 52 GB libres/)).toBeInTheDocument()
     expect(screen.getByText('Rápida')).toBeInTheDocument()
     expect(screen.getByText('Al día')).toBeInTheDocument()
     // Nada de jerga: ni servicios internos, ni rutas, ni colas.
@@ -246,6 +246,10 @@ describe('AdminObservabilidadView', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Partes de la plataforma' }))
     expect(screen.getByText('Entrada a la plataforma')).toBeInTheDocument()
     expect(screen.getAllByText('Funciona')).toHaveLength(2)
+    // Lo medido se muestra; lo que no, se dice.
+    expect(screen.getByText('135 por minuto')).toBeInTheDocument()
+    expect(screen.getByText('La que más tarda').parentElement).toHaveTextContent('Turnos y agenda')
+    expect(screen.getAllByText('Sin datos').length).toBeGreaterThan(0)
   })
 
   it('avisa en palabras simples todo lo que hay que revisar', async () => {
@@ -256,8 +260,8 @@ describe('AdminObservabilidadView', () => {
     })
     vi.mocked(api.getAdminObservabilidad).mockImplementation((cat) => {
       const metricas = cat === 'recursos' ? { ...mockRecursos.metricas, cpuVps: punto(97), ramVps: punto(91), discoPorcentajeLibre: 5 }
-        : cat === 'trafico' ? { ...mockTrafico.metricas, errores5xx: punto(3) }
-          : cat === 'latencia' ? { ...mockLatencia.metricas, p95: punto(2300) }
+        : cat === 'trafico' ? { ...mockTrafico.metricas, errores5xx: punto(0.03) }
+          : cat === 'latencia' ? { ...mockLatencia.metricas, p95: punto(2300), rutasMasLentas: [{ ruta: 'pagos', latenciaMs: 200 }, { ruta: 'suscripciones', latenciaMs: 700 }] }
             : { ...mockEventos.metricas, outboxPendientes: punto(4), outboxAntiguedadSegundos: punto(300), dlqRabbitMQ: [{ cola: 'pagos.dlq', mensajes: 2 }] }
       return Promise.resolve({ categoria: cat, rango: '24h', timestamp: 1774390000, metricas } as never)
     })
@@ -272,6 +276,7 @@ describe('AdminObservabilidadView', () => {
     expect(screen.getByText(/poco espacio en el disco/)).toBeInTheDocument()
     expect(screen.getByText(/más lento de lo normal/)).toBeInTheDocument()
     expect(screen.getByText('la app responde en 2,3 s')).toBeInTheDocument()
+    expect(screen.getByText('menos de 0,1 por minuto en el período')).toBeInTheDocument()
     expect(screen.getByText('2 sin entregar')).toBeInTheDocument()
     expect(screen.getByText('Hay avisos internos demorados.')).toBeInTheDocument()
 
@@ -279,7 +284,11 @@ describe('AdminObservabilidadView', () => {
     expect(screen.getByText('No funciona')).toBeInTheDocument()
     expect(screen.getByText('Con problemas')).toBeInTheDocument()
     expect(screen.getByText('Nombre técnico: chat, chat-management')).toBeInTheDocument()
-    expect(screen.getByText('Sin datos')).toBeInTheDocument()
+    // Primero lo que anda mal, con sus avisos sin entregar.
+    const filas = [...document.querySelectorAll('.obs-partes__fila')].map(f => f.textContent)
+    expect(filas[0]).toMatch(/^Pagos No funciona.*Responde en0,7 s.*2 sin entregar/)
+    expect(filas[1]).toMatch(/^Mensajes Con problemas/)
+    expect(filas.at(-1)).toMatch(/^Sistema central Sin datos/)
   })
   it('muestra las series por contenedor y por servicio, el valor al pasar el mouse y actualiza a pedido', async () => {
     const serie = [{ nombre: 'tranqui-gateway', puntos: [{ timestamp: 1774380000, valor: 12 }, { timestamp: 1774383600, valor: 20 }] }]
