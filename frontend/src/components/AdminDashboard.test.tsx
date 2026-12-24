@@ -151,7 +151,7 @@ describe('Usuarios paginados desde el servidor', () => {
   })
 
   it('una respuesta vieja no pisa a la nueva', async () => {
-    let responderVieja = (_: unknown) => {}
+    let responderVieja: (respuesta: unknown) => void = () => {}
     pagina.mockImplementationOnce(() => new Promise(r => { responderVieja = r }) as never)
     const user = await abrir('Usuarios')
     pagina.mockResolvedValue({ contenido: [cuenta(7, 'ADMIN')], total: 1 })
