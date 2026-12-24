@@ -1,9 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ChoosePlanView from './ChoosePlanView'
 import { api } from '../api/api'
 
-vi.mock('../api/api', () => ({ api: { getSubscriptionPlans: vi.fn() } }))
+vi.mock('../api/api', () => ({ api: { getSubscriptionPlans: vi.fn(), iniciarCheckoutSuscripcion: vi.fn() } }))
 
 const plan = (code: string, name: string, requiresPrescriber: boolean) => ({
   id: code === 'clinico' ? 2 : 1, code, name, description: '', priceArs: 100000, priceArsAnual: null,
@@ -44,5 +44,24 @@ describe('ChoosePlanView con la cuenta bloqueada', () => {
     expect(await screen.findByRole('button', { name: /Reactivar por/ })).toBeInTheDocument()
     expect(screen.getByText(/Tu suscripción está inactiva/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument()
+  })
+
+  it('reactivar lleva a Mercado Pago, y si falla lo dice y deja reintentar', async () => {
+    const destino = { href: '' }
+    vi.stubGlobal('location', destino)
+    vi.mocked(api.iniciarCheckoutSuscripcion).mockRejectedValueOnce(new Error('Mercado Pago no responde'))
+      .mockResolvedValueOnce({}).mockResolvedValueOnce({ checkoutUrl: 'https://mp.test/pagar' })
+    render(<ChoosePlanView variant="blocked" profession="psiquiatra" onLogout={() => {}} />)
+    const boton = () => screen.getByRole('button', { name: /Reactivar por/ })
+    await screen.findByRole('button', { name: /Reactivar por/ })
+
+    fireEvent.click(boton())
+    expect(await screen.findByText('Mercado Pago no responde')).toBeInTheDocument()
+    fireEvent.click(boton())
+    expect(await screen.findByText('No se pudo iniciar el pago. Intentá de nuevo.')).toBeInTheDocument()
+    fireEvent.click(boton())
+    await waitFor(() => expect(destino.href).toBe('https://mp.test/pagar'))
+    expect(api.iniciarCheckoutSuscripcion).toHaveBeenLastCalledWith(2, 'monthly')
+    vi.unstubAllGlobals()
   })
 })
