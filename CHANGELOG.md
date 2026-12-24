@@ -134,6 +134,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Arreglado
 
+- **Mi Cuenta del paciente**, en una sola página y sin "Mi Suscripción", que es de los profesionales y sigue en su
+  Configuración.
 - **Ventana de Soporte (antes "Mis Tickets")**, reordenada con el mismo armado que las demás; ya no muestra por un momento la
   consulta anterior al abrir otra.
 - **Buscador público:** se quitó "Próximo turno: hoy 16:00" de las tarjetas: era un texto fijo, no un turno real.

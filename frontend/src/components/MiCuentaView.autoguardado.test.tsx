@@ -10,7 +10,11 @@ vi.mock('../api/api', () => ({
   api: {
     getMiCuenta: vi.fn(),
     actualizarMiCuenta: vi.fn(),
-    getMySubscription: vi.fn().mockResolvedValue(null),
+    actualizarPreferenciasNotificacion: vi.fn(),
+    actualizarSuscripcionNovedades: vi.fn(),
+    cambiarPassword: vi.fn(),
+    solicitarCopiaDatos: vi.fn(),
+    eliminarCuenta: vi.fn(),
     obtenerSuscripcionNovedades: vi.fn().mockResolvedValue({ recibir: true }),
   },
 }))
@@ -92,5 +96,70 @@ describe('MiCuentaView · autoguardado de "Mis datos"', () => {
     expect(vi.mocked(api.actualizarMiCuenta).mock.calls.at(-1)?.[0]).toMatchObject({
       nombre: 'Martina', apellido: 'López Paz', fechaNacimiento: '1995-04-10',
     })
+  })
+})
+
+describe('MiCuentaView · avisos, seguridad y privacidad', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(api.obtenerSuscripcionNovedades).mockResolvedValue({ recibir: false })
+    vi.mocked(api.getMiCuenta).mockResolvedValue({ ...cuenta, tienePassword: true })
+  })
+
+  it('no le ofrece una suscripción al paciente y muestra la baja de novedades', async () => {
+    renderMiCuenta()
+    await screen.findByDisplayValue('Martina')
+    expect(screen.queryByText(/suscripción/i)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText('Novedades de Tranqui')).not.toBeChecked())
+  })
+
+  it('guarda los avisos y vuelve atrás si falla', async () => {
+    vi.mocked(api.actualizarPreferenciasNotificacion).mockResolvedValue({})
+    vi.mocked(api.actualizarSuscripcionNovedades).mockRejectedValue(new Error('sin conexión'))
+    renderMiCuenta()
+    const user = userEvent.setup()
+    await user.click(await screen.findByLabelText('Mis turnos'))
+    expect(api.actualizarPreferenciasNotificacion).toHaveBeenCalledWith({ emailHabilitado: false })
+    const novedades = screen.getByLabelText('Novedades de Tranqui')
+    await waitFor(() => expect(novedades).not.toBeChecked())
+    await user.click(novedades)
+    expect(await screen.findByText('sin conexión')).toBeInTheDocument()
+    expect(novedades).not.toBeChecked()
+  })
+
+  it('cambia la contraseña solo si las dos coinciden', async () => {
+    vi.mocked(api.cambiarPassword).mockResolvedValue({})
+    renderMiCuenta()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('Cambiar contraseña'))
+    await user.type(screen.getByLabelText('Contraseña actual'), 'vieja123')
+    await user.type(screen.getByLabelText('Nueva contraseña'), 'nueva1234')
+    await user.type(screen.getByLabelText('Repetí la nueva contraseña'), 'nueva123')
+    await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }))
+    expect(api.cambiarPassword).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('Repetí la nueva contraseña'), '4{Enter}')
+    expect(api.cambiarPassword).toHaveBeenCalledWith({ currentPassword: 'vieja123', newPassword: 'nueva1234' })
+  })
+
+  it('pide la copia de datos una sola vez', async () => {
+    vi.mocked(api.solicitarCopiaDatos).mockResolvedValue({})
+    renderMiCuenta()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('Pedir una copia de mis datos'))
+    await user.click(screen.getByRole('button', { name: 'Pedir la copia' }))
+    expect(await screen.findByRole('button', { name: 'Solicitud enviada' })).toBeDisabled()
+  })
+
+  it('no elimina la cuenta sin la palabra y la contraseña', async () => {
+    vi.mocked(api.eliminarCuenta).mockResolvedValue({})
+    renderMiCuenta()
+    const user = userEvent.setup()
+    await user.click(await screen.findByText('Eliminar mi cuenta'))
+    const boton = screen.getByRole('button', { name: 'Eliminar definitivamente' })
+    await user.type(screen.getByLabelText('Escribí ELIMINAR para confirmar'), 'eliminar')
+    expect(boton).toBeDisabled()
+    await user.type(screen.getByLabelText('Tu contraseña'), 'admin123')
+    await user.click(boton)
+    expect(api.eliminarCuenta).toHaveBeenCalledWith({ password: 'admin123' })
   })
 })
