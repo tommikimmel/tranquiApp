@@ -352,7 +352,7 @@ function VerificationStatus({ user }: { user: User }) {
   }
   const missing = getMissingProfileFields(user)
   return (
-    <span className="badge badge--warning" title={`Aprobado. Le falta completar: ${missing.join(', ')}`}>
+    <span className="badge badge--warning admin-dashboard__estado" title={`Aprobado. Le falta completar: ${missing.join(', ')}`}>
       <IconClock size={12} /> Perfil incompleto ({missing.length})
     </span>
   )

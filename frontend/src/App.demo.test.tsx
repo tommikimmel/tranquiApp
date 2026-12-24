@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { AlertProvider } from './context/AlertContext'
 import VisitorsView from './components/VisitorsView'
@@ -12,6 +12,8 @@ vi.mock('./components/AddressMapPicker', () => ({ default: () => null }))
 const lento = { timeout: 5000 }
 const enElMenu = (nombre: RegExp) => within(document.querySelector('.sidebar') as HTMLElement).getByText(nombre)
 const abrir = (ruta: string) => render(<AlertProvider><MemoryRouter initialEntries={[ruta]}><App /></MemoryRouter></AlertProvider>)
+
+beforeAll(() => Promise.all([import('./components/DashboardHome'), import('./components/PatientsView'), import('./components/SettingsView'), import('./demo/demoApi')]), 30000)
 
 describe('App en modo demo', () => {
   const replace = vi.fn()

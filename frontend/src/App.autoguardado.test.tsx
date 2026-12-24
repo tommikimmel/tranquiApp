@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import { AlertProvider } from './context/AlertContext'
 import { api } from './api/api'
@@ -34,6 +34,9 @@ async function abrirConfiguracion() {
   return screen.findByLabelText('Nombre', {}, { timeout: 5000 })
 }
 
+// Las pantallas se cargan aparte: con toda la suite en paralelo, importarlas en medio del test se comía el tiempo de espera.
+beforeAll(() => Promise.all([import('./components/FeesServicesView'), import('./components/SettingsView'), import('./components/DashboardHome')]), 30000)
+
 describe('App: panel que no puede cargar', () => {
   it('si la sesión no vale, vuelve al login una sola vez y no queda pidiendo en bucle', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -64,7 +67,7 @@ describe('App: guardado del perfil profesional', () => {
   it('editar en Configuración y guardar enseguida en Honorarios o Agenda conserva todo', async () => {
     fireEvent.change(await abrirConfiguracion(), { target: { value: 'Lucila' } })
     fireEvent.click(enElMenu(/Honorarios/))
-    fireEvent.click((await screen.findAllByRole('button', { name: /Guardar/ }, { timeout: 5000 }))[0])
+    fireEvent.click((await screen.findAllByRole('button', { name: /Guardar/ }, { timeout: 15000 }))[0])
     await waitFor(() => expect(mock.actualizarPerfil).toHaveBeenCalledTimes(2))
     expect(mock.actualizarPerfil.mock.calls[0][0]).toMatchObject({ nombre: 'Lucila', tariffs: servidor.tariffs })
     expect(mock.actualizarPerfil.mock.calls[1][0]).toMatchObject({ nombre: 'Lucila', tariffs: [{ id: 'particular' }] })
