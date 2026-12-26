@@ -72,8 +72,8 @@ class CifradoTest {
     }
 
     @Test
-    void aceptaLosCanalesFirmadosConLaClaveAnterior() throws Exception {
-        assertThat(new Cifrado(CLAVE).verificar("16." + hmac(CLAVE_LEGADA, "16"))).isEqualTo(16L);
+    void rechazaLoFirmadoConLaClavePublicaAnterior() throws Exception {
+        assertThat(new Cifrado(CLAVE).verificar("16." + hmac(CLAVE_LEGADA, "16"))).isNull();
     }
 
     @Test

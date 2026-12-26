@@ -50,3 +50,7 @@ eventos:
 tranqui:
   jwt:
     service-secret: ${SERVICE_JWT_KEY:local-service-jwt-secret-key-32chars}
+
+security:
+  encryption:
+    key: ${ENCRYPTION_KEY:local-dev-encryption-key-32chars}

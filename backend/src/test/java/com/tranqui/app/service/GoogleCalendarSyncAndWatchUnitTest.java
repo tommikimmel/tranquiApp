@@ -251,6 +251,16 @@ class GoogleCalendarSyncAndWatchUnitTest {
     }
 
     @Test
+    void watchService_rechazaLosCanalesFirmadosConLaClavePublicaAnterior() {
+        ReflectionTestUtils.setField(watchService, "channelTokenSigningKey", "masterdecryptionkey32charspart12");
+        String tokenViejo = watchService.signChannelToken(7L);
+        ReflectionTestUtils.setField(watchService, "channelTokenSigningKey", "01234567890123456789012345678901");
+
+        assertNull(watchService.verificarChannelToken(tokenViejo));
+        assertEquals(7L, watchService.verificarChannelToken(watchService.signChannelToken(7L)));
+    }
+
+    @Test
     void watchService_guardsWhenDisabled() {
         ReflectionTestUtils.setField(watchService, "watchEnabled", false);
         assertFalse(watchService.isWatchEnabled());
