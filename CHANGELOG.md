@@ -8,6 +8,10 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Agregado
 
+- **Perfil del profesional más simple:** Configuración pasa de ocho secciones a cuatro y todo el perfil queda en "Mi perfil",
+  en filas que se despliegan y resumen lo cargado. Dice dato por dato qué falta y lleva al campo, tiene un solo buscador de
+  especialidad (que siempre muestra la guardada) y una vista previa de cómo lo ven los pacientes. Los datos y lo que se
+  guarda no cambian (ver `docs/specs/2026-12-26-perfil-profesional-simple.md`).
 - **Usuarios del administrador, paginados desde el servidor:** búsqueda por nombre, mail o rol, filtros de rol y estado,
   cantidad por página y orden con un clic en "Usuario" o "Email", siempre sobre todas las cuentas. "Pendientes de
   verificación" también se pagina (ver `docs/specs/2026-12-23-usuarios-admin-paginados.md`).

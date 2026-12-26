@@ -313,8 +313,8 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
             <p>
               Los tokens de acceso y de actualización de tu cuenta de Google se almacenan{' '}
               <strong>encriptados</strong> en nuestra base de datos y nunca se comparten con terceros.
-              Podés desconectar tu Google Calendar en cualquier momento desde Configuración → Google
-              Calendar; al hacerlo, revocamos el acceso y eliminamos los datos de eventos sincronizados.
+              Podés desconectar tu Google Calendar en cualquier momento desde Configuración → Cobros
+              y calendario; al hacerlo, revocamos el acceso y eliminamos los datos de eventos sincronizados.
             </p>
 
             <h3>9.3 Google Maps</h3>

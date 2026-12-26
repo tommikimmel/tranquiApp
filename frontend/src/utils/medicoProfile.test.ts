@@ -51,8 +51,8 @@ describe('getMissingRequirements', () => {
 
   it('flags missing contact telefono/email with the settings-tab hint', () => {
     const missing = getMissingRequirements({ ...COMPLETE_MEDICO, telefono: '', emailContacto: '' })
-    expect(missing).toContain('Número telefónico de contacto (en Configuración > Contacto)')
-    expect(missing).toContain('Email de contacto (en Configuración > Contacto)')
+    expect(missing).toContain('Número telefónico de contacto (en Configuración > Mi perfil)')
+    expect(missing).toContain('Email de contacto (en Configuración > Mi perfil)')
   })
 
   it('flags missing sexo, fechaNacimiento and cuil', () => {
@@ -122,27 +122,27 @@ describe('getMissingRequirements', () => {
 
   it('parses experiencia as a JSON array and flags it missing when empty/absent', () => {
     expect(getMissingRequirements({ ...COMPLETE_MEDICO, experiencia: '[]' }))
-      .toContain("Al menos una experiencia laboral en 'Presencia y Experiencia'")
+      .toContain('Al menos una experiencia laboral (en Configuración > Mi perfil)')
     expect(getMissingRequirements({ ...COMPLETE_MEDICO, experiencia: undefined }))
-      .toContain("Al menos una experiencia laboral en 'Presencia y Experiencia'")
+      .toContain('Al menos una experiencia laboral (en Configuración > Mi perfil)')
   })
 
   it('falls back to treating experiencia as free text when it is not valid JSON', () => {
     // Non-JSON but non-blank text: caught by the try/catch, satisfies the requirement.
     expect(getMissingRequirements({ ...COMPLETE_MEDICO, experiencia: 'Consultorio propio desde 2015' }))
-      .not.toContain("Al menos una experiencia laboral en 'Presencia y Experiencia'")
+      .not.toContain('Al menos una experiencia laboral (en Configuración > Mi perfil)')
     // Non-JSON and blank: still missing.
     expect(getMissingRequirements({ ...COMPLETE_MEDICO, experiencia: '   ' }))
-      .toContain("Al menos una experiencia laboral en 'Presencia y Experiencia'")
+      .toContain('Al menos una experiencia laboral (en Configuración > Mi perfil)')
   })
 
   it('flags Mercado Pago connection only when MP is enabled and not connected', () => {
     expect(getMissingRequirements(COMPLETE_MEDICO, false, true))
-      .toContain('Conectar tu cuenta de Mercado Pago (en Integraciones)')
+      .toContain('Conectar tu cuenta de Mercado Pago (en Configuración > Cobros y calendario)')
     expect(getMissingRequirements(COMPLETE_MEDICO, true, true))
-      .not.toContain('Conectar tu cuenta de Mercado Pago (en Integraciones)')
+      .not.toContain('Conectar tu cuenta de Mercado Pago (en Configuración > Cobros y calendario)')
     expect(getMissingRequirements(COMPLETE_MEDICO, false, false))
-      .not.toContain('Conectar tu cuenta de Mercado Pago (en Integraciones)')
+      .not.toContain('Conectar tu cuenta de Mercado Pago (en Configuración > Cobros y calendario)')
   })
 
   it('flags a médico not yet verified by the admin', () => {

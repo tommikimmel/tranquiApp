@@ -5743,7 +5743,8 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .dialogo--izquierda { align-items: stretch; text-align: left; }
 .dialogo__acciones--derecha { justify-content: flex-end; }
 .dialogo__acciones--derecha > .btn { flex: 0 0 auto; }
-.archivo-boton { width: fit-content; cursor: pointer; }
+.archivo-boton { position: relative; width: fit-content; cursor: pointer; }
+.archivo-boton:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .archivo-elegido { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 
 @media (max-width: 640px) {
@@ -6076,6 +6077,28 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .settings-submenu-status--ok { color: var(--color-text-secondary); }
 .settings-submenu-status--warn { color: var(--color-warning-texto); }
 
+/* Columna izquierda: el menú y, en "Mi perfil", la vista previa. En pantallas angostas la vista previa va al final. */
+.settings-lateral { position: sticky; top: calc(var(--header-height) + var(--alto-banda-demo, 0px) + 20px); align-self: start; display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.settings-lateral .settings-submenu, .settings-lateral .config-inicial__vista-previa { position: static; width: 100%; }
+.settings-lateral .settings-submenu { max-height: none; flex-shrink: 0; }
+@media (max-width: 1024px) {
+  .settings-lateral { display: contents; }
+  .settings-lateral .config-inicial__vista-previa { order: 1; }
+}
+
+/* Mi perfil: qué falta y las filas que se despliegan (el resto del estilo está en privacy.css). */
+.perfil-faltantes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-5); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-warning-bg); color: var(--color-warning-texto); font-size: var(--text-sm); }
+.perfil-faltantes ul { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; }
+.perfil-faltantes__dato { min-height: 36px; padding: 0 var(--space-3); border: none; border-radius: 999px; background: var(--neutral-0); color: inherit; font: inherit; font-weight: var(--font-weight-semi); cursor: pointer; }
+.perfil-faltantes__dato:hover { text-decoration: underline; }
+.perfil-faltantes__dato:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.perfil-filas .mi-cuenta__desplegable { scroll-margin-top: calc(var(--header-height) + var(--alto-banda-demo, 0px) + 24px); }
+.perfil-filas summary > span { min-width: 0; }
+.perfil-filas summary small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perfil-filas .mi-cuenta__contenido p { margin-bottom: 0; }
+.perfil-filas .foto-perfil { border-bottom: none; padding-bottom: 0; }
+@media (pointer: coarse) { .perfil-faltantes__dato { min-height: 44px; } }
+
 .settings-verified-strip { background: var(--neutral-0); border: none; color: var(--neutral-700); font-weight: var(--font-weight-medium); box-shadow: var(--shadow-sm); }
 .settings-verified-strip svg { color: var(--color-primary); }
 .settings-section-label {
@@ -6142,7 +6165,7 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 }
 .direccion__buscando { padding: 10px 12px; font-size: var(--text-sm); color: var(--color-text-secondary); }
 .direccion__sugerencia { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-3); border-radius: 8px; font-size: var(--text-sm); cursor: pointer; }
-.direccion__sugerencia:hover { background: var(--neutral-100); }
+.direccion__sugerencia:hover, .direccion__sugerencia--activa { background: var(--neutral-100); }
 .direccion__mapa { position: relative; z-index: 1; isolation: isolate; width: 100%; height: 220px; margin-top: var(--space-2); border-radius: var(--radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--hairline); }
 .direccion__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
 .direccion__ayuda { display: flex; align-items: center; gap: 6px; margin: 0; }

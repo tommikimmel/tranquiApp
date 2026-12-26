@@ -227,7 +227,7 @@ Después cargás tus **datos fiscales** (CUIT, condición frente al IVA, razón 
     id: 'R03',
     audience: 'profesional',
     question: '¿Cómo completo mi perfil público?',
-    answer: `En **Configuración** completás todo lo que ve el paciente: foto, descripción, especialidad, modalidades (online y/o presencial), dirección del consultorio con el mapa, formación, experiencia laboral, temas que tratás, pacientes que atendés (adultos, adolescentes…) y tus redes (Instagram, LinkedIn).`,
+    answer: `En **Configuración → Mi perfil** completás todo lo que ve el paciente: foto, descripción, especialidad, modalidades (online y/o presencial), dirección del consultorio con el mapa, formación, experiencia laboral, temas que tratás, pacientes que atendés (adultos, adolescentes…) y tus redes (Instagram, LinkedIn).`,
   },
   {
     id: 'R04',
@@ -241,7 +241,7 @@ Si tarda o hay un dato mal cargado, escribí a soporte.`,
     id: 'R05',
     audience: 'profesional',
     question: '¿Cómo conecto Mercado Pago para cobrar mis turnos?',
-    answer: `En **Configuración → Integración con Mercado Pago** tocá conectar e iniciá sesión en tu cuenta de Mercado Pago para autorizar a Tranqui. A partir de ahí, lo que pagan tus pacientes va **directo a tu cuenta**.
+    answer: `En **Configuración → Cobros y calendario** tocá conectar e iniciá sesión en tu cuenta de Mercado Pago para autorizar a Tranqui. A partir de ahí, lo que pagan tus pacientes va **directo a tu cuenta**.
 
 Sin esta conexión no podés aparecer en el buscador.`,
   },
@@ -249,7 +249,7 @@ Sin esta conexión no podés aparecer en el buscador.`,
     id: 'R06',
     audience: 'profesional',
     question: '¿Cómo conecto Google Calendar y qué se sincroniza?',
-    answer: `En **Configuración → Integración con Google Calendar** autorizás tu cuenta de Google. Se sincronizan dos cosas:
+    answer: `En **Configuración → Cobros y calendario** autorizás tu cuenta de Google. Se sincronizan dos cosas:
 
 - **Cada turno confirmado** (online o presencial) se crea como evento en tu calendario. Los online traen el link de Meet.
 - **Tus eventos personales** de Google bloquean esos horarios en Tranqui, para que nadie reserve cuando estás ocupado/a.
@@ -297,7 +297,7 @@ Si tenés Google Calendar conectado, el evento se actualiza o se borra solo.`,
     id: 'R12',
     audience: 'profesional',
     question: '¿Cómo emito una receta electrónica?',
-    answer: `Solo para **médicos psiquiatras** con **código REFEPS** cargado en Configuración. Desde **"Emitir receta"** elegís al paciente (tiene que tener el perfil completo), el medicamento, la dosis y la frecuencia. La receta sale con tu sello y se valida con QBI2.
+    answer: `Solo para **médicos psiquiatras** con **código REFEPS** cargado en Configuración → Mi perfil. Desde **"Emitir receta"** elegís al paciente (tiene que tener el perfil completo), el medicamento, la dosis y la frecuencia. La receta sale con tu sello y se valida con QBI2.
 
 La emisión de recetas electrónicas **todavía no está habilitada**: estamos terminando la integración oficial y te vamos a avisar cuando esté disponible.`,
   },

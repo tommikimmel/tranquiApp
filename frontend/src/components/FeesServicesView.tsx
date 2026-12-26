@@ -30,7 +30,7 @@ export default function FeesServicesView({
   const [tariffs, setTariffs] = useState<any[]>(medicoInfo?.tariffs || [])
   const [saving, setSaving] = useState(false)
 
-  // Solo lectura acá — se editan en Configuración > Contacto/Presencia. Mismos defaults que
+  // Solo lectura acá — se editan en Configuración > Mi perfil. Mismos defaults que
   // usaba SettingsView cuando medicoInfo todavía no trae el campo.
   const ofreceOnline = medicoInfo?.ofreceOnline !== undefined ? medicoInfo.ofreceOnline : true
   const ofrecePresencial = medicoInfo?.ofrecePresencial !== undefined ? medicoInfo.ofrecePresencial : false

@@ -145,7 +145,7 @@ ficticios propios. La configuración del backend está en
 | Integración | En local |
 |---|---|
 | Mercado Pago (cobros) | Simulador de pagos: en el checkout aparece "Simular Pago Exitoso" |
-| Mercado Pago (vincular cuenta) | Vinculación simulada desde Configuración, Integraciones |
+| Mercado Pago (vincular cuenta) | Vinculación simulada desde Configuración, Cobros y calendario |
 | Google Calendar | Vinculación simulada; los turnos online reciben un link de Meet ficticio |
 | Login con Google | Oculto (`VITE_GOOGLE_LOGIN=false`); se ingresa con email y contraseña |
 | Mails (Resend) | Se mandan por SMTP a Mailpit |

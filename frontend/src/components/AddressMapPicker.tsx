@@ -445,6 +445,9 @@ export default function AddressMapPicker({
       hasInitialPin ? ZOOM_WITH_PIN : ZOOM_NO_PIN
     )
     leafletMapRef.current = map
+    // El mapa puede crearse o cambiar de tamaño dentro de una fila cerrada, donde mide 0: al verse, se vuelve a medir.
+    const medidor = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => map.invalidateSize({ animate: false }))
+    medidor?.observe(mapContainerRef.current)
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -495,6 +498,7 @@ export default function AddressMapPicker({
     })
 
     return () => {
+      medidor?.disconnect()
       map.remove()
     }
   }, [leafletReady])

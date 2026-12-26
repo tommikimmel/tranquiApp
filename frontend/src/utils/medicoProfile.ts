@@ -111,6 +111,11 @@ export const ESPECIALIDADES_GRUPOS = [
   }
 ];
 
+/** Especialidades que puede elegir cada profesional. La guardada puede no estar: hay que mostrarla igual. */
+export const opcionesEspecialidad = (profession?: string): string[] => profession === 'psicologo'
+  ? ['Psicología Clínica', 'Psicología Infanto-Juvenil', 'Psicología de Pareja y Familia', 'Neuropsicología', 'Psicopedagogía']
+  : ESPECIALIDADES_GRUPOS.flatMap(g => g.especialidades.map(e => e.nombre))
+
 export const TRATAMIENTOS_DISPONIBLES = [
   'Ansiedad', 'Depresión', 'Trauma', 'Pareja', 'Psiquiatría', 'Adolescentes',
   'Trastorno bipolar', 'Ataques de pánico', 'Insomnio', 'TDAH en adultos',
@@ -134,17 +139,13 @@ export interface Publicacion {
   link: string
 }
 
-export type SettingsTab = 'perfil-pro' | 'perfil-publico' | 'contacto' | 'presencia' | 'notificaciones' | 'integraciones' | 'suscripcion' | 'privacidad'
+export type SettingsTab = 'perfil' | 'cobros' | 'suscripcion' | 'avisos'
 
 export const SETTINGS_TABS: { id: SettingsTab; label: string; Icon: (props: { size?: number }) => React.JSX.Element }[] = [
-  { id: 'perfil-pro', label: 'Perfil profesional', Icon: Icon.User },
-  { id: 'perfil-publico', label: 'Perfil público', Icon: Icon.Globe },
-  { id: 'contacto', label: 'Contacto', Icon: Icon.Phone },
-  { id: 'presencia', label: 'Presencia y Experiencia', Icon: Icon.Star },
-  { id: 'notificaciones', label: 'Notificaciones', Icon: Icon.BellSimple },
-  { id: 'integraciones', label: 'Integraciones', Icon: Icon.MercadoPago },
+  { id: 'perfil', label: 'Mi perfil', Icon: Icon.User },
+  { id: 'cobros', label: 'Cobros y calendario', Icon: Icon.MercadoPago },
   { id: 'suscripcion', label: 'Suscripción', Icon: Icon.CreditCard },
-  { id: 'privacidad', label: 'Privacidad y Datos', Icon: Icon.Shield },
+  { id: 'avisos', label: 'Avisos y privacidad', Icon: Icon.Shield },
 ]
 
 export function getMissingRequirements(m: any, mpConnected?: boolean, mpEnabled?: boolean): string[] {
@@ -153,8 +154,8 @@ export function getMissingRequirements(m: any, mpConnected?: boolean, mpEnabled?
 
   if (!m.name || !m.name.trim()) missing.push("Nombre profesional")
   if (!m.apellido || !m.apellido.trim()) missing.push("Apellido profesional")
-  if (!m.telefono || !m.telefono.trim()) missing.push("Número telefónico de contacto (en Configuración > Contacto)")
-  if (!m.emailContacto || !m.emailContacto.trim()) missing.push("Email de contacto (en Configuración > Contacto)")
+  if (!m.telefono || !m.telefono.trim()) missing.push("Número telefónico de contacto (en Configuración > Mi perfil)")
+  if (!m.emailContacto || !m.emailContacto.trim()) missing.push("Email de contacto (en Configuración > Mi perfil)")
   if (!m.sexo || !m.sexo.trim()) missing.push("Sexo biológico")
   if (!m.fechaNacimiento) missing.push("Fecha de nacimiento")
   if (!m.cuil) missing.push("CUIL profesional")
@@ -173,9 +174,9 @@ export function getMissingRequirements(m: any, mpConnected?: boolean, mpEnabled?
   if (!m.specialty || !m.specialty.trim()) missing.push("Especialidad")
   if (!m.fotoUrl || !m.fotoUrl.trim()) missing.push("Foto de perfil profesional")
   if (RECETAS_ELECTRONICAS_ACTIVAS) {
-    if (!m.codigoRefeps || !m.codigoRefeps.trim()) missing.push("Código REFEPS (en Configuración > Perfil profesional)")
+    if (!m.codigoRefeps || !m.codigoRefeps.trim()) missing.push("Código REFEPS (en Configuración > Mi perfil)")
     if (!m.selloLinea1?.trim() || !m.selloLinea2?.trim() || !m.selloLinea3?.trim()) {
-      missing.push("Sello para recetas electrónicas (en Configuración > Perfil profesional)")
+      missing.push("Sello para recetas electrónicas (en Configuración > Mi perfil)")
     }
   }
   if (!m.descripcionPerfil || !m.descripcionPerfil.trim()) missing.push("Descripción de tu perfil profesional")
@@ -192,9 +193,9 @@ export function getMissingRequirements(m: any, mpConnected?: boolean, mpEnabled?
   } catch {
     hasExperienciaLaboral = !!(m.experiencia && m.experiencia.trim())
   }
-  if (!hasExperienciaLaboral) missing.push("Al menos una experiencia laboral en 'Presencia y Experiencia'")
+  if (!hasExperienciaLaboral) missing.push("Al menos una experiencia laboral (en Configuración > Mi perfil)")
 
-  if (mpEnabled && mpConnected === false) missing.push("Conectar tu cuenta de Mercado Pago (en Integraciones)")
+  if (mpEnabled && mpConnected === false) missing.push("Conectar tu cuenta de Mercado Pago (en Configuración > Cobros y calendario)")
   if (!m.verificadoAdmin) missing.push("Verificación y validación de matrícula por el Administrador de Tranqui")
 
   return missing

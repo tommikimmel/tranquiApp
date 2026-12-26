@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Fragment } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAutoguardado } from '../hooks/useAutoguardado'
 import EstadoGuardado from './EstadoGuardado'
 import ConfirmDialog from './ConfirmDialog'
@@ -6,17 +6,19 @@ import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
 import { Icon } from './Icon'
 import AddressMapPicker from './AddressMapPicker'
+import BuscadorEspecialidad from './BuscadorEspecialidad'
+import Desplegable from './Desplegable'
+import VistaPreviaPerfil from './VistaPreviaPerfil'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import MPConnectBanner from './MPConnectBanner'
 import GoogleCalendarConnectBanner from './GoogleCalendarConnectBanner'
-import { OBRAS_SOCIALES } from '../constants/obrasSociales'
 import { normalizeToIsoDate } from '../utils/dashboardHelpers'
 import { fileToProfilePhoto, renderProfilePhoto } from '../utils/profilePhoto'
 import {
   getMissingRequirements,
   RECETAS_ELECTRONICAS_ACTIVAS,
   PROVINCIAS_ARGENTINA,
-  ESPECIALIDADES_GRUPOS,
+  opcionesEspecialidad,
   TRATAMIENTOS_DISPONIBLES,
   PACIENTES_ATIENDE_OPCIONES,
   SETTINGS_TABS,
@@ -36,7 +38,7 @@ export default function SettingsView({
   googleConnected,
   onConnectGoogle,
   onDisconnectGoogle,
-  initialTab = 'perfil-pro'
+  initialTab = 'perfil'
 }: {
   medicoInfo: any
   onSave: (updated: any) => Promise<void>
@@ -74,17 +76,7 @@ export default function SettingsView({
 
   const initialSpecialty = medicoInfo?.specialty || medicoInfo?.matriculaInfo?.especialidad?.textoLibre || '';
 
-  const initialGroup = ESPECIALIDADES_GRUPOS.find(g => 
-    g.especialidades.some(esp => esp.nombre === initialSpecialty)
-  )?.id || '';
-
-  const [selectedGroup, setSelectedGroup] = useState(initialGroup);
   const [specialty, setSpecialty] = useState(initialSpecialty)
-
-  const handleGroupChange = (groupId: string) => {
-    setSelectedGroup(groupId);
-    setSpecialty('');
-  }
 
   const [matricula, setMatricula] = useState(medicoInfo?.matricula || (medicoInfo?.matriculaInfo?.numero ? String(medicoInfo.matriculaInfo.numero) : ''))
   const [fotoUrl, setFotoUrl] = useState(medicoInfo?.fotoUrl || '')
@@ -259,7 +251,7 @@ export default function SettingsView({
   const [novedades, setNovedades] = useState(true)
   const [savingNovedades, setSavingNovedades] = useState(false)
   useEffect(() => {
-    if (activeTab !== 'notificaciones') return
+    if (activeTab !== 'avisos') return
     api.obtenerSuscripcionNovedades()
       .then((r) => setNovedades(r.recibir !== false))
       .catch(() => { /* se queda con el valor por defecto */ })
@@ -490,33 +482,80 @@ export default function SettingsView({
 
   const cambiarTab = (tab: SettingsTab) => {
     void autoguardado.guardarAhora()
+    handleCloseCamera()
     setActiveTab(tab)
   }
 
-  const perfilProComplete = Boolean(name && apellido && sexo && fechaNacimiento && cuil && tipoDocumento && numeroDocumento && degree && matTipo && matProvincia && specialty && matricula)
-  const perfilPublicoComplete = Boolean(descripcionPerfil && selectedTags.length > 0 && pacientesAtiende.length > 0 && institucionFormacion && aniosExperiencia !== '')
-  const contactoComplete = Boolean(telefono.trim() && emailContacto.trim())
+  // Cada dato de "Mi perfil": en qué fila está, cómo se llega a él, si falta y si hay algo para corregir.
+  type Fila = 'foto' | 'atiende' | 'como' | 'formacion' | 'contacto' | 'datos'
+  const pideDomicilio = ofrecePresencial || RECETAS_ELECTRONICAS_ACTIVAS
+  const errorDomicilio = domicilioStr ? errorVisible('domicilioAtencion') : erroresCampos.domicilioAtencion
+  const datosPerfil: { fila: Fila; selector: string; nombre: string; falta?: boolean; error?: string }[] = [
+    { fila: 'foto', selector: '#input-foto', nombre: 'foto', falta: vacio(fotoUrl), error: erroresCampos.fotoUrl },
+    { fila: 'foto', selector: '#input-descripcion-perfil', nombre: 'descripción', falta: vacio(descripcionPerfil), error: errorVisible('descripcionPerfil') },
+    { fila: 'atiende', selector: '#input-specialty', nombre: 'especialidad', falta: vacio(specialty), error: erroresCampos.specialty },
+    { fila: 'atiende', selector: '#input-tratamientos input', nombre: 'tratamientos', falta: vacio(selectedTags), error: erroresCampos.tags },
+    { fila: 'atiende', selector: '#input-pacientes input', nombre: 'pacientes que atendés', falta: vacio(pacientesAtiende), error: erroresCampos.pacientesAtiende },
+    { fila: 'como', selector: '#input-modalidades input', nombre: 'online o presencial', falta: !ofreceOnline && !ofrecePresencial, error: erroresCampos.modalidades },
+    { fila: 'como', selector: '.address-picker-input', nombre: 'dirección del consultorio', falta: pideDomicilio && !domicilioStr, error: pideDomicilio ? errorDomicilio : undefined },
+    { fila: 'formacion', selector: '#input-degree', nombre: 'título profesional', falta: vacio(degree), error: errorVisible('degree') },
+    { fila: 'formacion', selector: '#input-institucion', nombre: 'institución de formación', falta: vacio(institucionFormacion), error: errorVisible('institucionFormacion') },
+    { fila: 'formacion', selector: '#input-anios-experiencia', nombre: 'años de experiencia', falta: vacio(aniosExperiencia), error: errorVisible('aniosExperiencia') },
+    { fila: 'formacion', selector: '#agregar-experiencia', nombre: 'una experiencia laboral', falta: vacio(experienciasLaborales), error: erroresCampos.experiencia },
+    { fila: 'contacto', selector: '#input-contacto-email', nombre: 'mail de contacto', falta: vacio(emailContacto), error: errorVisible('emailContacto') },
+    { fila: 'contacto', selector: '#input-contacto-telefono', nombre: 'teléfono de contacto', falta: vacio(telefono), error: errorVisible('telefono') },
+    { fila: 'contacto', selector: '#input-instagram', nombre: 'Instagram', error: errorVisible('instagram') },
+    { fila: 'contacto', selector: '#input-linkedin', nombre: 'LinkedIn', error: errorVisible('linkedin') },
+    { fila: 'contacto', selector: '#input-sitio-web', nombre: 'sitio web', error: errorVisible('sitioWeb') },
+    { fila: 'datos', selector: '#input-name', nombre: 'nombre', falta: vacio(name), error: errorVisible('nombre') },
+    { fila: 'datos', selector: '#input-apellido', nombre: 'apellido', falta: vacio(apellido), error: errorVisible('apellido') },
+    { fila: 'datos', selector: '#input-sexo', nombre: 'sexo', falta: vacio(sexo) },
+    { fila: 'datos', selector: '#input-nacimiento', nombre: 'fecha de nacimiento', falta: vacio(fechaNacimiento), error: errorVisible('fechaNacimiento') },
+    { fila: 'datos', selector: '#input-tipo-doc', nombre: 'tipo de documento', falta: vacio(tipoDocumento) },
+    { fila: 'datos', selector: '#input-num-doc', nombre: 'número de documento', falta: vacio(numDocStr), error: errorVisible('numeroDocumento') },
+    { fila: 'datos', selector: '#input-cuil', nombre: 'CUIL', falta: vacio(cuilStr), error: errorVisible('cuil') },
+    { fila: 'datos', selector: '#input-mat-tipo', nombre: 'tipo de matrícula', falta: vacio(matTipo) },
+    { fila: 'datos', selector: '#input-mat-provincia', nombre: 'provincia de la matrícula', falta: vacio(matProvincia), error: erroresCampos.matProvincia },
+    { fila: 'datos', selector: '#input-matricula', nombre: 'número de matrícula', falta: vacio(matStr), error: errorVisible('matricula') },
+    ...(RECETAS_ELECTRONICAS_ACTIVAS ? [
+      { fila: 'datos' as const, selector: '#input-sello-1', nombre: 'sello', falta: [selloLinea1, selloLinea2, selloLinea3].some(vacio), error: errorVisible('sello') },
+      { fila: 'datos' as const, selector: '#input-codigo-refeps', nombre: 'código REFEPS', falta: vacio(refepsStr), error: errorVisible('codigoRefeps') },
+    ] : []),
+  ]
+  const faltantes = datosPerfil.filter(d => d.falta)
+
+  // Con la fila cerrada se ve lo cargado o, si algo quedó mal, qué hay que revisar.
+  const detalleFila = (fila: Fila, resumen: unknown[]) => {
+    const revisar = datosPerfil.filter(d => d.fila === fila && d.error)
+    if (revisar.length > 0) return <span className="texto-error">Para revisar: {revisar.map(d => d.nombre).join(', ')}</span>
+    return resumen.filter(Boolean).join(' · ') || 'Sin completar'
+  }
+
+  const irACampo = (selector: string) => {
+    const campo = document.querySelector<HTMLElement>(selector)
+    const fila = campo?.closest('details')
+    if (!campo || !fila) return
+    fila.open = true
+    campo.focus({ preventScroll: true })
+    campo.scrollIntoView({ block: 'center' })
+  }
+
   const integracionesPendientes = (mpConnected ? 0 : 1) + (googleConnected ? 0 : 1)
 
-  const presenciaComplete = experienciasLaborales.length > 0
   const tabStatus: Record<SettingsTab, { label: string; tone: 'ok' | 'warn' }> = {
-    'perfil-pro': perfilProComplete ? { label: 'Completo', tone: 'ok' } : { label: 'Incompleto', tone: 'warn' },
-    'perfil-publico': perfilPublicoComplete ? { label: 'Completo', tone: 'ok' } : { label: 'Incompleto', tone: 'warn' },
-    'contacto': contactoComplete ? { label: 'Completo', tone: 'ok' } : { label: 'Incompleto', tone: 'warn' },
-    'presencia': presenciaComplete ? { label: 'Completo', tone: 'ok' } : { label: 'Sin completar', tone: 'warn' },
-    'notificaciones': { label: 'Activas', tone: 'ok' },
-    'integraciones': integracionesPendientes === 0
+    'perfil': faltantes.length === 0
+      ? { label: 'Completo', tone: 'ok' }
+      : { label: faltantes.length === 1 ? 'Falta 1 dato' : `Faltan ${faltantes.length} datos`, tone: 'warn' },
+    'cobros': integracionesPendientes === 0
       ? { label: 'Completo', tone: 'ok' }
       : { label: `${integracionesPendientes} pendiente${integracionesPendientes > 1 ? 's' : ''}`, tone: 'warn' },
     'suscripcion': mySub?.status === 'ACTIVE' ? { label: 'Activa', tone: 'ok' } : { label: 'Sin activar', tone: 'warn' },
-    'privacidad': { label: 'Ley 25.326', tone: 'ok' },
+    'avisos': { label: 'Mails y tus datos', tone: 'ok' },
   }
-
-  const notImplementedYet = () => showAlert('Esta función va a estar disponible próximamente.', 'info')
 
   return (
     <div className="pila">
-      <p className="settings-intro">Gestioná tu perfil profesional, contacto e integraciones.</p>
+      <p className="settings-intro">Tu perfil, tus cobros y tu cuenta.</p>
 
       {/* Verification status banner */}
       {medicoInfo?.verificado ? (
@@ -571,6 +610,7 @@ export default function SettingsView({
       )}
 
       <div className="settings-layout">
+        <div className="settings-lateral">
         {/* Sub-navigation within the settings content area (not the app's global sidebar) */}
         <nav className="settings-submenu" aria-label="Secciones de configuración">
           {SETTINGS_TABS.map(({ id, label, Icon: TabIcon }) => {
@@ -592,665 +632,618 @@ export default function SettingsView({
             )
           })}
         </nav>
+        {activeTab === 'perfil' && (
+          <VistaPreviaPerfil foto={fotoUrl} nombre={name} apellido={apellido} especialidad={specialty} anios={String(aniosExperiencia)} descripcion={descripcionPerfil} tags={selectedTags} />
+        )}
+        </div>
 
         <div className="settings-content" onBlurCapture={handleBlurCampo}>
-      {activeTab === 'perfil-pro' && (
+      {activeTab === 'perfil' && (
       <div className="card">
-        <div className="card__header ajustes-cabecera">
-          <div>
-            <h2 className="card__title">Perfil profesional</h2>
-            <p className="card__subtitle">Tu foto es lo primero que ve un paciente al buscar turno — usá una imagen real y de buena calidad.</p>
-          </div>
+        <div className="card__header">
+          <h2 className="card__title">Mi perfil</h2>
+          <p className="card__subtitle">Tocá una fila para ver o cambiar sus datos. Los datos con asterisco son obligatorios para aparecer en el buscador.</p>
         </div>
-        <div className="stack-mobile-grid grilla-campos grilla-campos--5">
-          {/* Profile Photo Uploader */}
-          <div className="foto-perfil">
-            <div className="foto-perfil__circulo">
-              {fotoUrl ? (
-                <img className="foto-cubrir" src={fotoUrl} alt="Foto de perfil" />
-              ) : (
-                <span className="icono-tenue"><Icon.User size={28} /></span>
-              )}
-            </div>
-            <div className="pila pila--2">
-              <div className="fila fila--envolver">
-                <label className="btn btn--primary btn--sm archivo-boton">
-                  Subir foto
-                  <input className="oculto"
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      // Se reduce a 400 px antes de guardarla (utils/profilePhoto), así que el límite solo evita
-                      // decodificar archivos enormes en el navegador.
-                      const MAX_FOTO_BYTES = 10 * 1024 * 1024
-                      if (file.size > MAX_FOTO_BYTES) {
-                        showAlert(`La foto pesa ${(file.size / (1024 * 1024)).toFixed(1)}MB — el máximo permitido es 10MB. Elegí una imagen más liviana.`, 'error')
-                        e.target.value = ''
-                        return
-                      }
-                      fileToProfilePhoto(file)
-                        .then(setFotoUrl)
-                        .catch(() => showAlert('No pudimos leer esa imagen. Probá con una foto JPG o PNG.', 'error'))
-                        .finally(() => { e.target.value = '' })
-                    }}
-                  />
-                </label>
-                <button
-                  type="button"
-                  onClick={handleOpenCamera}
-                  className="btn btn--secondary btn--sm"
-                >
-                  Usar cámara
-                </button>
-              </div>
-              {fotoUrl && (
-                <button 
-                  onClick={() => setFotoUrl('')}
-                  className="btn btn--ghost btn--sm btn--texto-peligro foto-perfil__quitar"
-                >
-                  Eliminar foto
-                </button>
-              )}
-              {errorCampo(erroresCampos.fotoUrl)}
-            </div>
-          </div>
-
-          <div className="settings-section-label">Datos demográficos básicos</div>
-
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-name">Nombre</label>
-            <input id="input-name" className={`form-input${errorVisible('nombre') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('nombre'))} type="text" value={name} onChange={(e) => setName(e.target.value)} />
-            {errorCampo(errorVisible('nombre'))}
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-apellido">Apellido</label>
-            <input id="input-apellido" className={`form-input${errorVisible('apellido') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('apellido'))} type="text" value={apellido} onChange={(e) => setApellido(e.target.value)} />
-            {errorCampo(errorVisible('apellido'))}
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-sexo">Sexo</label>
-            <select id="input-sexo" className="form-input" value={sexo} onChange={(e) => setSexo(e.target.value)}>
-              <option value="" disabled>Seleccioná una opción</option>
-              <option value="M">Masculino (M)</option>
-              <option value="F">Femenino (F)</option>
-              <option value="Otro">Otro</option>
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-nacimiento">Fecha de Nacimiento (DD/MM/AAAA)</label>
-            <DateInputDDMMYYYY id="input-nacimiento" className={`form-input${errorVisible('fechaNacimiento') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('fechaNacimiento'))} min="1900-01-01" max={new Date().toISOString().split('T')[0]} value={fechaNacimiento} onChange={setFechaNacimiento} />
-            {errorVisible('fechaNacimiento') && <span className="form-error" role="alert">{errorVisible('fechaNacimiento')}</span>}
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-tipo-doc">Tipo Documento</label>
-            <select id="input-tipo-doc" className="form-input" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
-              <option value="" disabled>Seleccioná una opción</option>
-              <option value="DNI">DNI</option>
-              <option value="LC">Libreta Cívica (LC)</option>
-              <option value="LE">Libreta de Enrolamiento (LE)</option>
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-num-doc">Número de Documento</label>
-            <input id="input-num-doc" className={`form-input${errorVisible('numeroDocumento') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('numeroDocumento'))} type="text" inputMode="numeric" maxLength={8} placeholder="Ej. 12345678" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value.replace(/[^\d]/g, '').slice(0, 8))} />
-            {errorVisible('numeroDocumento') && <span className="form-error" role="alert">{errorVisible('numeroDocumento')}</span>}
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-cuil">CUIL/CUIT</label>
-            <input id="input-cuil" className={`form-input${errorVisible('cuil') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('cuil'))} type="text" inputMode="numeric" placeholder="Ej. 27123456780" value={cuil} onChange={(e) => setCuil(e.target.value)} />
-            {errorVisible('cuil') && <span className="form-error" role="alert">{errorVisible('cuil')}</span>}
-          </div>
-          {/* Modalities selector */}
-          <div className="form-group col-completa">
-            <label className="form-label form-label--required">Modalidades de Consulta</label>
-            <div className="modalities-chips-container fila fila--3 fila--arriba">
-              <label className={`check-chip check-chip--auto ${ofreceOnline ? 'active' : ''}`}>
-                <input
-                  type="checkbox"
-                  checked={ofreceOnline}
-                  onChange={(e) => setOfreceOnline(e.target.checked)}
-                />
-                <span className="check-chip__icon"><Icon.Video /></span>
-                Consulta Online (Videollamada Meet)
-              </label>
-              <label className={`check-chip check-chip--auto ${ofrecePresencial ? 'active' : ''}`}>
-                <input
-                  type="checkbox"
-                  checked={ofrecePresencial}
-                  onChange={(e) => setOfrecePresencial(e.target.checked)}
-                />
-                <span className="check-chip__icon"><Icon.Building /></span>
-                Consulta Presencial (Consultorio)
-              </label>
-            </div>
-            {errorCampo(erroresCampos.modalidades)}
-          </div>
-
-          {/* QBI2/Innovamed rechaza toda receta electrónica que no declare un domicilio (error QBI248 "DEBE
-              INFORMAR EL DOMICILIO DONDE SE REALIZÓ LA ATENCIÓN"), sin excepción para médicos 100% online
-              — confirmado contra el ambiente real el 2026-08-06. No hace falta un consultorio físico ni
-              que el paciente lo visite; alcanza con declarar el domicilio profesional (puede ser el
-              particular). Por eso este campo ya no depende de "Consulta Presencial". */}
-          {(ofrecePresencial || RECETAS_ELECTRONICAS_ACTIVAS) && (<>
-          <p className="nota col-completa sin-margen">
-            {ofrecePresencial
-              ? 'Esta dirección es la que verán los pacientes para ubicar tu consultorio.'
-              : 'Aunque atiendas 100% online, QBI2/Innovamed exige declarar un domicilio profesional para poder emitir recetas electrónicas (puede ser tu domicilio particular — no se muestra a los pacientes).'}
-          </p>
-          <AddressMapPicker
-            direccion={domicilioAtencion}
-            onDireccionChange={setDomicilioAtencion}
-            lat={domicilioLat}
-            lng={domicilioLng}
-            onLocationChange={(lat, lng) => { setDomicilioLat(lat); setDomicilioLng(lng) }}
-          />
-          {errorCampo(domicilioStr ? errorVisible('domicilioAtencion') : erroresCampos.domicilioAtencion)}
-          </>)}
-
-          {ofrecePresencial && (
-            <>
-              <div className="form-group">
-                <label className="form-label" htmlFor="input-domicilio-torre">Torre</label>
-                <input id="input-domicilio-torre" className="form-input" type="text" maxLength={50} placeholder="Ej: B" value={domicilioAtencionTorre} onChange={(e) => setDomicilioAtencionTorre(e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="input-domicilio-piso">Piso</label>
-                <input id="input-domicilio-piso" className="form-input" type="text" maxLength={20} placeholder="Ej: 3" value={domicilioAtencionPiso} onChange={(e) => setDomicilioAtencionPiso(e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="input-domicilio-depto">Depto</label>
-                <input id="input-domicilio-depto" className="form-input" type="text" maxLength={20} placeholder="Ej: A" value={domicilioAtencionDepto} onChange={(e) => setDomicilioAtencionDepto(e.target.value)} />
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="input-domicilio-barrio">Barrio</label>
-                <input id="input-domicilio-barrio" className="form-input" type="text" maxLength={100} placeholder="Ej: Nueva Córdoba" value={domicilioAtencionBarrio} onChange={(e) => setDomicilioAtencionBarrio(e.target.value)} />
-              </div>
-            </>
-          )}
-
-          <div className="settings-section-label">Título y matrícula</div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-degree">Título profesional</label>
-            <input id="input-degree" className={`form-input${errorVisible('degree') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('degree'))} type="text" value={degree} onChange={(e) => setDegree(e.target.value)} />
-            {errorCampo(errorVisible('degree'))}
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-mat-tipo">Tipo de Matrícula</label>
-            <select id="input-mat-tipo" className="form-input" value={matTipo} onChange={(e) => setMatTipo(e.target.value)}>
-              <option value="" disabled>Seleccioná una opción</option>
-              <option value="MN">MN - Matrícula Nacional</option>
-              <option value="MP">MP - Matrícula Provincial</option>
-              <option value="MN_MP">MN / MP - Nacional y Provincial</option>
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-mat-provincia">Provincia</label>
-            <select id="input-mat-provincia" className="form-input" value={matProvincia} onChange={(e) => setMatProvincia(e.target.value)}>
-              <option value="">Seleccioná una provincia</option>
-              {PROVINCIAS_ARGENTINA.map(p => (
-                <option key={p} value={p}>{p}</option>
+        {faltantes.length > 0 && (
+          <div className="perfil-faltantes">
+            <strong id="perfil-faltantes">Te falta:</strong>
+            <ul aria-labelledby="perfil-faltantes">
+              {faltantes.map(({ selector, nombre }) => (
+                <li key={selector}><button type="button" className="perfil-faltantes__dato" onClick={() => irACampo(selector)}>{nombre}</button></li>
               ))}
-            </select>
-            {errorCampo(erroresCampos.matProvincia)}
+            </ul>
           </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-specialty-group">Grupo de Especialidad</label>
-            <select 
-              id="input-specialty-group" 
-              className="form-input" 
-              value={selectedGroup} 
-              onChange={(e) => handleGroupChange(e.target.value)}
-            >
-              <option value="">Seleccioná un grupo</option>
-              {ESPECIALIDADES_GRUPOS.map(g => (
-                <option key={g.id} value={g.id}>{g.nombreGrupo}</option>
-              ))}
-            </select>
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-specialty">Especialidad</label>
-            <select 
-              id="input-specialty" 
-              className="form-input" 
-              value={specialty} 
-              onChange={(e) => setSpecialty(e.target.value)}
-              disabled={!selectedGroup}
-            >
-              <option value="">{selectedGroup ? 'Seleccioná una especialidad' : 'Primero seleccioná un grupo'}</option>
-              {selectedGroup && ESPECIALIDADES_GRUPOS.find(g => g.id === selectedGroup)?.especialidades.map(esp => (
-                <option key={esp.id} value={esp.nombre}>{esp.nombre}</option>
-              ))}
-            </select>
-            {errorCampo(erroresCampos.specialty)}
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-matricula">Número de Matrícula</label>
-            <input id="input-matricula" className={`form-input${errorVisible('matricula') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('matricula'))} type="text" inputMode="numeric" maxLength={10} value={matricula} onChange={(e) => setMatricula(e.target.value.replace(/[^\d]/g, '').slice(0, 10))} />
-            {errorVisible('matricula') && <span className="form-error" role="alert">{errorVisible('matricula')}</span>}
-            <span className="form-helper fila-inline"><Icon.Check size={12} /> Verificada</span>
-          </div>
-
-          {/* Sello y REFEPS: se muestran recién cuando se activen las recetas electrónicas. */}
-          {RECETAS_ELECTRONICAS_ACTIVAS && (<>
-          <div className="settings-section-label col-completa">Sello y código REFEPS para recetas electrónicas</div>
-          <p className="nota col-completa nota--subir">
-            Aparecen en el PDF de tus recetas electrónicas. Podés usar un sello armado con tus datos y ajustarlo. La firma electrónica la genera QBI2/Innovamed automáticamente a partir de tu código REFEPS.
-          </p>
-          {!selloLinea1 && !selloLinea2 && !selloLinea3 && (
-            <button type="button" className="btn btn--secondary btn--sm" onClick={usarSelloSugerido}>Usar este sello: Dr. {name} {apellido}</button>
-          )}
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-sello-1">Sello — Línea 1</label>
-            <input id="input-sello-1" className="form-input" type="text" maxLength={40} placeholder="Ej: Dr. Juan Pérez" value={selloLinea1} onChange={(e) => setSelloLinea1(e.target.value)} />
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-sello-2">Sello — Línea 2</label>
-            <input id="input-sello-2" className="form-input" type="text" maxLength={40} placeholder="Ej: Psiquiatría" value={selloLinea2} onChange={(e) => setSelloLinea2(e.target.value)} />
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-sello-3">Sello — Línea 3</label>
-            <input id="input-sello-3" className={`form-input${errorVisible('sello') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('sello'))} type="text" maxLength={25} placeholder="Ej: MN 12345" value={selloLinea3} onChange={(e) => setSelloLinea3(e.target.value)} />
-            {errorVisible('sello') && <span className="form-error" role="alert">{errorVisible('sello')}</span>}
-          </div>
-
-          <div className="form-group col-completa">
-            <label className="form-label">Vista previa del sello</label>
-            <div className="sello-vista">
-              {[selloLinea1, selloLinea2, selloLinea3].map((linea, i) => (
-                <div
-                  key={i}
-                  className={`sello-vista__linea${linea ? '' : ' sello-vista__linea--vacia'}`}
-                >
-                  {linea || '—'}
+        )}
+        <div className="mi-cuenta__filas perfil-filas">
+          <Desplegable titulo="Foto y presentación" detalle={detalleFila('foto', [fotoUrl ? 'Foto cargada' : 'Sin foto', descripcionPerfil])} alCerrar={handleCloseCamera}>
+            <div className="pila">
+              <p className="nota sin-margen">Tu foto es lo primero que ve un paciente al buscar turno: usá una imagen real y de buena calidad.</p>
+                <div className="foto-perfil">
+                  <div className="foto-perfil__circulo">
+                    {fotoUrl ? (
+                      <img className="foto-cubrir" src={fotoUrl} alt="Foto de perfil" />
+                    ) : (
+                      <span className="icono-tenue"><Icon.User size={28} /></span>
+                    )}
+                  </div>
+                  <div className="pila pila--2">
+                    <div className="fila fila--envolver">
+                      <label className="btn btn--primary btn--sm archivo-boton">
+                        Subir foto
+                        <input id="input-foto" className="sr-only"
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            // Se reduce a 400 px antes de guardarla (utils/profilePhoto), así que el límite solo evita
+                            // decodificar archivos enormes en el navegador.
+                            const MAX_FOTO_BYTES = 10 * 1024 * 1024
+                            if (file.size > MAX_FOTO_BYTES) {
+                              showAlert(`La foto pesa ${(file.size / (1024 * 1024)).toFixed(1)}MB — el máximo permitido es 10MB. Elegí una imagen más liviana.`, 'error')
+                              e.target.value = ''
+                              return
+                            }
+                            fileToProfilePhoto(file)
+                              .then(setFotoUrl)
+                              .catch(() => showAlert('No pudimos leer esa imagen. Probá con una foto JPG o PNG.', 'error'))
+                              .finally(() => { e.target.value = '' })
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleOpenCamera}
+                        className="btn btn--secondary btn--sm"
+                      >
+                        Usar cámara
+                      </button>
+                    </div>
+                    {fotoUrl && (
+                      <button 
+                        onClick={() => setFotoUrl('')}
+                        className="btn btn--ghost btn--sm btn--texto-peligro foto-perfil__quitar"
+                      >
+                        Eliminar foto
+                      </button>
+                    )}
+                    {errorCampo(erroresCampos.fotoUrl)}
+                  </div>
                 </div>
-              ))}
-            </div>
-            <span className="form-helper">Así se verá el sello impreso en el PDF de tus recetas.</span>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-codigo-refeps">Código REFEPS</label>
-            <input
-              id="input-codigo-refeps"
-              className={`form-input${errorVisible('codigoRefeps') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('codigoRefeps'))}
-              type="text"
-              inputMode="numeric"
-              maxLength={12}
-              placeholder="Ej: 541025987654 (12 dígitos)"
-              value={codigoRefeps}
-              onChange={(e) => setCodigoRefeps(e.target.value.replace(/[^\d]/g, '').slice(0, 12))}
-            />
-            {errorVisible('codigoRefeps') && <span className="form-error" role="alert">{errorVisible('codigoRefeps')}</span>}
-            <span className="form-helper">
-              Código numérico de 12 dígitos que te asigna SISA al matricularte en el Registro Federal de
-              Profesionales de la Salud (REFEPS) — no es un dato que se invente, lo tenés que consultar en{' '}
-              <a href="https://sisa.msal.gov.ar/sisa/" target="_blank" rel="noreferrer">sisa.msal.gov.ar</a>.
-              QBI2/Innovamed lo exige para generar la firma electrónica de tus recetas y rechaza cualquier
-              valor que no tenga exactamente 12 dígitos.
-            </span>
-          </div>
-          </>)}
-
-        </div>
-      </div>
-      )}
-
-      {/* Public profile — shown to patients on the booking page, required to get verified */}
-      {activeTab === 'perfil-publico' && (
-      <div className="card">
-        <div className="card__header ajustes-cabecera">
-          <div>
-            <h2 className="card__title">Perfil público</h2>
-            <p className="card__subtitle">Esta información se muestra a los pacientes en tu página de reserva. Es obligatoria para obtener la verificación de tu cuenta.</p>
-          </div>
-        </div>
-        <div className="pila">
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-descripcion-perfil">Descripción de tu perfil</label>
-            <textarea
-              id="input-descripcion-perfil"
-              className="form-input textarea-vertical"
-              rows={4}
-              placeholder="Contales a tus pacientes tu enfoque profesional, experiencia y cómo trabajás..."
-              value={descripcionPerfil}
-              onChange={(e) => setDescripcionPerfil(e.target.value)}
-              aria-invalid={Boolean(errorVisible('descripcionPerfil'))}
-            />
-            {errorCampo(errorVisible('descripcionPerfil'))}
-          </div>
-
-          <div className="form-group">
-            <label className="form-label form-label--required">Principales tratamientos</label>
-            <div className="fila fila--envolver fila--arriba">
-              {TRATAMIENTOS_DISPONIBLES.map((t) => (
-                <label key={t} className={`check-chip check-chip--auto ${selectedTags.includes(t) ? 'active' : ''}`}>
-                  <input
-                    type="checkbox"
-                    checked={selectedTags.includes(t)}
-                    onChange={() => toggleFromList(selectedTags, setSelectedTags, t)}
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-descripcion-perfil">Descripción de tu perfil</label>
+                  <textarea
+                    id="input-descripcion-perfil"
+                    className="form-input textarea-vertical"
+                    rows={4}
+                    placeholder="Contales a tus pacientes tu enfoque profesional, experiencia y cómo trabajás..."
+                    value={descripcionPerfil}
+                    onChange={(e) => setDescripcionPerfil(e.target.value)}
+                    aria-invalid={Boolean(errorVisible('descripcionPerfil'))}
                   />
-                  {t}
-                </label>
-              ))}
+                  {errorCampo(errorVisible('descripcionPerfil'))}
+                </div>
             </div>
-            {errorCampo(erroresCampos.tags)}
-          </div>
+          </Desplegable>
 
-          <div className="form-group">
-            <label className="form-label form-label--required">Pacientes que atendés</label>
-            <div className="fila fila--envolver fila--arriba">
-              {PACIENTES_ATIENDE_OPCIONES.map((p) => (
-                <label key={p} className={`check-chip check-chip--auto ${pacientesAtiende.includes(p) ? 'active' : ''}`}>
+          <Desplegable titulo="Qué atendés" detalle={detalleFila('atiende', [specialty, selectedTags.join(', '), pacientesAtiende.join(', ')])}>
+            <div className="pila">
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-specialty">Especialidad</label>
+                  <BuscadorEspecialidad id="input-specialty" valor={specialty} opciones={opcionesEspecialidad(medicoInfo?.profession)} onElegir={setSpecialty} />
+                  {errorCampo(erroresCampos.specialty)}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required">Principales tratamientos</label>
+                  <div id="input-tratamientos" className="fila fila--envolver fila--arriba">
+                    {TRATAMIENTOS_DISPONIBLES.map((t) => (
+                      <label key={t} className={`check-chip check-chip--auto ${selectedTags.includes(t) ? 'active' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={selectedTags.includes(t)}
+                          onChange={() => toggleFromList(selectedTags, setSelectedTags, t)}
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                  {errorCampo(erroresCampos.tags)}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required">Pacientes que atendés</label>
+                  <div id="input-pacientes" className="fila fila--envolver fila--arriba">
+                    {PACIENTES_ATIENDE_OPCIONES.map((p) => (
+                      <label key={p} className={`check-chip check-chip--auto ${pacientesAtiende.includes(p) ? 'active' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={pacientesAtiende.includes(p)}
+                          onChange={() => toggleFromList(pacientesAtiende, setPacientesAtiende, p)}
+                        />
+                        {p}
+                      </label>
+                    ))}
+                  </div>
+                  {errorCampo(erroresCampos.pacientesAtiende)}
+                </div>
+            </div>
+          </Desplegable>
+
+          <Desplegable titulo="Cómo atendés" detalle={detalleFila('como', [[ofreceOnline && 'Online', ofrecePresencial && 'Presencial'].filter(Boolean).join(' y '), ofrecePresencial && domicilioStr])}>
+            <div className="stack-mobile-grid grilla-campos grilla-campos--4">
+                {/* Modalities selector */}
+                <div className="form-group col-completa">
+                  <label className="form-label form-label--required">Modalidades de Consulta</label>
+                  <div id="input-modalidades" className="modalities-chips-container fila fila--3 fila--arriba">
+                    <label className={`check-chip check-chip--auto ${ofreceOnline ? 'active' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={ofreceOnline}
+                        onChange={(e) => setOfreceOnline(e.target.checked)}
+                      />
+                      <span className="check-chip__icon"><Icon.Video /></span>
+                      Consulta Online (Videollamada Meet)
+                    </label>
+                    <label className={`check-chip check-chip--auto ${ofrecePresencial ? 'active' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={ofrecePresencial}
+                        onChange={(e) => setOfrecePresencial(e.target.checked)}
+                      />
+                      <span className="check-chip__icon"><Icon.Building /></span>
+                      Consulta Presencial (Consultorio)
+                    </label>
+                  </div>
+                  {errorCampo(erroresCampos.modalidades)}
+                </div>
+
+                {/* QBI2/Innovamed rechaza toda receta electrónica que no declare un domicilio (error QBI248 "DEBE
+                    INFORMAR EL DOMICILIO DONDE SE REALIZÓ LA ATENCIÓN"), sin excepción para médicos 100% online
+                    — confirmado contra el ambiente real el 2026-08-06. No hace falta un consultorio físico ni
+                    que el paciente lo visite; alcanza con declarar el domicilio profesional (puede ser el
+                    particular). Por eso este campo ya no depende de "Consulta Presencial". */}
+                {pideDomicilio && (<>
+                <p className="nota col-completa sin-margen">
+                  {ofrecePresencial
+                    ? 'Esta dirección es la que verán los pacientes para ubicar tu consultorio.'
+                    : 'Aunque atiendas 100% online, QBI2/Innovamed exige declarar un domicilio profesional para poder emitir recetas electrónicas (puede ser tu domicilio particular — no se muestra a los pacientes).'}
+                </p>
+                <AddressMapPicker
+                  direccion={domicilioAtencion}
+                  onDireccionChange={setDomicilioAtencion}
+                  lat={domicilioLat}
+                  lng={domicilioLng}
+                  onLocationChange={(lat, lng) => { setDomicilioLat(lat); setDomicilioLng(lng) }}
+                />
+                {errorCampo(errorDomicilio)}
+                </>)}
+
+                {ofrecePresencial && (
+                  <>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="input-domicilio-torre">Torre</label>
+                      <input id="input-domicilio-torre" className="form-input" type="text" maxLength={50} placeholder="Ej: B" value={domicilioAtencionTorre} onChange={(e) => setDomicilioAtencionTorre(e.target.value)} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="input-domicilio-piso">Piso</label>
+                      <input id="input-domicilio-piso" className="form-input" type="text" maxLength={20} placeholder="Ej: 3" value={domicilioAtencionPiso} onChange={(e) => setDomicilioAtencionPiso(e.target.value)} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="input-domicilio-depto">Depto</label>
+                      <input id="input-domicilio-depto" className="form-input" type="text" maxLength={20} placeholder="Ej: A" value={domicilioAtencionDepto} onChange={(e) => setDomicilioAtencionDepto(e.target.value)} />
+                    </div>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="input-domicilio-barrio">Barrio</label>
+                      <input id="input-domicilio-barrio" className="form-input" type="text" maxLength={100} placeholder="Ej: Nueva Córdoba" value={domicilioAtencionBarrio} onChange={(e) => setDomicilioAtencionBarrio(e.target.value)} />
+                    </div>
+                  </>
+                )}
+            </div>
+          </Desplegable>
+
+          <Desplegable
+            titulo="Formación y experiencia"
+            detalle={detalleFila('formacion', [degree, institucionFormacion, aniosExperiencia !== '' && `${aniosExperiencia} años de experiencia`])}
+          >
+            <div className="pila pila--6">
+              <div className="stack-mobile-grid grilla-campos grilla-campos--4">
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-degree">Título profesional</label>
+                  <input id="input-degree" className={`form-input${errorVisible('degree') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('degree'))} type="text" value={degree} onChange={(e) => setDegree(e.target.value)} />
+                  {errorCampo(errorVisible('degree'))}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-institucion">Institución de formación</label>
                   <input
-                    type="checkbox"
-                    checked={pacientesAtiende.includes(p)}
-                    onChange={() => toggleFromList(pacientesAtiende, setPacientesAtiende, p)}
+                    id="input-institucion"
+                    className="form-input"
+                    type="text"
+                    placeholder="Ej. Universidad Nacional de Córdoba"
+                    value={institucionFormacion}
+                    onChange={(e) => setInstitucionFormacion(e.target.value)}
+                    aria-invalid={Boolean(errorVisible('institucionFormacion'))}
                   />
-                  {p}
-                </label>
-              ))}
-            </div>
-            {errorCampo(erroresCampos.pacientesAtiende)}
-          </div>
-
-          <div className="stack-mobile-grid grilla-campos grilla-campos--4">
-            <div className="form-group">
-              <label className="form-label form-label--required" htmlFor="input-institucion">Institución de formación</label>
-              <input
-                id="input-institucion"
-                className="form-input"
-                type="text"
-                placeholder="Ej. Universidad Nacional de Córdoba"
-                value={institucionFormacion}
-                onChange={(e) => setInstitucionFormacion(e.target.value)}
-                aria-invalid={Boolean(errorVisible('institucionFormacion'))}
-              />
-              {errorCampo(errorVisible('institucionFormacion'))}
-            </div>
-            <div className="form-group">
-              <label className="form-label form-label--required" htmlFor="input-anios-experiencia">Años de experiencia clínica</label>
-              <input
-                id="input-anios-experiencia"
-                className={`form-input${errorVisible('aniosExperiencia') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('aniosExperiencia'))}
-                type="number"
-                min={0}
-                placeholder="Ej. 15"
-                value={aniosExperiencia}
-                onChange={(e) => setAniosExperiencia(e.target.value === '' ? '' : Number(e.target.value))}
-              />
-              {errorVisible('aniosExperiencia') && <span className="form-error" role="alert">{errorVisible('aniosExperiencia')}</span>}
-            </div>
-          </div>
-        </div>
-      </div>
-      )}
-
-      {/* Contacto — obligatorio para la verificación del profesional */}
-      {activeTab === 'contacto' && (
-      <div className="card">
-        <div className="card__header ajustes-cabecera">
-          <div>
-            <h2 className="card__title">Contacto</h2>
-            <p className="card__subtitle">
-              Estos datos son obligatorios para que tu cuenta quede verificada, y se muestran
-              públicamente en tu card de profesional para que los pacientes puedan contactarte.
-              Son independientes del email con el que iniciás sesión.
-            </p>
-          </div>
-        </div>
-        <div className="form-grid">
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-contacto-email">
-              <span className="fila-inline"><Icon.Mail size={14} /> Email de contacto</span>
-            </label>
-            <input
-              id="input-contacto-email"
-              className="form-input"
-              type="email"
-              placeholder="Ej: contacto@tuconsultorio.com"
-              value={emailContacto}
-              onChange={(e) => setEmailContacto(e.target.value)}
-              aria-invalid={Boolean(errorVisible('emailContacto'))}
-            />
-            {errorCampo(errorVisible('emailContacto'))}
-            <span className="form-helper">
-              Puede ser distinto al email con el que iniciás sesión ({medicoInfo?.email || 's/d'}) —
-              es el que va a ver el paciente en tu perfil público.
-            </span>
-          </div>
-          <div className="form-group">
-            <label className="form-label form-label--required" htmlFor="input-contacto-telefono">
-              <span className="fila-inline"><Icon.Phone size={14} /> Número telefónico</span>
-            </label>
-            <input
-              id="input-contacto-telefono"
-              className="form-input"
-              type="tel"
-              placeholder="Ej: +54 9 351 1234567"
-              value={telefono}
-              onChange={(e) => setTelefono(e.target.value)}
-              aria-invalid={Boolean(errorVisible('telefono'))}
-            />
-            {errorCampo(errorVisible('telefono'))}
-            <span className="form-helper">
-              Incluí el código de país (+54) y de área. Lo usamos para que el equipo de Tranqui App
-              pueda contactarte si hace falta.
-            </span>
-          </div>
-        </div>
-      </div>
-      )}
-
-      {/* Presencia y Experiencia (Redes Sociales y Experiencias Laborales) */}
-      {activeTab === 'presencia' && (
-      <div className="card">
-        <div className="card__header ajustes-cabecera">
-          <div>
-            <h2 className="card__title">Presencia y Experiencia Laboral</h2>
-            <p className="card__subtitle">Sumá tus redes sociales y tus experiencias laborales previas para dar confianza a tus pacientes.</p>
-          </div>
-        </div>
-
-        <div className="pila pila--6">
-          {/* Redes Sociales */}
-          <div>
-            <h3 className="subtitulo-seccion subtitulo-seccion--abajo">
-              Redes sociales y sitio web
-            </h3>
-            <div className="grilla-auto">
-              <div className="form-group">
-                <label className="form-label" htmlFor="input-instagram">Instagram</label>
-                <input id="input-instagram" className={`form-input${errorVisible('instagram') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('instagram'))} type="url" placeholder="https://instagram.com/tu_usuario" value={instagram} onChange={(e) => setInstagram(e.target.value)} />
-                {errorVisible('instagram') && <span className="form-error" role="alert">{errorVisible('instagram')}</span>}
+                  {errorCampo(errorVisible('institucionFormacion'))}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-anios-experiencia">Años de experiencia clínica</label>
+                  <input
+                    id="input-anios-experiencia"
+                    className={`form-input${errorVisible('aniosExperiencia') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('aniosExperiencia'))}
+                    type="number"
+                    min={0}
+                    placeholder="Ej. 15"
+                    value={aniosExperiencia}
+                    onChange={(e) => setAniosExperiencia(e.target.value === '' ? '' : Number(e.target.value))}
+                  />
+                  {errorVisible('aniosExperiencia') && <span className="form-error" role="alert">{errorVisible('aniosExperiencia')}</span>}
+                </div>
               </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="input-linkedin">LinkedIn</label>
-                <input id="input-linkedin" className={`form-input${errorVisible('linkedin') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('linkedin'))} type="url" placeholder="https://linkedin.com/in/tu_usuario" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} />
-                {errorVisible('linkedin') && <span className="form-error" role="alert">{errorVisible('linkedin')}</span>}
-              </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="input-sitio-web">Sitio web</label>
-                <input id="input-sitio-web" className={`form-input${errorVisible('sitioWeb') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('sitioWeb'))} type="url" placeholder="https://tu-sitio.com" value={sitioWeb} onChange={(e) => setSitioWeb(e.target.value)} />
-                {errorVisible('sitioWeb') && <span className="form-error" role="alert">{errorVisible('sitioWeb')}</span>}
-              </div>
-            </div>
-          </div>
-
-          <hr className="separador" />
-
-          {/* Experiencias Laborales */}
-          <div>
-            <div className="fila-entre fila-entre--abajo">
+              {/* Experiencias Laborales */}
               <div>
-                <h3 className="subtitulo-seccion">
-                  Experiencias laborales
-                </h3>
-                <p className="nota nota--pegada">
-                  Agregá los lugares donde trabajaste (clínicas, hospitales, consultorios) con su período y una breve descripción.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={() => {
-                  setExpForm({ id: '', nombreLugar: '', desde: '', hasta: '', descripcion: '' })
-                  setShowExpModal(true)
-                }}
-              >
-                <Icon.Plus /> Agregar experiencia
-              </button>
-            </div>
-
-            {errorCampo(erroresCampos.experiencia)}
-            {experienciasLaborales.length === 0 ? (
-              <div className="lista-vacia">
-                Aún no agregaste experiencias laborales. Hacé clic en "Agregar experiencia" para sumar tu historial de trabajo.
-              </div>
-            ) : (
-              <div className="pila pila--3">
-                {experienciasLaborales.map((exp) => (
-                  <div
-                    key={exp.id}
-                    className="lista-item"
-                  >
-                    <div className="crece">
-                      <div className="fila fila--centro fila--envolver">
-                        <strong className="texto-sm-fuerte">{exp.nombreLugar}</strong>
-                        {(exp.desde || exp.hasta) && (
-                          <span className="pildora">
-                            {exp.desde} {exp.hasta ? `– ${exp.hasta}` : ''}
-                          </span>
-                        )}
-                      </div>
-                      {exp.descripcion && (
-                        <p className="nota nota--arriba">
-                          {exp.descripcion}
-                        </p>
-                      )}
-                    </div>
-                    <div className="fila">
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        onClick={() => {
-                          setExpForm(exp)
-                          setShowExpModal(true)
-                        }}
-                        title="Editar"
-                      >
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm texto-error"
-                        onClick={() => handleDeleteExpItem(exp.id)}
-                        title="Eliminar"
-                      >
-                        <Icon.Trash size={14} />
-                      </button>
-                    </div>
+                <div className="fila-entre fila-entre--abajo">
+                  <div>
+                    <h3 className="subtitulo-seccion">
+                      Experiencias laborales
+                    </h3>
+                    <p className="nota nota--pegada">
+                      Agregá los lugares donde trabajaste (clínicas, hospitales, consultorios) con su período y una breve descripción.
+                    </p>
                   </div>
-                ))}
+                  <button
+                    type="button"
+                    id="agregar-experiencia"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => {
+                      setExpForm({ id: '', nombreLugar: '', desde: '', hasta: '', descripcion: '' })
+                      setShowExpModal(true)
+                    }}
+                  >
+                    <Icon.Plus /> Agregar experiencia
+                  </button>
+                </div>
+
+                {errorCampo(erroresCampos.experiencia)}
+                {experienciasLaborales.length === 0 ? (
+                  <div className="lista-vacia">
+                    Aún no agregaste experiencias laborales. Hacé clic en "Agregar experiencia" para sumar tu historial de trabajo.
+                  </div>
+                ) : (
+                  <div className="pila pila--3">
+                    {experienciasLaborales.map((exp) => (
+                      <div
+                        key={exp.id}
+                        className="lista-item"
+                      >
+                        <div className="crece">
+                          <div className="fila fila--centro fila--envolver">
+                            <strong className="texto-sm-fuerte">{exp.nombreLugar}</strong>
+                            {(exp.desde || exp.hasta) && (
+                              <span className="pildora">
+                                {exp.desde} {exp.hasta ? `– ${exp.hasta}` : ''}
+                              </span>
+                            )}
+                          </div>
+                          {exp.descripcion && (
+                            <p className="nota nota--arriba">
+                              {exp.descripcion}
+                            </p>
+                          )}
+                        </div>
+                        <div className="fila">
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => {
+                              setExpForm(exp)
+                              setShowExpModal(true)
+                            }}
+                            title="Editar"
+                          >
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm texto-error"
+                            onClick={() => handleDeleteExpItem(exp.id)}
+                            title="Eliminar"
+                          >
+                            <Icon.Trash size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-
-          <hr className="separador" />
-
-          {/* Publicaciones — medios gráficos, notas de TV, diarios, etc. (opcional) */}
-          <div>
-            <div className="fila-entre fila-entre--abajo">
+              {/* Publicaciones — medios gráficos, notas de TV, diarios, etc. (opcional) */}
               <div>
-                <h3 className="subtitulo-seccion">
-                  Publicaciones
-                </h3>
-                <p className="nota nota--pegada">
-                  Opcional. Sumá notas o menciones en medios gráficos, televisión, diarios u otros medios periodísticos.
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn btn--secondary btn--sm"
-                onClick={() => {
-                  setPubForm({ id: '', titulo: '', descripcion: '', link: '' })
-                  setShowPubModal(true)
-                }}
-              >
-                <Icon.Plus /> Agregar publicación
-              </button>
-            </div>
-
-            {publicaciones.length === 0 ? (
-              <div className="lista-vacia">
-                Aún no agregaste publicaciones. Hacé clic en "Agregar publicación" para sumar una nota o mención en medios.
-              </div>
-            ) : (
-              <div className="pila pila--3">
-                {publicaciones.map((pub) => (
-                  <div
-                    key={pub.id}
-                    className="lista-item"
-                  >
-                    <div className="crece">
-                      <div className="fila fila--centro fila--envolver">
-                        <Icon.Newspaper size={14} />
-                        <strong className="texto-sm-fuerte">{pub.titulo}</strong>
-                      </div>
-                      {pub.descripcion && (
-                        <p className="nota nota--arriba">
-                          {pub.descripcion}
-                        </p>
-                      )}
-                      {pub.link && (
-                        <a className="enlace-largo"
-                          href={pub.link}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {pub.link}
-                        </a>
-                      )}
-                    </div>
-                    <div className="fila">
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm"
-                        onClick={() => {
-                          setPubForm(pub)
-                          setShowPubModal(true)
-                        }}
-                        title="Editar"
-                      >
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--sm texto-error"
-                        onClick={() => handleDeletePubItem(pub.id)}
-                        title="Eliminar"
-                      >
-                        <Icon.Trash size={14} />
-                      </button>
-                    </div>
+                <div className="fila-entre fila-entre--abajo">
+                  <div>
+                    <h3 className="subtitulo-seccion">
+                      Publicaciones
+                    </h3>
+                    <p className="nota nota--pegada">
+                      Opcional. Sumá notas o menciones en medios gráficos, televisión, diarios u otros medios periodísticos.
+                    </p>
                   </div>
-                ))}
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => {
+                      setPubForm({ id: '', titulo: '', descripcion: '', link: '' })
+                      setShowPubModal(true)
+                    }}
+                  >
+                    <Icon.Plus /> Agregar publicación
+                  </button>
+                </div>
+
+                {publicaciones.length === 0 ? (
+                  <div className="lista-vacia">
+                    Aún no agregaste publicaciones. Hacé clic en "Agregar publicación" para sumar una nota o mención en medios.
+                  </div>
+                ) : (
+                  <div className="pila pila--3">
+                    {publicaciones.map((pub) => (
+                      <div
+                        key={pub.id}
+                        className="lista-item"
+                      >
+                        <div className="crece">
+                          <div className="fila fila--centro fila--envolver">
+                            <Icon.Newspaper size={14} />
+                            <strong className="texto-sm-fuerte">{pub.titulo}</strong>
+                          </div>
+                          {pub.descripcion && (
+                            <p className="nota nota--arriba">
+                              {pub.descripcion}
+                            </p>
+                          )}
+                          {pub.link && (
+                            <a className="enlace-largo"
+                              href={pub.link}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {pub.link}
+                            </a>
+                          )}
+                        </div>
+                        <div className="fila">
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => {
+                              setPubForm(pub)
+                              setShowPubModal(true)
+                            }}
+                            title="Editar"
+                          >
+                            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--sm texto-error"
+                            onClick={() => handleDeletePubItem(pub.id)}
+                            title="Eliminar"
+                          >
+                            <Icon.Trash size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
-          </div>
+            </div>
+          </Desplegable>
+
+          <Desplegable titulo="Contacto y redes" detalle={detalleFila('contacto', [emailContacto, telefono, instagram && 'Instagram', linkedin && 'LinkedIn', sitioWeb && 'Sitio web'])}>
+            <div className="stack-mobile-grid grilla-campos grilla-campos--4">
+              <p className="nota col-completa sin-margen">El mail y el teléfono se muestran en tu perfil para que los pacientes puedan contactarte.</p>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-contacto-email">
+                    <span className="fila-inline"><Icon.Mail size={14} /> Email de contacto</span>
+                  </label>
+                  <input
+                    id="input-contacto-email"
+                    className="form-input"
+                    type="email"
+                    placeholder="Ej: contacto@tuconsultorio.com"
+                    value={emailContacto}
+                    onChange={(e) => setEmailContacto(e.target.value)}
+                    aria-invalid={Boolean(errorVisible('emailContacto'))}
+                  />
+                  {errorCampo(errorVisible('emailContacto'))}
+                  <span className="form-helper">
+                    Puede ser distinto al email con el que iniciás sesión ({medicoInfo?.email || 's/d'}) —
+                    es el que va a ver el paciente en tu perfil público.
+                  </span>
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-contacto-telefono">
+                    <span className="fila-inline"><Icon.Phone size={14} /> Número telefónico</span>
+                  </label>
+                  <input
+                    id="input-contacto-telefono"
+                    className="form-input"
+                    type="tel"
+                    placeholder="Ej: +54 9 351 1234567"
+                    value={telefono}
+                    onChange={(e) => setTelefono(e.target.value)}
+                    aria-invalid={Boolean(errorVisible('telefono'))}
+                  />
+                  {errorCampo(errorVisible('telefono'))}
+                  <span className="form-helper">
+                    Incluí el código de país (+54) y de área. Lo usamos para que el equipo de Tranqui App
+                    pueda contactarte si hace falta.
+                  </span>
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="input-instagram">Instagram</label>
+                  <input id="input-instagram" className={`form-input${errorVisible('instagram') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('instagram'))} type="url" placeholder="https://instagram.com/tu_usuario" value={instagram} onChange={(e) => setInstagram(e.target.value)} />
+                  {errorVisible('instagram') && <span className="form-error" role="alert">{errorVisible('instagram')}</span>}
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="input-linkedin">LinkedIn</label>
+                  <input id="input-linkedin" className={`form-input${errorVisible('linkedin') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('linkedin'))} type="url" placeholder="https://linkedin.com/in/tu_usuario" value={linkedin} onChange={(e) => setLinkedin(e.target.value)} />
+                  {errorVisible('linkedin') && <span className="form-error" role="alert">{errorVisible('linkedin')}</span>}
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="input-sitio-web">Sitio web</label>
+                  <input id="input-sitio-web" className={`form-input${errorVisible('sitioWeb') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('sitioWeb'))} type="url" placeholder="https://tu-sitio.com" value={sitioWeb} onChange={(e) => setSitioWeb(e.target.value)} />
+                  {errorVisible('sitioWeb') && <span className="form-error" role="alert">{errorVisible('sitioWeb')}</span>}
+                </div>
+            </div>
+          </Desplegable>
+
+          <Desplegable
+            titulo="Datos personales y matrícula"
+            detalle={detalleFila('datos', [`${name} ${apellido}`.trim(), numDocStr && `${tipoDocumento} ${numDocStr}`.trim(), matStr && `Matrícula ${matTipo.replace('_', '/')} ${matStr}`])}
+          >
+            <div className="stack-mobile-grid grilla-campos grilla-campos--4">
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-name">Nombre</label>
+                  <input id="input-name" className={`form-input${errorVisible('nombre') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('nombre'))} type="text" value={name} onChange={(e) => setName(e.target.value)} />
+                  {errorCampo(errorVisible('nombre'))}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-apellido">Apellido</label>
+                  <input id="input-apellido" className={`form-input${errorVisible('apellido') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('apellido'))} type="text" value={apellido} onChange={(e) => setApellido(e.target.value)} />
+                  {errorCampo(errorVisible('apellido'))}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-sexo">Sexo</label>
+                  <select id="input-sexo" className="form-input" value={sexo} onChange={(e) => setSexo(e.target.value)}>
+                    <option value="" disabled>Seleccioná una opción</option>
+                    <option value="M">Masculino (M)</option>
+                    <option value="F">Femenino (F)</option>
+                    <option value="Otro">Otro</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-nacimiento">Fecha de Nacimiento (DD/MM/AAAA)</label>
+                  <DateInputDDMMYYYY id="input-nacimiento" className={`form-input${errorVisible('fechaNacimiento') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('fechaNacimiento'))} min="1900-01-01" max={new Date().toISOString().split('T')[0]} value={fechaNacimiento} onChange={setFechaNacimiento} />
+                  {errorVisible('fechaNacimiento') && <span className="form-error" role="alert">{errorVisible('fechaNacimiento')}</span>}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-tipo-doc">Tipo Documento</label>
+                  <select id="input-tipo-doc" className="form-input" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
+                    <option value="" disabled>Seleccioná una opción</option>
+                    <option value="DNI">DNI</option>
+                    <option value="LC">Libreta Cívica (LC)</option>
+                    <option value="LE">Libreta de Enrolamiento (LE)</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-num-doc">Número de Documento</label>
+                  <input id="input-num-doc" className={`form-input${errorVisible('numeroDocumento') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('numeroDocumento'))} type="text" inputMode="numeric" maxLength={8} placeholder="Ej. 12345678" value={numeroDocumento} onChange={(e) => setNumeroDocumento(e.target.value.replace(/[^\d]/g, '').slice(0, 8))} />
+                  {errorVisible('numeroDocumento') && <span className="form-error" role="alert">{errorVisible('numeroDocumento')}</span>}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-cuil">CUIL/CUIT</label>
+                  <input id="input-cuil" className={`form-input${errorVisible('cuil') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('cuil'))} type="text" inputMode="numeric" placeholder="Ej. 27123456780" value={cuil} onChange={(e) => setCuil(e.target.value)} />
+                  {errorVisible('cuil') && <span className="form-error" role="alert">{errorVisible('cuil')}</span>}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-mat-tipo">Tipo de Matrícula</label>
+                  <select id="input-mat-tipo" className="form-input" value={matTipo} onChange={(e) => setMatTipo(e.target.value)}>
+                    <option value="" disabled>Seleccioná una opción</option>
+                    <option value="MN">MN - Matrícula Nacional</option>
+                    <option value="MP">MP - Matrícula Provincial</option>
+                    <option value="MN_MP">MN / MP - Nacional y Provincial</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-mat-provincia">Provincia</label>
+                  <select id="input-mat-provincia" className="form-input" value={matProvincia} onChange={(e) => setMatProvincia(e.target.value)}>
+                    <option value="">Seleccioná una provincia</option>
+                    {PROVINCIAS_ARGENTINA.map(p => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
+                  {errorCampo(erroresCampos.matProvincia)}
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-matricula">Número de Matrícula</label>
+                  <input id="input-matricula" className={`form-input${errorVisible('matricula') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('matricula'))} type="text" inputMode="numeric" maxLength={10} value={matricula} onChange={(e) => setMatricula(e.target.value.replace(/[^\d]/g, '').slice(0, 10))} />
+                  {errorVisible('matricula') && <span className="form-error" role="alert">{errorVisible('matricula')}</span>}
+                  <span className="form-helper fila-inline"><Icon.Check size={12} /> Verificada</span>
+                </div>
+                {/* Sello y REFEPS: se muestran recién cuando se activen las recetas electrónicas. */}
+                {RECETAS_ELECTRONICAS_ACTIVAS && (<>
+                <div className="settings-section-label col-completa">Sello y código REFEPS para recetas electrónicas</div>
+                <p className="nota col-completa nota--subir">
+                  Aparecen en el PDF de tus recetas electrónicas. Podés usar un sello armado con tus datos y ajustarlo. La firma electrónica la genera QBI2/Innovamed automáticamente a partir de tu código REFEPS.
+                </p>
+                {!selloLinea1 && !selloLinea2 && !selloLinea3 && (
+                  <button type="button" className="btn btn--secondary btn--sm" onClick={usarSelloSugerido}>Usar este sello: Dr. {name} {apellido}</button>
+                )}
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-sello-1">Sello — Línea 1</label>
+                  <input id="input-sello-1" className="form-input" type="text" maxLength={40} placeholder="Ej: Dr. Juan Pérez" value={selloLinea1} onChange={(e) => setSelloLinea1(e.target.value)} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-sello-2">Sello — Línea 2</label>
+                  <input id="input-sello-2" className="form-input" type="text" maxLength={40} placeholder="Ej: Psiquiatría" value={selloLinea2} onChange={(e) => setSelloLinea2(e.target.value)} />
+                </div>
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-sello-3">Sello — Línea 3</label>
+                  <input id="input-sello-3" className={`form-input${errorVisible('sello') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('sello'))} type="text" maxLength={25} placeholder="Ej: MN 12345" value={selloLinea3} onChange={(e) => setSelloLinea3(e.target.value)} />
+                  {errorVisible('sello') && <span className="form-error" role="alert">{errorVisible('sello')}</span>}
+                </div>
+
+                <div className="form-group col-completa">
+                  <label className="form-label">Vista previa del sello</label>
+                  <div className="sello-vista">
+                    {[selloLinea1, selloLinea2, selloLinea3].map((linea, i) => (
+                      <div
+                        key={i}
+                        className={`sello-vista__linea${linea ? '' : ' sello-vista__linea--vacia'}`}
+                      >
+                        {linea || '—'}
+                      </div>
+                    ))}
+                  </div>
+                  <span className="form-helper">Así se verá el sello impreso en el PDF de tus recetas.</span>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label form-label--required" htmlFor="input-codigo-refeps">Código REFEPS</label>
+                  <input
+                    id="input-codigo-refeps"
+                    className={`form-input${errorVisible('codigoRefeps') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('codigoRefeps'))}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    placeholder="Ej: 541025987654 (12 dígitos)"
+                    value={codigoRefeps}
+                    onChange={(e) => setCodigoRefeps(e.target.value.replace(/[^\d]/g, '').slice(0, 12))}
+                  />
+                  {errorVisible('codigoRefeps') && <span className="form-error" role="alert">{errorVisible('codigoRefeps')}</span>}
+                  <span className="form-helper">
+                    Código numérico de 12 dígitos que te asigna SISA al matricularte en el Registro Federal de
+                    Profesionales de la Salud (REFEPS) — no es un dato que se invente, lo tenés que consultar en{' '}
+                    <a href="https://sisa.msal.gov.ar/sisa/" target="_blank" rel="noreferrer">sisa.msal.gov.ar</a>.
+                    QBI2/Innovamed lo exige para generar la firma electrónica de tus recetas y rechaza cualquier
+                    valor que no tenga exactamente 12 dígitos.
+                  </span>
+                </div>
+                </>)}
+            </div>
+          </Desplegable>
         </div>
       </div>
       )}
 
       {/* Notifications */}
-      {activeTab === 'notificaciones' && (
+      {activeTab === 'avisos' && (
       <div className="card">
         <div className="card__header">
           <h2 className="card__title">Notificaciones</h2>
@@ -1271,7 +1264,7 @@ export default function SettingsView({
       )}
 
       {/* Integrations */}
-      {activeTab === 'integraciones' && (
+      {activeTab === 'cobros' && (
       <>
       <div className="card">
         <div className="card__header">
@@ -1376,7 +1369,7 @@ export default function SettingsView({
       )}
 
       {/* Privacidad y Datos personales — derechos ARCO (Ley 25.326) */}
-      {activeTab === 'privacidad' && (
+      {activeTab === 'avisos' && (
       <div className="card">
         <div className="card__header">
           <h2 className="card__title">Privacidad y Datos Personales</h2>
