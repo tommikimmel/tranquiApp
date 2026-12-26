@@ -625,8 +625,8 @@ los horarios ocupados por `/internal/calendario/...`; si no responde, la agenda 
 
 **Clave de cifrado:** el servicio lee los tokens de Google que guardó el monolito, así que recibe la
 misma `ENCRYPTION_KEY` y cifra igual que él (formato `v2:`, del hotfix de la clave de cifrado). Lee
-también los tokens del formato anterior y acepta los canales firmados con la clave vieja hasta que se
-renuevan. El monolito tiene que tener ese hotfix antes de desplegar el servicio: con la v1.1.0 no leería
+también los tokens del formato anterior y los vuelve a cifrar (`RecifradoTokens`). Los canales firmados
+con la clave vieja no valen: hasta que se renuevan, la pasada de cada 5 minutos trae los cambios. El monolito tiene que tener ese hotfix antes de desplegar el servicio: con la v1.1.0 no leería
 los tokens que el servicio renueva, ni en la vuelta atrás.
 
 **Primer arranque:** copia del monolito los usuarios, las cuentas de Google (tokens cifrados, sin
@@ -740,6 +740,40 @@ permite **volver atrás al monolito directo de forma inmediata** sin apagar la b
    docker compose -p app --env-file /srv/tranqui/.env up -d tranqui-backend gateway
    ```
 5. Traefik detecta la reconfiguración dinámicamente en segundos y vuelve a enviar todo el tráfico de `/api` y `/ws-tranqui` directamente al monolito.
+
+### Clave de cifrado
+
+`ENCRYPTION_KEY` cifra los tokens de Mercado Pago y de Google guardados en la base (AES-256-GCM, formato
+`v2:`) y firma el `state` del OAuth y los canales de Google. Es obligatoria, de al menos 32 bytes, y el
+backend no arranca si falta o si tiene un valor publicado en el repo (el de `.env.template` o el viejo).
+
+Hasta la v2.0.0 el backend **no la usaba**: leía `security.encryption.key`, que nada mapeaba, y cifraba
+con una clave escrita en el código, pública porque el repo es público.
+
+- **Primer deploy con la corrección:**
+  1. **Conservar la `ENCRYPTION_KEY` que ya está en `/srv/tranqui/.env`**: pagos y calendario cifran con
+     ella desde la v2.0.0 y con otra no se podrían leer esos tokens. Solo comprobar que tenga al menos 32
+     bytes y no sea un valor del repo (si no, pagos y calendario tampoco arrancarían).
+  2. Desplegar. El backend al arrancar (`RecifradoTokensLegados`) y pagos y calendario a los 30 s y cada
+     hora (`RecifradoTokens`) pasan los tokens viejos a esa clave y dejan en el log cuántos fueron
+     (`Cifrado de tokens: N...`). Sin nada pendiente no hacen nada.
+  3. Los profesionales siguen conectados a Mercado Pago y a Google sin volver a autorizar. Las firmas
+     hechas con la clave vieja se rechazan: quien estuviera conectando su cuenta en ese momento empieza de
+     nuevo, y los avisos de esos canales de Google se ignoran hasta que se renuevan.
+- **Volver a una imagen anterior:** el backend de la v2.0.0 no lee el formato nuevo. Antes de bajar la imagen,
+  devolver los valores originales desde `cifrado_legado_respaldo` (con aprobación, como todo lo que
+  toca la base), una vez por columna:
+  ```sql
+  UPDATE usuario u SET mp_access_token_encrypted = r.valor
+  FROM cifrado_legado_respaldo r
+  WHERE r.usuario_id = u.id AND r.columna = 'mp_access_token_encrypted';
+  -- igual con mp_refresh_token_encrypted, google_access_token_encrypted y google_refresh_token_encrypted
+  ```
+  Un token que se renovó después del deploy no tiene respaldo (sigue en `v2:`) y ese profesional tiene
+  que volver a conectar la cuenta. El respaldo se borra solo a los 14 días, porque está cifrado con la
+  clave pública.
+- Rotarla más adelante no tiene un proceso automático: los tokens en `v2:` solo se leen con la clave con
+  la que se cifraron.
 
 ## Base de datos
 

@@ -145,6 +145,9 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Arreglado
 
+- **Clave de cifrado:** el backend usa la clave privada del servidor, como pagos y calendario. Las firmas hechas con la clave
+  anterior ya no valen y los tokens de Mercado Pago y Google guardados con ella se vuelven a cifrar solos, sin que nadie
+  tenga que reconectar su cuenta (ver `docs/entornos/produccion.md`, "Clave de cifrado").
 - **Deploy de la v2.0.0:** Consul ya no se reinicia por su configuración de solo lectura, el monolito tiene la memoria que
   necesita y la verificación del deploy acepta que el sitio esté en mantenimiento. En producción se había corregido a mano.
 - **Mantenimiento desde GitHub Actions:** prenderlo y apagarlo fallaba porque las opciones se leían como verdadero o falso.
