@@ -63,7 +63,7 @@ los mails de la app (códigos, confirmaciones, recordatorios).
   `novedades_envio`).
 - **Baja (Ley 25.326):** cada mail tiene un link de baja que gestiona Resend. La sincronización
   nunca reactiva a quien se dio de baja. El usuario también puede darse de baja o volver a
-  suscribirse desde Mi Cuenta (pacientes) o Configuración, Notificaciones (profesionales). Al
+  suscribirse desde Mi Cuenta (pacientes) o Configuración, Avisos y privacidad (profesionales). Al
   eliminar una cuenta se borra su contacto en Resend.
 - **Endpoint interno:** `POST /api/internal/novedades`. El script lo llama por SSH desde el propio VPS
   (`127.0.0.1:8081`). Exige el encabezado `X-Novedades-Token` (variable `NOVEDADES_TOKEN`, que vive

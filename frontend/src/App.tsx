@@ -963,7 +963,7 @@ export default function App() {
       )}
 
       <main
-        className={`dashboard-main${activeNav === 'patients' ? ' dashboard-main--pacientes' : ''}`}
+        className={`dashboard-main${activeNav === 'patients' ? ' dashboard-main--pacientes' : activeNav === 'agenda' ? ' dashboard-main--agenda' : ''}`}
         role="main"
         id="main-content"
       >

@@ -1,32 +1,13 @@
-import { useEffect, useState, type FocusEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { useEffect, useState, type FocusEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useAutoguardado } from '../hooks/useAutoguardado'
 import EstadoGuardado from './EstadoGuardado'
+import Desplegable from './Desplegable'
 import { normalizeToIsoDate } from '../utils/dashboardHelpers'
 import '../styles/privacy.css'
-
-// Al abrirse, la fila puede quedar cortada abajo: la lleva arriba de todo, debajo de la barra fija.
-function mostrarCompleto(e: SyntheticEvent<HTMLDetailsElement>) {
-  if (!e.currentTarget.open) return
-  const sinMovimiento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  e.currentTarget.scrollIntoView({ block: 'start', behavior: sinMovimiento ? 'auto' : 'smooth' })
-}
-
-// Lo que se usa cada tanto queda en una fila que se despliega (<details> nativo).
-function Desplegable({ titulo, detalle, peligro, children }: { titulo: string; detalle: string; peligro?: boolean; children: ReactNode }) {
-  return (
-    <details className={`mi-cuenta__desplegable${peligro ? ' mi-cuenta__desplegable--peligro' : ''}`} name="mi-cuenta" onToggle={mostrarCompleto}>
-      <summary>
-        <span><strong>{titulo}</strong><small>{detalle}</small></span>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
-      </summary>
-      <div className="mi-cuenta__contenido">{children}</div>
-    </details>
-  )
-}
 
 function Interruptor({ titulo, detalle, checked, disabled, onChange }: { titulo: string; detalle: string; checked: boolean; disabled?: boolean; onChange: (valor: boolean) => void }) {
   return (

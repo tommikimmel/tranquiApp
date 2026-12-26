@@ -104,7 +104,7 @@ describe('SettingsView · autoguardado', () => {
   })
 
   it('un dato obligatorio vacío no se guarda: queda el anterior hasta escribir uno nuevo', async () => {
-    const { onSave } = renderSettings(undefined, 'perfil-publico')
+    const { onSave } = renderSettings(undefined, 'perfil')
     const user = userEvent.setup()
     const descripcion = screen.getByLabelText('Descripción de tu perfil')
 
@@ -147,7 +147,7 @@ describe('SettingsView · autoguardado', () => {
   })
 
   it('no muestra las notificaciones que todavía no existen', () => {
-    renderSettings(undefined, 'notificaciones')
+    renderSettings(undefined, 'avisos')
     expect(screen.getByText('Novedades de Tranqui')).toBeInTheDocument()
     expect(screen.queryByText('Recordatorio de sesión')).not.toBeInTheDocument()
   })

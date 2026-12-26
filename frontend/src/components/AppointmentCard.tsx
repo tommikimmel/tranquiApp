@@ -24,7 +24,7 @@ export default function AppointmentCard({ appt, compact, dateLabel, onMarcarDocu
   // Once a document turno is paid, "Confirmado" doesn't tell the médico anything actionable —
   // whether they still owe the patient the actual file is what matters here.
   const st = (isDocumentOnly && appt.status === 'confirmed')
-    ? (isDocumentoEnviado ? { label: 'Documento enviado', cls: 'badge--success' } : { label: 'Documento pendiente', cls: 'badge--warning' })
+    ? (isDocumentoEnviado ? { label: compact ? 'Enviado' : 'Documento enviado', cls: 'badge--success' } : { label: compact ? 'Pendiente' : 'Documento pendiente', cls: 'badge--warning' })
     : (statusMap[appt.status] || { label: appt.status, cls: 'badge--neutral' })
 
   // Document-only turnos get their own stacked card (header row + full-width actions row)

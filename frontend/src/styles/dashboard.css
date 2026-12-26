@@ -3192,12 +3192,11 @@
   flex-shrink: 0;
 }
 
-/* Two-column layout: calendar panel + side-stack (Próximos turnos / Acciones rápidas) */
+/* Dos filas: calendario | acciones rápidas, y debajo próximos eventos | documentos solicitados. */
 .dashboard-home-maingrid {
   display: grid;
   grid-template-columns: 1.65fr 1fr;
   gap: var(--space-5);
-  align-items: start;
 }
 
 .dashboard-home-cal-panel {
@@ -3205,11 +3204,10 @@
   max-width: none;
 }
 
-.dashboard-home-side-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-}
+.dashboard-home-acciones { display: flex; flex-direction: column; }
+.dashboard-home-acciones .dashboard-home-quick-actions { flex: 1; }
+/* Sin documentos pendientes, los eventos ocupan toda la fila. */
+.dashboard-home-eventos:last-child { grid-column: 1 / -1; }
 
 @media (max-width: 1100px) {
   .dashboard-home-maingrid {
@@ -3375,50 +3373,57 @@
 }
 
 /* Acciones rápidas */
-.dashboard-home-quick-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
-  margin-top: var(--space-1);
-}
-
+.dashboard-home-quick-actions { display: grid; grid-auto-rows: 1fr; gap: var(--space-2); }
 .dashboard-home-qa-btn {
-  border: 1px solid var(--color-border);
-  background: var(--neutral-100);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 60px;
+  padding: var(--space-2) var(--space-4);
+  border: none;
   border-radius: var(--radius-md);
-  padding: var(--space-4) var(--space-2);
-  text-align: center;
+  background: var(--neutral-50);
+  text-align: left;
   cursor: pointer;
-  transition: background var(--transition-fast), border-color var(--transition-fast);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
+  transition: background-color var(--transition-fast), transform 120ms var(--ease-out);
 }
-
-.dashboard-home-qa-btn:hover {
-  border-color: var(--color-primary);
-  background: var(--green-50);
-}
-
+.dashboard-home-qa-btn:hover { background: var(--green-50); }
+.dashboard-home-qa-btn:active { transform: scale(.98); }
 .dashboard-home-qa-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-primary-hover);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  background: var(--green-50);
+  color: var(--color-primary);
+  transition: background-color var(--transition-fast);
 }
+.dashboard-home-qa-btn:hover .dashboard-home-qa-icon { background: var(--neutral-0); }
+.dashboard-home-qa-icon svg { width: 22px !important; height: 22px !important; color: inherit; } /* algunos íconos traen el tamaño en línea */
+.dashboard-home-qa-label { font-size: var(--text-base); font-weight: var(--font-weight-semi); color: var(--color-text-primary); }
 
-.dashboard-home-qa-icon .nav-icon {
-  width: 22px;
-  height: 22px;
-  color: var(--color-primary-hover);
+/* Documentos solicitados (Inicio): una tarjeta suave por pedido, todas del mismo alto. */
+.documentos-lista { display: grid; grid-auto-rows: 1fr; gap: var(--space-2); }
+.documentos-lista > .appointment-item--document,
+.documentos-lista > .appointment-item--document:hover {
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--neutral-50);
 }
-
-.dashboard-home-qa-label {
-  font-size: var(--text-xs);
-  font-weight: var(--font-weight-semi);
-  color: var(--color-text-secondary);
-}
+.documentos-lista .document-card__header { flex-wrap: nowrap; }
+.documentos-lista .document-card__icon { width: 40px; height: 40px; background: var(--green-50); color: var(--color-primary); }
+.documentos-lista .document-card__info { min-width: 0; }
+.documentos-lista .document-card__type-chip { display: block; padding: 0; background: none; color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: var(--font-weight-normal, 400); }
+.documentos-lista .document-card__header > .badge { border: none; }
+.documentos-lista .document-card__footer { flex-wrap: nowrap; margin-top: auto; }
+.documentos-lista .document-actions,
+.documentos-lista .document-card__chat { flex: 1 1 0; min-width: 0; margin: 0; }
+.documentos-lista .document-actions:empty { display: none; }
+.documentos-lista .document-actions__btn { justify-content: center; width: 100%; padding-inline: var(--space-2); white-space: nowrap; }
 
 @media (max-width: 768px) {
   .dashboard-home-greeting {
@@ -3898,8 +3903,7 @@
 
   /* 3. Patient Chat Section Mobile Optimization */
   .patients-master-detail {
-    height: calc(100vh - 120px) !important;
-    height: calc(100dvh - 120px) !important;
+    height: 100%;
   }
 
   .patients-chat-header {
@@ -4772,7 +4776,7 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .document-card__header { flex-wrap: wrap; row-gap: var(--space-2); }
 .document-card__header > .badge { margin-left: auto; }
 .document-card__info { min-width: 9rem; }
-.dashboard-home-side-stack, .dashboard-home-cal-panel, .dashboard-home-side-stack > .card { min-width: 0; }
+.dashboard-home-maingrid > .card { min-width: 0; }
 /* Que ninguna sección ensanche la página en el celular: los ítems de grid/flex no crecen por su contenido
    mínimo (la grilla semanal de Agenda ya scrollea dentro de su tarjeta). */
 .dashboard-main, .agenda-view > *, .agenda-view-panel { min-width: 0; }
@@ -5279,7 +5283,10 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 @keyframes notificaciones-entrar { from { opacity: 0; transform: scale(.97) translateY(-4px); } }
 .notificaciones__cabecera { padding: var(--space-1) var(--space-2) var(--space-2); font-size: var(--text-sm); }
 .notificaciones__vacio { padding: var(--space-6) var(--space-4); text-align: center; font-size: var(--text-sm); color: var(--color-text-secondary); }
-.notificaciones__lista { display: flex; flex-direction: column; gap: var(--space-1); }
+/* Todas las filas miden lo mismo que la más alta, sin cortar ningún mensaje. */
+.notificaciones__lista { display: grid; grid-auto-rows: 1fr; gap: var(--space-4); }
+.notificacion + .notificacion { position: relative; }
+.notificacion + .notificacion::before { content: ""; position: absolute; top: calc(-1 * var(--space-2)); left: 0; right: 0; border-top: 1px solid var(--neutral-300); }
 .notificacion {
   display: flex;
   flex-direction: column;
@@ -5308,8 +5315,7 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .dashboard-main { padding: var(--space-8) var(--space-8) var(--space-12); }
 .dashboard-main--pacientes {
   overflow: hidden;
-  height: calc(100vh - var(--header-height));
-  max-height: calc(100vh - var(--header-height));
+  min-height: 0;
   display: flex;
   flex-direction: column;
   padding: var(--space-6);
@@ -5683,11 +5689,6 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .paginador__estado { font-size: var(--text-xs); font-weight: var(--font-weight-semi); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
 
 /* Acciones rápidas: tarjetas grises sin borde. */
-.dashboard-home-qa-btn { border: none; background: var(--neutral-50); min-height: 88px; transition: background-color var(--transition-fast), transform 120ms var(--ease-out); }
-.dashboard-home-qa-btn:hover { background: var(--neutral-100); border-color: transparent; }
-.dashboard-home-qa-btn:active { transform: scale(.97); }
-.dashboard-home-qa-icon { color: var(--color-primary); }
-.dashboard-home-qa-label { font-size: var(--text-sm); color: var(--neutral-700); }
 
 /* Hoja de detalle (ficha del turno): ventana centrada; en el celular sube desde abajo. */
 .dialogo-fondo--hoja { z-index: 1100; }
@@ -5743,7 +5744,8 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .dialogo--izquierda { align-items: stretch; text-align: left; }
 .dialogo__acciones--derecha { justify-content: flex-end; }
 .dialogo__acciones--derecha > .btn { flex: 0 0 auto; }
-.archivo-boton { width: fit-content; cursor: pointer; }
+.archivo-boton { position: relative; width: fit-content; cursor: pointer; }
+.archivo-boton:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .archivo-elegido { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 
 @media (max-width: 640px) {
@@ -6076,6 +6078,28 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .settings-submenu-status--ok { color: var(--color-text-secondary); }
 .settings-submenu-status--warn { color: var(--color-warning-texto); }
 
+/* Columna izquierda: el menú y, en "Mi perfil", la vista previa. En pantallas angostas la vista previa va al final. */
+.settings-lateral { position: sticky; top: calc(var(--header-height) + var(--alto-banda-demo, 0px) + 20px); align-self: start; display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.settings-lateral .settings-submenu, .settings-lateral .config-inicial__vista-previa { position: static; width: 100%; }
+.settings-lateral .settings-submenu { max-height: none; flex-shrink: 0; }
+@media (max-width: 1024px) {
+  .settings-lateral { display: contents; }
+  .settings-lateral .config-inicial__vista-previa { order: 1; }
+}
+
+/* Mi perfil: qué falta y las filas que se despliegan (el resto del estilo está en privacy.css). */
+.perfil-faltantes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-5); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-warning-bg); color: var(--color-warning-texto); font-size: var(--text-sm); }
+.perfil-faltantes ul { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; }
+.perfil-faltantes__dato { min-height: 36px; padding: 0 var(--space-3); border: none; border-radius: 999px; background: var(--neutral-0); color: inherit; font: inherit; font-weight: var(--font-weight-semi); cursor: pointer; }
+.perfil-faltantes__dato:hover { text-decoration: underline; }
+.perfil-faltantes__dato:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.perfil-filas .mi-cuenta__desplegable { scroll-margin-top: calc(var(--header-height) + var(--alto-banda-demo, 0px) + 24px); }
+.perfil-filas summary > span { min-width: 0; }
+.perfil-filas summary small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perfil-filas .mi-cuenta__contenido p { margin-bottom: 0; }
+.perfil-filas .foto-perfil { border-bottom: none; padding-bottom: 0; }
+@media (pointer: coarse) { .perfil-faltantes__dato { min-height: 44px; } }
+
 .settings-verified-strip { background: var(--neutral-0); border: none; color: var(--neutral-700); font-weight: var(--font-weight-medium); box-shadow: var(--shadow-sm); }
 .settings-verified-strip svg { color: var(--color-primary); }
 .settings-section-label {
@@ -6142,7 +6166,7 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 }
 .direccion__buscando { padding: 10px 12px; font-size: var(--text-sm); color: var(--color-text-secondary); }
 .direccion__sugerencia { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-2) var(--space-3); border-radius: 8px; font-size: var(--text-sm); cursor: pointer; }
-.direccion__sugerencia:hover { background: var(--neutral-100); }
+.direccion__sugerencia:hover, .direccion__sugerencia--activa { background: var(--neutral-100); }
 .direccion__mapa { position: relative; z-index: 1; isolation: isolate; width: 100%; height: 220px; margin-top: var(--space-2); border-radius: var(--radius-md); overflow: hidden; box-shadow: 0 0 0 1px var(--hairline); }
 .direccion__pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: var(--space-2); }
 .direccion__ayuda { display: flex; align-items: center; gap: 6px; margin: 0; }
@@ -6342,3 +6366,51 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .card__title svg, .settings-section-label svg { flex-shrink: 0; }
 .privacy-doc.privacy-doc--panel { padding: 0; border: none; background: transparent; box-shadow: none; }
 .no-encontrado__cifra { margin-bottom: var(--space-2); }
+
+/* ── Pantallas que ocupan justo la ventana: scrollean sus partes, no la página ── */
+.agenda-view-agenda-body { height: max(644px, var(--alto-minimo)); }
+.agenda-view-agenda-day-col { background-image: linear-gradient(to bottom, transparent calc(100% - 1px), var(--av-line) calc(100% - 1px)); }
+.agenda-view-agenda-hour-label { transform: none; }
+.agenda-view-agenda-slot { display: flex; align-items: center; padding-block: 0; }
+
+.dashboard-layout:has(> .dashboard-main--pacientes) {
+  height: calc(100vh - var(--alto-banda-demo, 0px));
+  height: calc(100dvh - var(--alto-banda-demo, 0px));
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+/* Más angosto que esto, Agenda y Notas van apiladas y la página scrollea. */
+@media (min-width: 1201px) {
+  .dashboard-layout:has(> .dashboard-main--agenda) {
+    height: calc(100vh - var(--alto-banda-demo, 0px));
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .dashboard-main--agenda { min-height: 0; padding: var(--space-5) var(--space-6); }
+  .dashboard-main--agenda .agenda-view { flex: 1; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 300px; gap: var(--space-5); align-items: stretch; }
+  .dashboard-main--agenda .agenda-view-panel,
+  .dashboard-main--agenda .agenda-view-modalidad,
+  .dashboard-main--agenda .agenda-view-preview,
+  .dashboard-main--agenda .agenda-view-agenda { display: flex; flex-direction: column; min-height: 0; }
+  .dashboard-main--agenda .agenda-view-panel { padding: var(--space-5); }
+  .dashboard-main--agenda .agenda-view-panel__head { margin-bottom: var(--space-3); }
+  .dashboard-main--agenda .agenda-view-panel__subtitle { font-size: var(--text-xs); }
+  .dashboard-main--agenda .agenda-view-controles { display: flex; align-items: flex-end; gap: var(--space-3); }
+  .dashboard-main--agenda .agenda-view-settings-row { gap: var(--space-2); margin: 0; padding: 0; border: none; }
+  .dashboard-main--agenda .agenda-view-setting { flex: 0 0 auto; }
+  .dashboard-main--agenda .agenda-view-setting label { white-space: nowrap; margin-bottom: 4px; }
+  .dashboard-main--agenda .agenda-view-setting select { min-height: 38px; padding-block: 0; font-size: var(--text-sm); }
+  .dashboard-main--agenda .agenda-view-copy-row { flex-wrap: nowrap; margin: 0; gap: var(--space-2); }
+  .dashboard-main--agenda .agenda-view-copy-btn { min-height: 36px; padding: 0 var(--space-3); font-size: var(--text-xs); white-space: nowrap; }
+  .dashboard-main--agenda .agenda-view-modalidad,
+  .dashboard-main--agenda .agenda-view-preview,
+  .dashboard-main--agenda .agenda-view-agenda { flex: 1; }
+  .dashboard-main--agenda .agenda-view-preview { margin-top: var(--space-3); padding-top: var(--space-3); }
+  .dashboard-main--agenda .agenda-view-preview-head { margin-bottom: var(--space-2); }
+  .dashboard-main--agenda .agenda-view-agenda { overflow-y: auto; }
+  .dashboard-main--agenda .agenda-view-agenda-headrow { position: sticky; top: 0; z-index: 2; flex-shrink: 0; }
+  .dashboard-main--agenda .agenda-view-agenda-daynames > div { padding: 6px 0; }
+  .dashboard-main--agenda .agenda-view-agenda-body { flex: 1 0 var(--alto-minimo); height: auto; }
+  .dashboard-main--agenda .agenda-view-notes-list { flex: 1; min-height: 0; overflow-y: auto; }
+  .dashboard-main--agenda .agenda-view-note-item { flex-shrink: 0; }
+}

@@ -426,6 +426,7 @@ function PublicHeader({
   }, []);
 
   return (
+    <>
     <header className="public-header" role="banner">
       <div className="public-header__inner">
         <a href="/" className="public-header__logo" aria-label="Tranqui App - Inicio">
@@ -594,12 +595,14 @@ function PublicHeader({
           )}
         </div>
       </div>
-      {showTicketsView && (
-        <Suspense fallback={null}>
-          <MyTicketsView onClose={() => setShowTicketsView(false)} />
-        </Suspense>
-      )}
     </header>
+    {/* Fuera del header: su backdrop-filter encerraría al modal (position: fixed) dentro de la barra. */}
+    {showTicketsView && (
+      <Suspense fallback={null}>
+        <MyTicketsView onClose={() => setShowTicketsView(false)} />
+      </Suspense>
+    )}
+    </>
   )
 }
 

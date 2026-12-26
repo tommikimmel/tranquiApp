@@ -1,9 +1,10 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import AddressMapPicker from './AddressMapPicker'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
+import VistaPreviaPerfil from './VistaPreviaPerfil'
 import { fileToProfilePhoto } from '../utils/profilePhoto'
 import {
-  ESPECIALIDADES_GRUPOS, PACIENTES_ATIENDE_OPCIONES, PROVINCIAS_ARGENTINA, TRATAMIENTOS_DISPONIBLES,
+  opcionesEspecialidad, PACIENTES_ATIENDE_OPCIONES, PROVINCIAS_ARGENTINA, TRATAMIENTOS_DISPONIBLES,
 } from '../utils/medicoProfile'
 import {
   consultasReservables, requisitosConfiguracionInicial, type PasoConfiguracion,
@@ -177,10 +178,7 @@ export default function ConfiguracionInicial({
   const [consultaNombre, setConsultaNombre] = useState('Consulta particular')
   const [consultaPrecio, setConsultaPrecio] = useState('')
 
-  const especialidades = useMemo(() => ESPECIALIDADES_GRUPOS.flatMap(g => g.especialidades.map(e => e.nombre)), [])
-  const opcionesEspecialidad = esPsiquiatra
-    ? especialidades
-    : ['Psicología Clínica', 'Psicología Infanto-Juvenil', 'Psicología de Pareja y Familia', 'Neuropsicología', 'Psicopedagogía']
+  const especialidades = opcionesEspecialidad(m.profession)
 
   const indice = ORDEN.indexOf(paso)
   const textos = TEXTOS[paso]
@@ -442,8 +440,8 @@ export default function ConfiguracionInicial({
                 <select id="ci-especialidad" className="form-select" value={especialidad} aria-invalid={!!errores.especialidad || undefined}
                   onChange={e => { setEspecialidad(e.target.value); limpiar('especialidad') }}>
                   <option value="">Elegí una</option>
-                  {especialidad && !opcionesEspecialidad.includes(especialidad) && <option value={especialidad}>{especialidad}</option>}
-                  {opcionesEspecialidad.map(e => <option key={e} value={e}>{e}</option>)}
+                  {especialidad && !especialidades.includes(especialidad) && <option value={especialidad}>{especialidad}</option>}
+                  {especialidades.map(e => <option key={e} value={e}>{e}</option>)}
                 </select>
               </Campo>
             </>
@@ -558,20 +556,7 @@ export default function ConfiguracionInicial({
                 </fieldset>
               </div>
 
-              <aside className="config-inicial__vista-previa" aria-label="Vista previa en el buscador">
-                <p className="config-inicial__vista-previa-titulo">Así te ven en el buscador</p>
-                <div className="config-inicial__tarjeta">
-                  <span className="config-inicial__tarjeta-foto">
-                    {foto ? <img src={foto} alt="" /> : <span aria-hidden="true">{(m.nombre || '?')[0]}{(m.apellido || '')[0]}</span>}
-                  </span>
-                  <p className="config-inicial__tarjeta-nombre">{m.nombre || m.name} {m.apellido}</p>
-                  <p className="config-inicial__tarjeta-especialidad">{especialidad || 'Tu especialidad'}{anios ? ` · ${anios} años de experiencia` : ''}</p>
-                  <p className="config-inicial__tarjeta-descripcion">{descripcion.trim() || 'Acá va lo que escribas sobre vos.'}</p>
-                  {tags.length > 0 && (
-                    <ul className="config-inicial__tarjeta-tags">{tags.slice(0, 4).map(t => <li key={t}>{t}</li>)}</ul>
-                  )}
-                </div>
-              </aside>
+              <VistaPreviaPerfil foto={foto} nombre={m.nombre || m.name} apellido={m.apellido} especialidad={especialidad} anios={anios} descripcion={descripcion} tags={tags} />
             </div>
           )}
 
