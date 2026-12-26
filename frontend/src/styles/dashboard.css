@@ -5691,6 +5691,11 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 /* Acciones rápidas: tarjetas grises sin borde. */
 
 /* Hoja de detalle (ficha del turno): ventana centrada; en el celular sube desde abajo. */
+.pestana-bloqueada { margin: auto; border: 0; color: var(--color-text-primary); }
+.pestana-bloqueada:not([open]) { display: none; }
+.pestana-bloqueada::backdrop { background: rgba(0, 0, 0, .5); }
+.pestana-bloqueada__titulo { margin: 0; font-size: var(--text-lg); font-weight: 700; }
+.pestana-bloqueada__texto { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--color-text-secondary); }
 .dialogo-fondo--hoja { z-index: 1100; }
 .hoja {
   width: min(560px, 100%);

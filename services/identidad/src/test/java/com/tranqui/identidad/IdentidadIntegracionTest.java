@@ -836,6 +836,43 @@ class IdentidadIntegracionTest {
         assertThat(logoutCookie).contains("Max-Age=0");
     }
 
+    private UsuarioToken entrar(String email, String clave) {
+        ResponseEntity<String> r = restTemplate.postForEntity("/api/auth/login", new LoginRequestDto(email, clave), String.class);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return tokenDe(r);
+    }
+
+    private UsuarioToken tokenDe(ResponseEntity<?> r) {
+        String cookie = r.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        return verificadorJwtUsuario.validar(cookie.split(";")[0].substring("SESSION-TOKEN=".length())).orElseThrow();
+    }
+
+    @Test
+    void sesionUnica_elLoginReemplazaYLaClaveYElLogoutCierran() {
+        String email = "sesion.unica@tranqui.com";
+        Long uid = usuarios.insertarNuevo(Usuario.builder().email(email).password(passwordEncoder.encode("Pass1234"))
+                .rol("PACIENTE").nombre("Sol").emailVerificado(true).build());
+
+        String primera = entrar(email, "Pass1234").sesion();
+        assertThat(usuarios.esSesionVigente(uid, primera)).isTrue();
+        String segunda = entrar(email, "Pass1234").sesion();
+        assertThat(usuarios.esSesionVigente(uid, primera)).isFalse();
+        assertThat(usuarios.esSesionVigente(uid, segunda)).isTrue();
+        // La sesión de una cuenta no sirve para otra.
+        assertThat(usuarios.esSesionVigente(uid + 1, segunda)).isFalse();
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(emisorJwtUsuario.emitir(email, "PACIENTE", "Sol", uid));
+        ResponseEntity<String> cambio = restTemplate.postForEntity("/api/auth/mi-cuenta/password",
+                new HttpEntity<>(new CambiarPasswordDto("Pass1234", "Nueva1234"), headers), String.class);
+        String tercera = tokenDe(cambio).sesion();
+        assertThat(usuarios.esSesionVigente(uid, segunda)).isFalse();
+        assertThat(usuarios.esSesionVigente(uid, tercera)).isTrue();
+
+        restTemplate.postForEntity("/api/auth/logout", new HttpEntity<>(headers), String.class);
+        assertThat(usuarios.esSesionVigente(uid, tercera)).isFalse();
+    }
+
     @Test
     void jwt_rs256_conUidValidadoConClavePublica() {
         Usuario u = Usuario.builder()

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from './api'
+import { api, EVENTO_SESION_CERRADA, SESION_CERRADA } from './api'
 
 // These tests cover apiFetch itself (the shared request helper) through the public api.*
 // methods, since apiFetch is not exported directly. sanitizeErrorMessage has its own
@@ -55,6 +55,18 @@ describe('apiFetch (via api.* methods)', () => {
   it('does not touch the response body on 401 — throws a fixed "Unauthorized" error', async () => {
     fetchSpy.mockResolvedValueOnce(textResponse('this text is never read', 401))
     await expect(api.getMe()).rejects.toThrow('Unauthorized')
+  })
+
+  it('si el gateway avisa que la sesión se cerró, dispara el evento y lo dice en el error', async () => {
+    const alCerrarse = vi.fn()
+    window.addEventListener(EVENTO_SESION_CERRADA, alCerrarse)
+    fetchSpy.mockResolvedValueOnce(new Response('', { status: 401, headers: { 'X-Sesion-Cerrada': '1' } }))
+    await expect(api.getMe()).rejects.toThrow(SESION_CERRADA)
+    // Una ruta pública responde igual: se avisa, pero los datos llegan.
+    fetchSpy.mockResolvedValueOnce(new Response('[]', { status: 200, headers: { 'content-type': 'application/json', 'X-Sesion-Cerrada': '1' } }))
+    await expect(api.getMedicos()).resolves.toEqual([])
+    expect(alCerrarse).toHaveBeenCalledTimes(2)
+    window.removeEventListener(EVENTO_SESION_CERRADA, alCerrarse)
   })
 
   it('on a 5xx error, throws the sanitized generic server-error message', async () => {

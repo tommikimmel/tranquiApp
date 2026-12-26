@@ -37,10 +37,19 @@ public class EmisorJwtUsuario {
      * Emite un token RS256 con sub=email, claims rol, nombre, uid, iss=tranqui-identidad, iat y exp.
      */
     public String emitir(String email, String rol, String nombre, Long uid) {
-        return emitir(email, rol, nombre, uid, Instant.now());
+        return emitir(email, rol, nombre, uid, null, Instant.now());
+    }
+
+    /** Con el id de la sesión que se acaba de abrir (ver {@link JwtUsuario#CLAIM_SESION}). */
+    public String emitir(String email, String rol, String nombre, Long uid, String sesion) {
+        return emitir(email, rol, nombre, uid, sesion, Instant.now());
     }
 
     public String emitir(String email, String rol, String nombre, Long uid, Instant instanteEmision) {
+        return emitir(email, rol, nombre, uid, null, instanteEmision);
+    }
+
+    private String emitir(String email, String rol, String nombre, Long uid, String sesion, Instant instanteEmision) {
         if (email == null || email.trim().isEmpty() || !email.contains("@")) {
             throw new IllegalArgumentException("El email es inválido o no tiene formato de correo: " + email);
         }
@@ -59,6 +68,7 @@ public class EmisorJwtUsuario {
                 .claim(JwtUsuario.CLAIM_ROL, rol.trim())
                 .claim(JwtUsuario.CLAIM_NOMBRE, nombre != null ? nombre.trim() : null)
                 .claim(JwtUsuario.CLAIM_UID, uid)
+                .claim(JwtUsuario.CLAIM_SESION, sesion)
                 .setIssuer(JwtUsuario.EMISOR)
                 .setIssuedAt(Date.from(ahora))
                 .setExpiration(Date.from(expiracion))

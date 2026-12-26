@@ -17,6 +17,10 @@ export function getBackendOrigin(): string {
 // por /ws-tranqui, que sigue siendo del monolito (y en la Fase 2, del servicio de chat).
 export const ENDPOINTS_AVISOS_EN_VIVO = ['/ws-tranqui', '/ws-notificaciones'] as const;
 
+// La cuenta entró en otro lado o cambió la contraseña: el gateway ya no acepta esta sesión y lo avisa con un encabezado.
+export const SESION_CERRADA = 'Tu sesión se cerró porque entraste desde otro lugar o cambió tu contraseña. Volvé a ingresar.';
+export const EVENTO_SESION_CERRADA = 'tranqui:sesion-cerrada';
+
 const API_BASE = `${getBackendOrigin()}/api`;
 
 export function sanitizeErrorMessage(errorText: string, status: number): string {
@@ -79,6 +83,11 @@ async function apiFetch(endpoint: string, options: RequestInit = {}) {
   }
 
   const response = await fetch(url, options);
+
+  if (response.headers?.get('X-Sesion-Cerrada')) {
+    window.dispatchEvent(new Event(EVENTO_SESION_CERRADA));
+    if (!response.ok) throw new Error(SESION_CERRADA);
+  }
 
   if (response.status === 401) {
     // Redirect or handle unauthorized

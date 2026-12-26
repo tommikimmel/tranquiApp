@@ -273,6 +273,7 @@ public class AdminController {
                 .mustChangePassword(true)
                 .build();
         actualizado = usuarios.actualizar(actualizado);
+        usuarios.cerrarSesion(usuario.id());
 
         outboxPublisher.publicar(
                 Topicos.IDENTIDAD_PASSWORD_TEMPORAL_GENERADA_V1,

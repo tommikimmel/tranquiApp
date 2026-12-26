@@ -19,7 +19,7 @@ vi.mock('./api/api', () => {
   const mocks = new Proxy(respuestas, {
     get: (t, k: string) => (t[k] ??= vi.fn().mockResolvedValue([])),
   })
-  return { api: mocks, getBackendOrigin: () => '', ENDPOINTS_AVISOS_EN_VIVO: [] }
+  return { api: mocks, getBackendOrigin: () => '', ENDPOINTS_AVISOS_EN_VIVO: [], EVENTO_SESION_CERRADA: 'tranqui:sesion-cerrada', SESION_CERRADA: 'Tu sesión se cerró' }
 })
 const mock = vi.mocked(api)
 
@@ -46,6 +46,21 @@ describe('App: panel que no puede cargar', () => {
     expect(await screen.findByText('Tu sesión venció. Volvé a ingresar.', {}, { timeout: 5000 })).toBeInTheDocument()
     await new Promise(r => setTimeout(r, 300))
     expect(mock.getMySubscription).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem('tranqui_user')).toBeNull()
+  })
+})
+
+describe('App: sesión única', () => {
+  it('si la cuenta entró en otro lado, vuelve al login y dice por qué', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mock.getMe.mockResolvedValue({ id: 1, rol: 'PSIQUIATRA', nombre: 'Lucía', aceptoTerminos: true, terminosAceptados: true })
+    mock.getMySubscription.mockReset().mockImplementation(async () => {
+      window.dispatchEvent(new Event('tranqui:sesion-cerrada'))
+      throw new Error('Tu sesión se cerró')
+    })
+    localStorage.setItem('tranqui_user', JSON.stringify({ id: 1, rol: 'PSIQUIATRA' }))
+    render(<AlertProvider><MemoryRouter initialEntries={['/panel']}><App /></MemoryRouter></AlertProvider>)
+    expect(await screen.findAllByText('Tu sesión se cerró', {}, { timeout: 5000 })).toHaveLength(1)
     expect(localStorage.getItem('tranqui_user')).toBeNull()
   })
 })

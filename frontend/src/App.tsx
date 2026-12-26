@@ -39,7 +39,9 @@ const TermsPage = lazy(() => import('./components/TermsPage'))
 const MiCuentaView = lazy(() => import('./components/MiCuentaView'))
 const MyTicketsView = lazy(() => import('./components/MyTicketsView'))
 const HelpFaqModal = lazy(() => import('./components/HelpFaqModal'))
-import { api, getBackendOrigin, ENDPOINTS_AVISOS_EN_VIVO } from './api/api'
+import { api, getBackendOrigin, ENDPOINTS_AVISOS_EN_VIVO, EVENTO_SESION_CERRADA, SESION_CERRADA } from './api/api'
+import { usePestanaBloqueada, usePestanaUnica } from './utils/pestanaUnica'
+import PestanaBloqueada from './components/PestanaBloqueada'
 import { useAlert } from './context/AlertContext'
 import { useDocumentTitle } from './hooks/useDocumentTitle'
 import { Client } from '@stomp/stompjs'
@@ -166,6 +168,23 @@ export default function App() {
       })
   }, [])
 
+  // Términos y Privacidad se abren en otra pestaña desde los formularios: no le sacan el lugar a la que los abrió.
+  usePestanaUnica(!!currentUser && !estaEnDemo() && !['/terminos', '/privacidad'].includes(location.pathname))
+  const pestanaBloqueada = usePestanaBloqueada()
+
+  useEffect(() => {
+    const alCerrarse = () => {
+      // Varios pedidos a la vez avisan lo mismo: con el primero alcanza.
+      if (!localStorage.getItem('tranqui_user')) return
+      localStorage.removeItem('tranqui_user')
+      setCurrentUser(null)
+      navigate('/login', { replace: true })
+      showAlert(SESION_CERRADA, 'warning')
+    }
+    window.addEventListener(EVENTO_SESION_CERRADA, alCerrarse)
+    return () => window.removeEventListener(EVENTO_SESION_CERRADA, alCerrarse)
+  }, [navigate, showAlert])
+
   // Route protection guard
   useEffect(() => {
     // /demo entra solo a la demo, aunque haya una sesión real abierta.
@@ -239,6 +258,8 @@ export default function App() {
           })
         })
         .catch((err) => {
+          // Ya se avisó y se volvió al login (EVENTO_SESION_CERRADA).
+          if (err instanceof Error && err.message === SESION_CERRADA) return
           console.error("Error al inicializar dashboard:", err)
           // Sin olvidar al usuario, /login lo devolvía al panel y el panel a /login, sin fin y con cientos de pedidos.
           setCurrentUser(null)
@@ -288,7 +309,7 @@ export default function App() {
     // profesional (o no se terminó de chequear), /api/medicos/perfil devuelve 403 — evita
     // disparar ese fetch (y el 403 ruidoso en consola) hasta que subscriptionAccess === 'allowed'.
     // En la demo no hay avisos en vivo: nada se conecta al servidor.
-    if (!estaEnDemo() && currentUser && currentUser.rol === 'PSIQUIATRA' && view === 'dashboard' && subscriptionAccess === 'allowed') {
+    if (!pestanaBloqueada && !estaEnDemo() && currentUser && currentUser.rol === 'PSIQUIATRA' && view === 'dashboard' && subscriptionAccess === 'allowed') {
       const clients: Client[] = [];
       api.getPerfil().then((perfil) => {
         if (perfil && perfil.id) {
@@ -366,7 +387,7 @@ export default function App() {
     // reference on an unrelated re-render would tear the socket down and recreate it mid-handshake
     // ("WebSocket is closed before the connection is established"), same bug fixed in LandingPage.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.id, currentUser?.rol, view, loadingSession, subscriptionAccess])
+  }, [currentUser?.id, currentUser?.rol, view, loadingSession, subscriptionAccess, pestanaBloqueada])
 
   const handleStatsPeriodChange = async (periodo: 'DIARIO' | 'SEMANAL' | 'MENSUAL') => {
     setStatsPeriod(periodo)
@@ -1113,6 +1134,7 @@ export default function App() {
         />
         <Route path="*" element={<NotFoundView currentUser={currentUser} />} />
       </Routes>
+      {pestanaBloqueada && <PestanaBloqueada />}
       {currentUser && currentUser.mustChangePassword ? (
         <SetNewPasswordModal
           onComplete={(updatedUser) => setCurrentUser(updatedUser)}

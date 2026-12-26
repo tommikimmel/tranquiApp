@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -507,6 +508,27 @@ public class Usuarios {
         // Devuelve la fila como quedó: la versión ya subida. Los eventos usan esa versión + 1, igual que el monolito
         // (que publica después de saveAndFlush), así las copias no descartan el primer evento después del corte.
         return u.toBuilder().version((u.version() != null ? u.version() : 0) + 1).build();
+    }
+
+    /**
+     * Abre una sesión y cierra la que hubiera: la cuenta tiene una sola. No sube la versión: no es un dato del usuario
+     * ni viaja en los eventos.
+     */
+    @Transactional
+    public String nuevaSesion(Long id) {
+        String sesion = UUID.randomUUID().toString();
+        jdbc.update("UPDATE usuario SET sesion_id = ? WHERE id = ?", sesion, id);
+        return sesion;
+    }
+
+    @Transactional
+    public void cerrarSesion(Long id) {
+        jdbc.update("UPDATE usuario SET sesion_id = NULL WHERE id = ?", id);
+    }
+
+    public boolean esSesionVigente(Long id, String sesion) {
+        return !jdbc.queryForList("SELECT 1 FROM usuario WHERE id = ? AND sesion_id = ? AND cuenta_eliminada IS NOT TRUE",
+                id, sesion).isEmpty();
     }
 
     public long cantidad() {
