@@ -195,6 +195,9 @@
 .mi-cuenta__desplegable summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .mi-cuenta__desplegable summary svg { flex-shrink: 0; color: var(--neutral-500); transition: transform var(--transition-fast); }
 .mi-cuenta__desplegable[open] summary svg { transform: rotate(180deg); }
+.mi-cuenta__desplegable { scroll-margin-top: 88px; } /* arriba, la barra fija */
+.mi-cuenta__desplegable[open] .mi-cuenta__contenido { animation: mi-cuenta-abrir 380ms ease-out; }
+@keyframes mi-cuenta-abrir { from { opacity: 0; transform: translateY(-16px); } }
 .mi-cuenta__desplegable--peligro summary strong { color: var(--color-error); }
 .mi-cuenta__contenido { padding: var(--space-2) 0 var(--space-4); font-size: var(--text-sm); line-height: 1.55; color: var(--color-text-secondary); }
 .mi-cuenta__contenido p { margin: 0 0 var(--space-4); }
@@ -208,4 +211,4 @@
   .mi-cuenta__form { max-width: none; }
   .mi-cuenta .btn { width: 100%; min-height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .mi-cuenta__desplegable summary svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .mi-cuenta__desplegable summary svg { transition: none; } .mi-cuenta__desplegable[open] .mi-cuenta__contenido { animation: none; } }

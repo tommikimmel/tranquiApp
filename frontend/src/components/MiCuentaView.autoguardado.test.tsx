@@ -102,6 +102,7 @@ describe('MiCuentaView · autoguardado de "Mis datos"', () => {
 describe('MiCuentaView · avisos, seguridad y privacidad', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    Element.prototype.scrollIntoView = vi.fn() // jsdom no lo trae
     vi.mocked(api.obtenerSuscripcionNovedades).mockResolvedValue({ recibir: false })
     vi.mocked(api.getMiCuenta).mockResolvedValue({ ...cuenta, tienePassword: true })
   })
@@ -139,6 +140,17 @@ describe('MiCuentaView · avisos, seguridad y privacidad', () => {
     expect(api.cambiarPassword).not.toHaveBeenCalled()
     await user.type(screen.getByLabelText('Repetí la nueva contraseña'), '4{Enter}')
     expect(api.cambiarPassword).toHaveBeenCalledWith({ currentPassword: 'vieja123', newPassword: 'nueva1234' })
+  })
+
+  it('al abrir una fila baja la página hasta mostrarla entera, y al cerrarla no', async () => {
+    renderMiCuenta()
+    const user = userEvent.setup()
+    const fila = await screen.findByText('Eliminar mi cuenta')
+    await user.click(fila)
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1))
+    await user.click(fila)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
   })
 
   it('pide la copia de datos una sola vez', async () => {
