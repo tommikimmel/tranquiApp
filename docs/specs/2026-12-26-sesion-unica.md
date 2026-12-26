@@ -3,7 +3,7 @@
 - **Fecha:** 2026-12-26
 - **Tipo:** feature
 - **Sprint:** sprint-01
-- **Estado:** borrador
+- **Estado:** aprobada (2026-12-26)
 - **Rama / PR:** `feature/identidad-sesion-unica`
 
 ## Entendimiento del problema
@@ -56,7 +56,7 @@ afuera hasta 7 días.
 
 ## Preguntas abiertas
 
-1. ¿Van A y B, o solo A?
-2. Si va B, ¿una sola sesión para todos o el profesional puede tener una en la computadora y otra en el celular?
+Resueltas por el usuario el 2026-12-26: van A y B, con una sola sesión por cuenta en total (computadora y
+celular incluidos), y sale en la v2.2.0, después de publicar la v2.1.0.
 
 ## Resultado (completar al cerrar)
