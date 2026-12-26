@@ -195,7 +195,7 @@
 .mi-cuenta__desplegable summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .mi-cuenta__desplegable summary svg { flex-shrink: 0; color: var(--neutral-500); transition: transform var(--transition-fast); }
 .mi-cuenta__desplegable[open] summary svg { transform: rotate(180deg); }
-.mi-cuenta__desplegable { scroll-margin: 88px 0 var(--space-6); } /* arriba, la barra fija */
+.mi-cuenta__desplegable { scroll-margin-top: 88px; } /* arriba, la barra fija */
 .mi-cuenta__desplegable[open] .mi-cuenta__contenido { animation: mi-cuenta-abrir 380ms ease-out; }
 @keyframes mi-cuenta-abrir { from { opacity: 0; transform: translateY(-16px); } }
 .mi-cuenta__desplegable--peligro summary strong { color: var(--color-error); }

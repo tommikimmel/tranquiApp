@@ -8,11 +8,11 @@ import EstadoGuardado from './EstadoGuardado'
 import { normalizeToIsoDate } from '../utils/dashboardHelpers'
 import '../styles/privacy.css'
 
-// Al abrirse, la fila puede quedar cortada abajo: baja la página lo justo para verla entera.
+// Al abrirse, la fila puede quedar cortada abajo: la lleva arriba de todo, debajo de la barra fija.
 function mostrarCompleto(e: SyntheticEvent<HTMLDetailsElement>) {
   if (!e.currentTarget.open) return
   const sinMovimiento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  e.currentTarget.scrollIntoView({ block: 'nearest', behavior: sinMovimiento ? 'auto' : 'smooth' })
+  e.currentTarget.scrollIntoView({ block: 'start', behavior: sinMovimiento ? 'auto' : 'smooth' })
 }
 
 // Lo que se usa cada tanto queda en una fila que se despliega (<details> nativo).
