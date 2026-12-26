@@ -88,29 +88,20 @@ export default function DocumentActions({ appt, onMarcarDocumentoEnviado, onNavi
       </div>
       {showSendModal && (
         <div
-          style={{
-            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 9999, padding: 'var(--space-4)'
-          }}
+          className="dialogo-fondo"
           onClick={(e) => e.target === e.currentTarget && setShowSendModal(false)}
         >
-          <div className="card" style={{ maxWidth: '420px', width: '100%', padding: 'var(--space-5)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <h3 style={{ margin: 0, fontSize: 'var(--text-md)', fontWeight: 'bold' }}>Enviar documento por mail</h3>
-            <p style={{ margin: 0, fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+          <div className="dialogo dialogo--izquierda" role="dialog" aria-modal="true" aria-label="Enviar documento por mail">
+            <h3 className="dialogo__titulo">Enviar documento por mail</h3>
+            <p className="dialogo__texto">
               Adjuntá el archivo — se lo mandamos por mail a {appt.patientName} y queda marcado como enviado. El archivo no se guarda dentro de la app.
             </p>
-            <label style={{
-              cursor: 'pointer', backgroundColor: 'var(--color-primary)', color: 'white',
-              padding: 'var(--space-2) var(--space-4)', borderRadius: 'var(--radius-md)',
-              fontSize: 'var(--text-xs)', fontWeight: 'bold', textAlign: 'center', width: 'fit-content'
-            }}>
+            <label className="btn btn--primary btn--sm archivo-boton">
               {pendingFile ? 'Cambiar archivo' : 'Elegir archivo'}
               <input
                 type="file"
                 accept="application/pdf,image/*"
-                style={{ display: 'none' }}
+                className="oculto"
                 onChange={(e) => {
                   const file = e.target.files?.[0]
                   if (!file) return
@@ -128,14 +119,14 @@ export default function DocumentActions({ appt, onMarcarDocumentoEnviado, onNavi
               />
             </label>
             {pendingFile && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', fontSize: '12px' }}>
+              <div className="archivo-elegido">
                 <Icon.FileText size={14} /> {pendingFile.nombre}
-                <button type="button" onClick={() => setPendingFile(null)} className="btn btn--ghost btn--sm" style={{ color: 'var(--color-danger)', padding: '2px 6px' }}>
+                <button type="button" onClick={() => setPendingFile(null)} className="btn btn--ghost btn--sm btn--texto-peligro">
                   Quitar
                 </button>
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
+            <div className="dialogo__acciones dialogo__acciones--derecha">
               <button type="button" className="btn btn--secondary btn--sm" onClick={() => { setShowSendModal(false); setPendingFile(null) }}>
                 Cancelar
               </button>

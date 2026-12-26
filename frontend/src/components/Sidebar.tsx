@@ -1,4 +1,4 @@
-import { Icon } from './Icon'
+import * as NavIcons from './NavIcons'
 import type { NavSection } from '../types/dashboard'
 
 export default function Sidebar({
@@ -23,13 +23,13 @@ export default function Sidebar({
   canUseRecetas?: boolean;
 }) {
   const navItems = [
-    { id: 'dashboard' as NavSection, label: 'Inicio', Icon: Icon.Dashboard },
-    { id: 'agenda' as NavSection, label: 'Agenda', Icon: Icon.Calendar },
-    { id: 'patients' as NavSection, label: 'Pacientes', Icon: Icon.Users },
-    { id: 'clinical-history' as NavSection, label: 'Historia Clínica', Icon: Icon.ClinicalRecord, comingSoon: true, comingSoonHint: 'Todavía estamos construyendo esta sección.' },
-    ...(canUseRecetas ? [{ id: 'prescriptions' as NavSection, label: 'Recetas', Icon: Icon.Prescription, comingSoon: true, comingSoonHint: 'Todavía estamos terminando la integración oficial con QBI2' }] : []),
-    { id: 'honorarios' as NavSection, label: 'Honorarios y servicios', Icon: Icon.DollarSign },
-    { id: 'settings' as NavSection, label: 'Configuración', Icon: Icon.Settings },
+    { id: 'dashboard' as NavSection, label: 'Inicio', Icon: NavIcons.Inicio },
+    { id: 'agenda' as NavSection, label: 'Agenda', Icon: NavIcons.Agenda },
+    { id: 'patients' as NavSection, label: 'Pacientes', Icon: NavIcons.Pacientes },
+    { id: 'clinical-history' as NavSection, label: 'Historia Clínica', Icon: NavIcons.HistoriaClinica, comingSoon: true, comingSoonHint: 'Todavía estamos construyendo esta sección.' },
+    ...(canUseRecetas ? [{ id: 'prescriptions' as NavSection, label: 'Recetas', Icon: NavIcons.Recetas, comingSoon: true, comingSoonHint: 'Todavía estamos terminando la integración oficial con QBI2' }] : []),
+    { id: 'honorarios' as NavSection, label: 'Honorarios y servicios', Icon: NavIcons.Honorarios },
+    { id: 'settings' as NavSection, label: 'Configuración', Icon: NavIcons.Configuracion },
   ]
 
   const handleNavClick = (id: NavSection) => {
@@ -47,7 +47,6 @@ export default function Sidebar({
         <div className="sidebar__logo">
           <div
             className="sidebar__logo-btn"
-            style={{ cursor: 'pointer' }}
             onClick={() => handleNavClick('dashboard')}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNavClick('dashboard'); } }}
             role="button"
@@ -83,23 +82,18 @@ export default function Sidebar({
               aria-current={activeNav === id ? 'page' : undefined}
               aria-label={comingSoon ? `${label} (Próximamente)` : label}
             >
-              <span className="nav-icon"><NavIcon /></span>
+              <span className="nav-icon"><NavIcon activo={activeNav === id} /></span>
               <span className="sidebar__nav-label">{label}</span>
               {comingSoon && (
                 <span
-                  className="sidebar__coming-soon-badge"
+                  className="pildora pildora--ambar sidebar__coming-soon-badge"
                   title={comingSoonHint}
-                  style={{
-                    fontSize: '9px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.02em',
-                    color: 'var(--color-warning, #B45309)', background: 'var(--color-warning-bg, #FEF3C7)',
-                    border: '1px solid #FDE68A', borderRadius: '999px', padding: '2px 6px', marginLeft: 'auto',
-                  }}
                 >
                   Próximamente
                 </span>
               )}
               {id === 'patients' && hasUnreadChats && (
-                <span className="sidebar__badge-pulse" />
+                <span className="sidebar__badge-pulse" role="status" aria-label="Mensajes sin leer" />
               )}
             </button>
           ))}

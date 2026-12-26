@@ -3,3 +3,6 @@
 // Login con Google: visible salvo que el build lo apague explícitamente. Solo el entorno local
 // (docker-compose.local.yml) usa VITE_GOOGLE_LOGIN=false; producción no la define.
 export const GOOGLE_LOGIN_ENABLED = import.meta.env.VITE_GOOGLE_LOGIN !== 'false'
+
+// "Probar panel" y /demo (datos ficticios) son para desarrollo: el build de producción no los incluye.
+export const DEMO_ACTIVA = import.meta.env.DEV

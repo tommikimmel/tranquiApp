@@ -134,6 +134,22 @@ public class AdminObservabilidadTest {
     }
 
     @Test
+    void sinMedicionesDeDiscoNoInventaValores() {
+        wireMockServer.stubFor(get(urlPathMatching("/api/v1/query.*")).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"status\":\"success\",\"data\":{\"resultType\":\"vector\",\"result\":[]}}")));
+
+        webTestClient.get().uri("/api/admin/observabilidad/recursos?rango=1h")
+                .header("Authorization", "Bearer " + crearToken("ADMIN"))
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.metricas.discoLibreGb").value(org.hamcrest.Matchers.nullValue())
+                .jsonPath("$.metricas.discoTotalGb").value(org.hamcrest.Matchers.nullValue())
+                .jsonPath("$.metricas.discoPorcentajeLibre").value(org.hamcrest.Matchers.nullValue());
+    }
+
+    @Test
     void testObservabilidadTraficoRetornaSeries() {
         stubVictoriaMetricsResponses();
         String tokenAdmin = crearToken("ADMIN");
@@ -166,6 +182,24 @@ public class AdminObservabilidadTest {
                 .jsonPath("$.metricas.p95").isArray()
                 .jsonPath("$.metricas.p99").isArray()
                 .jsonPath("$.metricas.rutasMasLentas").isArray();
+    }
+
+    @Test
+    void fallasYVelocidadConsultanLoQueDicen() {
+        stubVictoriaMetricsResponses();
+        for (String categoria : new String[]{"trafico", "latencia"}) {
+            webTestClient.get().uri("/api/admin/observabilidad/" + categoria + "?rango=7d")
+                    .header("Authorization", "Bearer " + crearToken("ADMIN"))
+                    .exchange().expectStatus().isOk();
+        }
+        // El código HTTP está en httpStatusCode; status es un texto ("OK") y con él nunca había fallas.
+        wireMockServer.verify(getRequestedFor(urlPathEqualTo("/api/v1/query_range"))
+                .withQueryParam("query", containing("{httpStatusCode=~\"5..\"}[1800s]")));
+        // 7 días en 56 puntos: con más, VictoriaMetrics rechaza la consulta por memoria.
+        wireMockServer.verify(getRequestedFor(urlPathEqualTo("/api/v1/query_range"))
+                .withQueryParam("query", containing("0.95")).withQueryParam("step", equalTo("10800s")));
+        wireMockServer.verify(getRequestedFor(urlPathEqualTo("/api/v1/query"))
+                .withQueryParam("query", containing("requests_seconds_sum[7d]")));
     }
 
     @Test

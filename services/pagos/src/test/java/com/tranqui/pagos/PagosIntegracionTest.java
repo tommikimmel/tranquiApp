@@ -115,6 +115,7 @@ class PagosIntegracionTest {
     @Autowired Participantes participantes;
     @Autowired CuentasMp cuentas;
     @Autowired Cifrado cifrado;
+    @Autowired com.tranqui.pagos.mp.RecifradoTokens recifrado;
     @Autowired JdbcTemplate jdbc;
     @Autowired TestRestTemplate http;
     @Autowired RabbitTemplate rabbit;
@@ -374,5 +375,26 @@ class PagosIntegracionTest {
     void rutasDePagos_conTokenRs256FirmadoConOtraClave_devuelve401() {
         String tokenOtra = JwtTestHelper.tokenRs256OtraClave("dra@mail.com", "PSIQUIATRA");
         assertThat(pedir(HttpMethod.GET, "/api/medicos/mercadopago/status", tokenOtra).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    /** Un token guardado con la clave pública de antes pasa a la actual; el resto queda como estaba. */
+    @Test
+    void vuelveACifrarLosTokensGuardadosConLaClavePublicaAnterior() throws Exception {
+        javax.crypto.Cipher aes = javax.crypto.Cipher.getInstance("AES");
+        aes.init(javax.crypto.Cipher.ENCRYPT_MODE,
+                new javax.crypto.spec.SecretKeySpec("masterdecryptionkey32charspart12".getBytes(), "AES"));
+        String viejo = java.util.Base64.getEncoder().encodeToString(aes.doFinal("token-viejo".getBytes()));
+        String actual = cifrado.cifrar("refresh-actual");
+        jdbc.update("DELETE FROM cuenta_mp");
+        jdbc.update("INSERT INTO cuenta_mp (profesional_id, access_token_cifrado, refresh_token_cifrado) "
+                + "VALUES (2, ?, ?), (3, 'basura', NULL)", viejo, actual);
+
+        recifrado.recifrar();
+
+        var cuenta = cuentas.buscar(2L).orElseThrow();
+        assertThat(cuenta.accessTokenCifrado()).startsWith("v2:");
+        assertThat(cifrado.descifrar(cuenta.accessTokenCifrado())).isEqualTo("token-viejo");
+        assertThat(cuenta.refreshTokenCifrado()).isEqualTo(actual);
+        assertThat(cuentas.buscar(3L).orElseThrow().accessTokenCifrado()).isEqualTo("basura");
     }
 }

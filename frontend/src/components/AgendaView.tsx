@@ -53,10 +53,11 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
   // toggle on/off, so it reflows whenever either setting changes.
   const GRID_START_HOUR = 7
   const GRID_END_HOUR = 21
-  const HOUR_PX = 46
-  const pxPerMinute = HOUR_PX / 60
-  const gridHeightPx = (GRID_END_HOUR - GRID_START_HOUR) * HOUR_PX
-  const gridHours = Array.from({ length: GRID_END_HOUR - GRID_START_HOUR + 1 }, (_, i) => GRID_START_HOUR + i)
+  const GRID_MINUTES = (GRID_END_HOUR - GRID_START_HOUR) * 60
+  // Posiciones en % para que la grilla se adapte al alto disponible; el mínimo deja leer la hora de cada turno.
+  const enPorcentaje = (mins: number) => `${(mins / GRID_MINUTES) * 100}%`
+  const altoMinimo = `${Math.ceil((GRID_MINUTES / duracionTurno) * 18)}px`
+  const gridHours = Array.from({ length: GRID_END_HOUR - GRID_START_HOUR }, (_, i) => GRID_START_HOUR + i)
 
   const computeCandidateStarts = (dur: number, interval: number): string[] => {
     const starts: string[] = []
@@ -211,17 +212,14 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
 
   return (
     <>
-      {copySourceDay && (selectedSlots[copySourceDay.num]?.size || 0) > 0 && (
-        <div className="agenda-view-copy-row">
-          <button type="button" className="agenda-view-copy-btn" onClick={() => copySlotsToAllDays(copySourceDay.num)}>
-            Copiar horario de {copySourceDay.name} a todos los días
-          </button>
-        </div>
-      )}
-
       <div className="agenda-view-preview">
         <div className="agenda-view-preview-head">
           <div className="agenda-view-preview-title">Horarios reservables</div>
+          {copySourceDay && (selectedSlots[copySourceDay.num]?.size || 0) > 0 && (
+            <button type="button" className="agenda-view-copy-btn" onClick={() => copySlotsToAllDays(copySourceDay.num)}>
+              Copiar horario de {copySourceDay.name} a todos los días
+            </button>
+          )}
           <div className="agenda-view-preview-legend">
             <span className="agenda-view-preview-legend-item">
               <span className="agenda-view-preview-legend-swatch agenda-view-preview-legend-swatch--on" /> Disponible
@@ -238,10 +236,10 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
               {weekdays.map((day) => <div key={day.num}>{day.abbr}</div>)}
             </div>
           </div>
-          <div className="agenda-view-agenda-body">
-            <div className="agenda-view-agenda-hours" style={{ height: `${gridHeightPx}px` }}>
+          <div className="agenda-view-agenda-body" style={{ '--alto-minimo': altoMinimo } as React.CSSProperties}>
+            <div className="agenda-view-agenda-hours">
               {gridHours.map((h) => (
-                <div key={h} className="agenda-view-agenda-hour-label" style={{ top: `${(h - GRID_START_HOUR) * HOUR_PX}px` }}>
+                <div key={h} className="agenda-view-agenda-hour-label" style={{ top: enPorcentaje((h - GRID_START_HOUR) * 60) }}>
                   {String(h).padStart(2, '0')}:00
                 </div>
               ))}
@@ -253,10 +251,7 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
                   <div
                     key={day.num}
                     className="agenda-view-agenda-day-col"
-                    style={{
-                      height: `${gridHeightPx}px`,
-                      backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${HOUR_PX - 1}px, var(--av-line) ${HOUR_PX - 1}px, var(--av-line) ${HOUR_PX}px)`
-                    }}
+                    style={{ backgroundSize: `100% ${enPorcentaje(60)}` }}
                   >
                     {candidateStarts.map((slotStart) => {
                       const isSelected = daySet.has(slotStart)
@@ -266,8 +261,8 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
                           type="button"
                           className={`agenda-view-agenda-slot${isSelected ? '' : ' agenda-view-agenda-slot--empty'}`}
                           style={{
-                            top: `${(toMinutes(slotStart) - GRID_START_HOUR * 60) * pxPerMinute}px`,
-                            height: `${Math.max(duracionTurno * pxPerMinute, 20)}px`
+                            top: enPorcentaje(toMinutes(slotStart) - GRID_START_HOUR * 60),
+                            height: enPorcentaje(duracionTurno)
                           }}
                           onClick={() => toggleSlot(day.num, slotStart)}
                           aria-pressed={isSelected}
@@ -416,6 +411,7 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
           </button>
         </div>
 
+        <div className="agenda-view-controles">
         <div className="agenda-view-settings-row">
           <div className="agenda-view-setting">
             <label>Duración de turno</label>
@@ -443,18 +439,20 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
         </div>
 
         {ofreceAmbasModalidades && (
-          <div className="agenda-view-copy-row" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-3)' }}>
-            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+          <div className="agenda-view-copy-row">
+            <div className="segmentado" role="group" aria-label="Agenda">
               <button
                 type="button"
-                className={`btn btn--sm ${activeModalidad === 'PRESENCIAL' ? 'btn--primary' : 'btn--secondary'}`}
+                className="segmentado__opcion"
+                aria-pressed={activeModalidad === 'PRESENCIAL'}
                 onClick={() => setActiveModalidad('PRESENCIAL')}
               >
                 Presencial
               </button>
               <button
                 type="button"
-                className={`btn btn--sm ${activeModalidad === 'ONLINE' ? 'btn--primary' : 'btn--secondary'}`}
+                className="segmentado__opcion"
+                aria-pressed={activeModalidad === 'ONLINE'}
                 onClick={() => setActiveModalidad('ONLINE')}
               >
                 Online
@@ -466,8 +464,10 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
           </div>
         )}
 
+        </div>
+
         {ofrecePresencial && (
-          <div style={ofreceAmbasModalidades && activeModalidad !== 'PRESENCIAL' ? { display: 'none' } : undefined}>
+          <div className="agenda-view-modalidad" style={ofreceAmbasModalidades && activeModalidad !== 'PRESENCIAL' ? { display: 'none' } : undefined}>
             <AgendaModalidadGrid
               ref={presencialGridRef}
               initialAvailability={initialAvailabilityPresencial}
@@ -477,7 +477,7 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
           </div>
         )}
         {ofreceOnline && (
-          <div style={ofreceAmbasModalidades && activeModalidad !== 'ONLINE' ? { display: 'none' } : undefined}>
+          <div className="agenda-view-modalidad" style={ofreceAmbasModalidades && activeModalidad !== 'ONLINE' ? { display: 'none' } : undefined}>
             <AgendaModalidadGrid
               ref={onlineGridRef}
               initialAvailability={initialAvailabilityOnline}
@@ -508,7 +508,7 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
             />
           </div>
           <div className="agenda-view-row-inline">
-            <div className="agenda-view-field" style={{ flex: 1, marginBottom: 0 }}>
+            <div className="agenda-view-field agenda-view-field--crece">
               <label>Categoría</label>
               <div className="agenda-view-select-wrap">
                 <select value={newTaskCategory} onChange={(e: any) => setNewTaskCategory(e.target.value)}>

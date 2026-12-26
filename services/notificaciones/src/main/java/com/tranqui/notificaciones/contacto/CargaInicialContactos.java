@@ -52,6 +52,7 @@ public class CargaInicialContactos {
     void cargarConReintentos() {
         long esperaMs = 2_000;
         Boolean primerArranque = null;
+        Integer total = null;
         while (!Thread.currentThread().isInterrupted()) {
             try {
                 if (primerArranque == null) {
@@ -60,7 +61,10 @@ public class CargaInicialContactos {
                 if (!primerArranque) {
                     return;
                 }
-                int total = contactos.cantidad() == 0 ? cargar() : 0;
+                // Sin volver a mirar si está vacía: un registro durante la espera dejaba sin copiar a todos los demás.
+                if (total == null) {
+                    total = cargar();
+                }
                 int vigentes = notificaciones.count() == 0 ? copiarNotificacionesVigentes() : 0;
                 log.info("Carga inicial terminada: {} contactos y {} notificaciones vigentes", total, vigentes);
                 return;

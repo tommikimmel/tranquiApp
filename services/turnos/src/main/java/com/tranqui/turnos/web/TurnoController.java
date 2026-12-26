@@ -42,8 +42,11 @@ public class TurnoController {
     private final Gestion gestion;
     private final Listados listados;
     private final Estadisticas estadisticas;
+    private final UsuarioJwt usuarioJwt;
 
-    public TurnoController(Horarios horarios, Reservas reservas, Gestion gestion, Listados listados, Estadisticas estadisticas) {
+    public TurnoController(Horarios horarios, Reservas reservas, Gestion gestion, Listados listados, Estadisticas estadisticas,
+                           UsuarioJwt usuarioJwt) {
+        this.usuarioJwt = usuarioJwt;
         this.horarios = horarios;
         this.reservas = reservas;
         this.gestion = gestion;
@@ -76,8 +79,11 @@ public class TurnoController {
     }
 
     @PostMapping("/turnos/reservar")
-    public Dtos.TurnoResponseDto reservar(@RequestBody Dtos.ReservaTurnoDto dto) {
-        return reservas.reservar(dto);
+    public Dtos.TurnoResponseDto reservar(@RequestBody Dtos.ReservaTurnoDto dto, HttpServletRequest request) {
+        // Ruta pública: el filtro no corre, así que la sesión (si hay) se valida acá.
+        String emailProfesional = usuarioJwt.extraerToken(request).flatMap(usuarioJwt::validar)
+                .filter(u -> "PSIQUIATRA".equals(u.rol())).map(UsuarioJwt.Usuario::email).orElse(null);
+        return reservas.reservar(dto, emailProfesional);
     }
 
     @GetMapping("/medicos/turnos/hoy")

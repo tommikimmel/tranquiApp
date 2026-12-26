@@ -16,6 +16,7 @@ import org.springframework.web.client.RestClientException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -58,7 +59,11 @@ public class Reservas {
         this.pagoSimulado = pagoSimulado;
     }
 
-    public Dtos.TurnoResponseDto reservar(Dtos.ReservaTurnoDto dto) {
+    /**
+     * @param emailProfesional el mail de la sesión si quien reserva es un profesional, o null. En su propia agenda puede
+     *     cargar a un paciente sin cuenta; todos los demás necesitan los datos del paciente completos.
+     */
+    public Dtos.TurnoResponseDto reservar(Dtos.ReservaTurnoDto dto, String emailProfesional) {
         if (dto.tipo() != null && !TIPOS.contains(dto.tipo())) {
             throw new IllegalArgumentException("Tipo de turno inválido: " + dto.tipo());
         }
@@ -190,6 +195,10 @@ public class Reservas {
             throw new ServicioNoDisponibleException("No se pudo reservar el turno en este momento. Probá de nuevo en unos minutos.", e);
         }
 
+        if (emailProfesional == null || !emailProfesional.equalsIgnoreCase(medico.email())) {
+            exigirDatosCompletos(paciente, dto.telefonoPaciente());
+        }
+
         Turno t = new Turno();
         t.medicoId = medicoId;
         t.pacienteId = paciente.id();
@@ -222,6 +231,23 @@ public class Reservas {
     }
 
     /** Un precio por modalidad solo pisa el precio si el profesional lo cargó para esa modalidad. */
+    /** Los mismos datos que pide el checkout ({@code useDatosFaltantesPaciente}): la receta y el turno los necesitan. */
+    private static void exigirDatosCompletos(ClienteInterno.PacienteMonolito p, String telefono) {
+        List<String> faltan = new ArrayList<>();
+        if (vacio(p.apellido())) faltan.add("apellido");
+        if (vacio(p.sexo())) faltan.add("sexo");
+        if (p.fechaNacimiento() == null) faltan.add("fecha de nacimiento");
+        if (vacio(p.tipoDocumento()) || p.numeroDocumento() == null) faltan.add("documento");
+        if (vacio(p.telefono()) && vacio(telefono)) faltan.add("teléfono");
+        if (!faltan.isEmpty()) {
+            throw new IllegalStateException("Para reservar, completá tus datos: " + String.join(", ", faltan) + ".");
+        }
+    }
+
+    private static boolean vacio(String valor) {
+        return valor == null || valor.isBlank();
+    }
+
     private static BigDecimal precioPorModalidad(Tarifa tarifa, String modalidad) {
         if ("ONLINE".equals(modalidad) && tarifa.precioOnline() != null) {
             return tarifa.precioOnline();

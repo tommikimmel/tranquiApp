@@ -3,7 +3,7 @@ export default function MPConnectBanner({ connected, onConnect, onDisconnect }: 
     <div className={`mp-connect-banner mp-connect-banner--mp ${connected ? 'mp-connect-banner--connected' : ''}`} role={connected ? 'status' : 'alert'}>
       <div className="mp-connect-banner__top-row">
         <span className="mp-connect-banner__tag">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ width: 12, height: 12 }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" width="12" height="12" aria-hidden="true">
             <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
           </svg>
           {connected ? 'INTEGRACIÓN ACTIVA' : 'INTEGRACIÓN DE PAGOS'}
@@ -49,12 +49,12 @@ export default function MPConnectBanner({ connected, onConnect, onDisconnect }: 
 
       <div className="mp-connect-banner__action">
         {connected ? (
-          <button className="btn btn--ghost btn--sm" onClick={onDisconnect} style={{ color: 'var(--color-error)' }}>
+          <button className="btn btn--ghost btn--sm btn--texto-peligro" onClick={onDisconnect}>
             Desconectar Mercado Pago
           </button>
         ) : (
           <button className="btn btn--primary btn--sm mp-btn--connect" onClick={onConnect} id="btn-connect-mp">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ width: 14, height: 14 }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" width="14" height="14" aria-hidden="true">
               <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" />
             </svg>
             Vincular Mercado Pago

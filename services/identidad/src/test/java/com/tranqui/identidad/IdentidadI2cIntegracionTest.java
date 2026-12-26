@@ -221,6 +221,65 @@ class IdentidadI2cIntegracionTest {
     }
 
     @Test
+    void admin_listadoPaginado_filtraBuscaYOrdenaTodasLasCuentas() throws Exception {
+        Usuario admin = crearConNombre("zeta.admin@tranqui.com", "ADMIN", "Zoe", "Admin", null);
+        for (int i = 0; i < 21; i++) {
+            crearConNombre("p%02d@tranqui.com".formatted(i), "PACIENTE", "Paciente", "N%02d".formatted(i), null);
+        }
+        Usuario pendiente = crearConNombre("w@tranqui.com", "PSIQUIATRA", "Álvaro", "Díaz", null);
+        crearConNombre("x@tranqui.com", "PSIQUIATRA", "Bruno", "Paz", false);
+        crearConNombre("y_1@tranqui.com", "PSIQUIATRA", "carla", "Sosa", true);
+        perfilesRegistro.guardar(pendiente.id(), perfil("MN-77"));
+
+        JsonNode primera = pagina(admin, "orden=usuario");
+        assertThat(primera.get("total").asLong()).isEqualTo(25);
+        assertThat(primera.get("tamano").asInt()).isEqualTo(20);
+        assertThat(primera.get("contenido")).hasSize(20);
+        // Ordena por nombre sin que molesten tildes ni mayúsculas.
+        assertThat(emails(primera).subList(0, 3)).containsExactly("w@tranqui.com", "x@tranqui.com", "y_1@tranqui.com");
+        assertThat(primera.at("/contenido/0/matricula").asText()).isEqualTo("MN-77");
+        assertThat(primera.toString()).doesNotContain("\"password\"");
+        assertThat(emails(pagina(admin, "orden=usuario&pagina=1"))).hasSize(5).endsWith("zeta.admin@tranqui.com");
+        assertThat(emails(pagina(admin, "orden=email&direccion=desc&tamano=10"))).startsWith("zeta.admin@tranqui.com", "y_1@tranqui.com");
+        assertThat(emails(pagina(admin, "tamano=7"))).hasSize(7);
+        assertThat(pagina(admin, "pagina=9").get("contenido")).isEmpty();
+
+        assertThat(emails(pagina(admin, "estado=PENDIENTE"))).containsExactly("w@tranqui.com", "x@tranqui.com");
+        assertThat(emails(pagina(admin, "estado=VERIFICADO"))).containsExactly("y_1@tranqui.com");
+        assertThat(emails(pagina(admin, "rol=ADMIN"))).containsExactly("zeta.admin@tranqui.com");
+        assertThat(emails(pagina(admin, "buscar=BRUNO paz"))).containsExactly("x@tranqui.com");
+        assertThat(emails(pagina(admin, "buscar=profesional&rol=PSIQUIATRA"))).hasSize(3);
+        // El guion bajo es texto, no comodín.
+        assertThat(emails(pagina(admin, "buscar=_"))).containsExactly("y_1@tranqui.com");
+
+        JsonNode resumen = mapper.readTree(pedir(HttpMethod.GET, "/api/admin/users/resumen", admin, null).getBody());
+        assertThat(resumen.toString()).isEqualTo("{\"total\":25,\"pendientes\":2,\"profesionalesVerificados\":1,\"pacientes\":21}");
+
+        for (String malo : List.of("rol=JEFE", "estado=OTRO", "orden=password", "direccion=asc;DROP", "pagina=-1", "pagina=x", "tamano=0", "tamano=101")) {
+            assertThat(pedir(HttpMethod.GET, "/api/admin/users/pagina?" + malo, admin, null).getStatusCode())
+                    .as(malo).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        for (String ruta : List.of("/api/admin/users/pagina", "/api/admin/users/resumen")) {
+            assertThat(pedir(HttpMethod.GET, ruta, pendiente, null).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(rest.getForEntity(ruta, String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+    }
+
+    private Usuario crearConNombre(String email, String rol, String nombre, String apellido, Boolean verificado) {
+        return usuarios.actualizar(crear(email, rol).toBuilder().nombre(nombre).apellido(apellido).verificadoAdmin(verificado).build());
+    }
+
+    private JsonNode pagina(Usuario admin, String consulta) throws Exception {
+        ResponseEntity<String> r = pedir(HttpMethod.GET, "/api/admin/users/pagina?" + consulta, admin, null);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(r.getBody());
+    }
+
+    private static List<String> emails(JsonNode pagina) {
+        return pagina.get("contenido").findValuesAsText("email");
+    }
+
+    @Test
     void admin_verificarYRechazar_publicanLosTresEventosConLaVersionDelMonolito() {
         Usuario admin = crear("admin.verifica@tranqui.com", "ADMIN");
         Usuario psi = crear("psi.verifica@tranqui.com", "PSIQUIATRA");

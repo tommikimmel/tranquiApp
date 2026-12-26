@@ -100,6 +100,8 @@ class CalendarioIntegracionTest {
 
     @Autowired Participantes participantes;
     @Autowired CuentasGoogle cuentas;
+    @Autowired com.tranqui.calendario.google.Cifrado cifrado;
+    @Autowired com.tranqui.calendario.google.RecifradoTokens recifrado;
     @Autowired EventosExternos externos;
     @Autowired CargaInicial carga;
     @Autowired JdbcTemplate jdbc;
@@ -318,5 +320,26 @@ class CalendarioIntegracionTest {
 
         assertThat(agendados.esEventoDeLaApp(61L, "ev-app")).isTrue();
         assertThat(agendados.buscar(9002L)).isEmpty();
+    }
+
+    /** Un token guardado con la clave pública de antes pasa a la actual; el resto queda como estaba. */
+    @Test
+    void vuelveACifrarLosTokensGuardadosConLaClavePublicaAnterior() throws Exception {
+        javax.crypto.Cipher aes = javax.crypto.Cipher.getInstance("AES");
+        aes.init(javax.crypto.Cipher.ENCRYPT_MODE,
+                new javax.crypto.spec.SecretKeySpec("masterdecryptionkey32charspart12".getBytes(), "AES"));
+        String viejo = java.util.Base64.getEncoder().encodeToString(aes.doFinal("token-viejo".getBytes()));
+        String actual = cifrado.cifrar("refresh-actual");
+        jdbc.update("DELETE FROM cuenta_google");
+        jdbc.update("INSERT INTO cuenta_google (profesional_id, access_token_cifrado, refresh_token_cifrado) "
+                + "VALUES (2, ?, ?), (3, 'basura', NULL)", viejo, actual);
+
+        recifrado.recifrar();
+
+        var cuenta = cuentas.buscar(2L).orElseThrow();
+        assertThat(cuenta.accessTokenCifrado()).startsWith("v2:");
+        assertThat(cifrado.descifrar(cuenta.accessTokenCifrado())).isEqualTo("token-viejo");
+        assertThat(cuenta.refreshTokenCifrado()).isEqualTo(actual);
+        assertThat(cuentas.buscar(3L).orElseThrow().accessTokenCifrado()).isEqualTo("basura");
     }
 }

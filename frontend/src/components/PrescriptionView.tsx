@@ -288,7 +288,7 @@ export default function PrescriptionView({ onSend, medicoInfo }: { onSend: (data
         backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 'var(--radius-md)', color: '#92400E',
       }}>
         <span style={{
-          fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.03em',
+          fontSize: '12px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.03em',
           background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: '999px', padding: '3px 9px', flexShrink: 0,
         }}>
           Próximamente
@@ -842,7 +842,7 @@ export default function PrescriptionView({ onSend, medicoInfo }: { onSend: (data
                             style={{ padding: '10px 14px', cursor: 'pointer', borderBottom: '1px solid #f1f5f9', fontSize: 'var(--text-sm)' }}
                           >
                             <div>+ {m.nombreProducto}</div>
-                            <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                            <div style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
                               {m.nombreDroga} · {m.presentacion} · Reg. {m.regNo}
                             </div>
                           </div>
@@ -884,7 +884,7 @@ export default function PrescriptionView({ onSend, medicoInfo }: { onSend: (data
                         <div style={{ fontWeight: 'bold', fontSize: 'var(--text-sm)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                           {i + 1}. {med.name}
                           {!med.regNo && (
-                            <span title="No se encontró en el catálogo de QBI2/Innovamed — se enviará sin número de registro" style={{ fontSize: '10px', fontWeight: 'normal', color: 'var(--color-warning, #b45309)', background: 'var(--neutral-100)', padding: '2px 6px', borderRadius: '4px' }}>
+                            <span title="No se encontró en el catálogo de QBI2/Innovamed — se enviará sin número de registro" style={{ fontSize: '12px', fontWeight: 'normal', color: 'var(--color-warning, #b45309)', background: 'var(--neutral-100)', padding: '2px 6px', borderRadius: '4px' }}>
                               Sin registro QBI2
                             </span>
                           )}
@@ -898,7 +898,7 @@ export default function PrescriptionView({ onSend, medicoInfo }: { onSend: (data
                           />
                           <span>
                             No sustituible
-                            <span style={{ display: 'block', fontSize: '11px' }}>La farmacia no podrá cambiarlo por otra marca (Decreto 987/03 Art.2°)</span>
+                            <span style={{ display: 'block', fontSize: '12px' }}>La farmacia no podrá cambiarlo por otra marca (Decreto 987/03 Art.2°)</span>
                           </span>
                         </label>
                         <div className="rx-med-fields-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 'var(--space-3)' }}>
@@ -1031,17 +1031,17 @@ export default function PrescriptionView({ onSend, medicoInfo }: { onSend: (data
                     display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', fontSize: 'var(--text-sm)'
                   }}>
                     <div>
-                      <strong style={{ color: 'var(--color-text-secondary)', fontSize: '11px', textTransform: 'uppercase' }}>Paciente</strong>
+                      <strong style={{ color: 'var(--color-text-secondary)', fontSize: '12px', textTransform: 'uppercase' }}>Paciente</strong>
                       <div>{selectedPatientObj ? (selectedPatientObj.name || `${selectedPatientObj.nombre || ''} ${selectedPatientObj.apellido || ''}`.trim()) : <em style={{ color: 'var(--color-text-secondary)' }}>Sin seleccionar todavía</em>}</div>
                     </div>
                     {diagnosis && (
                       <div>
-                        <strong style={{ color: 'var(--color-text-secondary)', fontSize: '11px', textTransform: 'uppercase' }}>Diagnóstico</strong>
+                        <strong style={{ color: 'var(--color-text-secondary)', fontSize: '12px', textTransform: 'uppercase' }}>Diagnóstico</strong>
                         <div>{diagnosis}</div>
                       </div>
                     )}
                     <div>
-                      <strong style={{ color: 'var(--color-text-secondary)', fontSize: '11px', textTransform: 'uppercase' }}>Medicación ({medications.length})</strong>
+                      <strong style={{ color: 'var(--color-text-secondary)', fontSize: '12px', textTransform: 'uppercase' }}>Medicación ({medications.length})</strong>
                       {medications.length > 0 ? (
                         <ul style={{ margin: '2px 0 0', paddingLeft: '18px' }}>
                           {medications.map((med, i) => (
@@ -1063,7 +1063,7 @@ export default function PrescriptionView({ onSend, medicoInfo }: { onSend: (data
                     </div>
                     {notes && (
                       <div>
-                        <strong style={{ color: 'var(--color-text-secondary)', fontSize: '11px', textTransform: 'uppercase' }}>Indicaciones para el paciente</strong>
+                        <strong style={{ color: 'var(--color-text-secondary)', fontSize: '12px', textTransform: 'uppercase' }}>Indicaciones para el paciente</strong>
                         <div style={{ whiteSpace: 'pre-wrap' }}>{notes}</div>
                       </div>
                     )}

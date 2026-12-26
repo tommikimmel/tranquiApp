@@ -5,8 +5,6 @@ export interface CheckoutTarget {
   specialty: string
   matricula: string
   price: number
-  nextSlot: string
-  nextSlotDay: string
   fotoUrl?: string
   telefono?: string
   emailContacto?: string

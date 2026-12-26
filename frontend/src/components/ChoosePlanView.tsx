@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react'
 import type { CSSProperties } from 'react'
 import { api } from '../api/api'
 import { Icon } from './Icon'
-import ReactivarCuentaView from './ReactivarCuentaView'
 import '../styles/checkout.css'
 
 // Etiquetas legibles para las feature keys que devuelve el backend (PlanService.initDefaultPlansAndFeatures) —
@@ -59,10 +58,32 @@ export default function ChoosePlanView({
   subscription?: { status?: string; currentPeriodEnd?: string | null; plan?: { name?: string; code?: string } | null } | null
   profession?: string | null
 }) {
-  const [plans, setPlans] = useState<PlanLite[]>([])
+  const [todosLosPlanes, setPlans] = useState<PlanLite[]>([])
   const [loading, setLoading] = useState(true)
   const [ciclo, setCiclo] = useState<'monthly' | 'annual'>('monthly')
   const [honorarioInput, setHonorarioInput] = useState('40.000')
+  const [payingPlanId, setPayingPlanId] = useState<number | null>(null)
+  const [errorPago, setErrorPago] = useState<string | null>(null)
+  const bloqueado = variant === 'blocked'
+
+  // Solo para la cuenta bloqueada: ya hay sesión, así que se puede iniciar el cobro en Mercado Pago.
+  const handlePay = (planId: number) => {
+    setPayingPlanId(planId)
+    setErrorPago(null)
+    api.iniciarCheckoutSuscripcion(planId, ciclo)
+      .then((res: { checkoutUrl?: string } | null) => {
+        if (res?.checkoutUrl) {
+          window.location.href = res.checkoutUrl
+        } else {
+          setErrorPago('No se pudo iniciar el pago. Intentá de nuevo.')
+          setPayingPlanId(null)
+        }
+      })
+      .catch((err: unknown) => {
+        setErrorPago((err instanceof Error && err.message) || 'No se pudo iniciar el pago con Mercado Pago.')
+        setPayingPlanId(null)
+      })
+  }
 
   useEffect(() => {
     api.getSubscriptionPlans()
@@ -71,13 +92,13 @@ export default function ChoosePlanView({
       .finally(() => setLoading(false))
   }, [])
 
-  // Diseño dedicado (ver suscripcion-v11.html en la raíz del proyecto) para el caso de una cuenta
-  // bloqueada por falta de pago. El variant "post-register" (elegir plan recién registrado, antes
-  // de poder pagar) sigue con la pantalla genérica de más abajo — el copy de "reactivar" del nuevo
-  // diseño no aplica a alguien que nunca estuvo activo.
-  if (variant === 'blocked') {
-    return <ReactivarCuentaView plans={plans} loading={loading} subscription={subscription} profession={profession} onLogout={onLogout} />
-  }
+  // Recién registrado, se muestra el plan que corresponde a su profesión (psicólogo: sin recetas;
+  // psiquiatra: con recetas). Si el catálogo no tiene uno que coincida, se muestran todos.
+  const profesion = profession?.toLowerCase()
+  const planesDeSuProfesion = variant === 'post-register' && (profesion === 'psicologo' || profesion === 'psiquiatra')
+    ? todosLosPlanes.filter((p) => !!p.requiresPrescriber === (profesion === 'psiquiatra'))
+    : todosLosPlanes
+  const plans = planesDeSuProfesion.length > 0 ? planesDeSuProfesion : todosLosPlanes
 
   const hayCicloAnual = plans.some((p) => !!p.priceArsAnual)
   const honorario = parsePlata(honorarioInput)
@@ -89,51 +110,41 @@ export default function ChoosePlanView({
   const precioMensualEquiv = (p: PlanLite) => (ciclo === 'annual' && p.priceArsAnual ? p.priceArsAnual / 12 : p.priceArs)
 
   return (
-    <div style={{
-      display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-      minHeight: '100vh', backgroundColor: 'var(--color-bg)', padding: 'var(--space-6) var(--space-3)'
-    }}>
-      <div style={{ maxWidth: '980px', width: '100%', display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+    <div className="elegir-plan">
+      <div className="elegir-plan__contenido">
 
         {/* ── Hero ── */}
-        <div style={{
-          backgroundColor: 'var(--color-text-primary)', borderRadius: 'var(--radius-lg)',
-          padding: 'var(--space-8) var(--space-6)', color: 'white', textAlign: 'center',
-        }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-2)', marginBottom: 'var(--space-3)' }}>
-            <img src="/logoTranquiApp.webp" alt="Tranqui App" width={28} height={28} style={{ display: 'block' }} />
-            <span style={{ fontFamily: 'var(--font-heading)', fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>
+        <div className="elegir-plan__hero">
+          <div className="elegir-plan__marca">
+            <img src="/tranqui-icon.png" alt="Tranqui App" width={27} height={28} />
+            <span className="elegir-plan__marca-nombre">
               Tranqui App
             </span>
           </div>
-          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'var(--text-2xl)', margin: '0 0 8px', lineHeight: 1.25 }}>
-            Elegí tu plan profesional
+          <h1 className="elegir-plan__titulo">
+            {bloqueado ? 'Reactivá tu cuenta' : 'Elegí tu plan profesional'}
           </h1>
-          <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: 'var(--text-sm)', maxWidth: '520px', margin: '0 auto' }}>
-            Este es el catálogo de planes disponibles. Verificá tu email para activar tu cuenta — vas a poder pagar con Mercado Pago apenas inicies sesión por primera vez.
+          <p className="elegir-plan__bajada">
+            {bloqueado
+              ? 'Tu suscripción está inactiva y tu perfil no aparece en el buscador. Elegí un plan para reactivarla; tu agenda, servicios y pacientes siguen como los dejaste.'
+              : 'Este es el catálogo de planes disponibles. Verificá tu email para activar tu cuenta — vas a poder pagar con Mercado Pago apenas inicies sesión por primera vez.'}
           </p>
         </div>
 
         {/* ── Toggle de ciclo ── */}
         {hayCicloAnual && (
-          <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <div style={{ display: 'inline-flex', backgroundColor: 'var(--neutral-100)', borderRadius: 'var(--radius-md)', padding: '3px' }}>
+          <div className="elegir-plan__ciclo">
+            <div className="segmentado" role="group" aria-label="Ciclo de facturación">
               {(['monthly', 'annual'] as const).map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setCiclo(c)}
-                  className="btn"
-                  style={{
-                    border: 0, padding: '9px 16px', borderRadius: 'calc(var(--radius-md) - 2px)',
-                    fontSize: 'var(--text-sm)', fontWeight: 600, cursor: 'pointer',
-                    backgroundColor: ciclo === c ? 'white' : 'transparent',
-                    color: ciclo === c ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-                    boxShadow: ciclo === c ? 'var(--shadow-sm)' : 'none',
-                  }}
+                  aria-pressed={ciclo === c}
+                  className="segmentado__opcion"
                 >
                   {c === 'monthly' ? 'Mensual' : (
-                    <>Anual <span style={{ color: 'var(--color-success)', fontWeight: 700 }}>· 2 meses sin cargo</span></>
+                    <>Anual <span className="elegir-plan__ahorro">· 2 meses sin cargo</span></>
                   )}
                 </button>
               ))}
@@ -142,11 +153,11 @@ export default function ChoosePlanView({
         )}
 
         {loading ? (
-          <p style={{ textAlign: 'center', color: 'var(--color-text-secondary)' }}>Cargando planes...</p>
+          <p className="inicio-vacio" role="status">Cargando planes...</p>
         ) : (
           <div
-            className="plan-grid"
-            style={{ '--plan-cols': Math.min(plans.length || 1, 2), gap: 'var(--space-5)' } as CSSProperties}
+            className="plan-grid elegir-plan__grilla"
+            style={{ '--plan-cols': Math.min(plans.length || 1, 2) } as CSSProperties}
           >
             {plans.map((plan) => {
               const recomendado = subscription?.plan?.code === plan.code
@@ -159,118 +170,122 @@ export default function ChoosePlanView({
               return (
                 <div
                   key={plan.id}
-                  className="card"
-                  style={{
-                    display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', padding: 'var(--space-5)',
-                    border: recomendado ? '2px solid var(--color-primary)' : undefined, position: 'relative',
-                  }}
+                  className={`card plan-card${recomendado ? ' plan-card--actual' : ''}`}
                 >
                   {recomendado && (
-                    <span style={{
-                      position: 'absolute', top: '-1px', right: '-1px', fontSize: '10px', fontWeight: 700,
-                      letterSpacing: '.04em', textTransform: 'uppercase', color: 'white', background: 'var(--color-primary)',
-                      padding: '5px 12px', borderRadius: '0 var(--radius-lg) 0 var(--radius-md)',
-                    }}>
+                    <span className="pildora pildora--verde plan-card__actual">
                       Tu plan
                     </span>
                   )}
 
                   <div>
-                    <span className="badge badge--neutral" style={{ fontSize: '11px' }}>
+                    <span className="pildora">
                       {plan.requiresPrescriber ? 'Psiquiatras / Médicos' : 'Psicólogos'}
                     </span>
-                    <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: 'var(--text-lg)', margin: '8px 0 2px' }}>{plan.name}</h3>
-                    <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>{plan.description}</p>
+                    <h3 className="plan-card__nombre">{plan.name}</h3>
+                    <p className="plan-card__descripcion">{plan.description}</p>
                   </div>
 
                   <div>
-                    <strong style={{ fontSize: 'var(--text-2xl)', color: 'var(--color-primary)' }}>{money(precioCiclo(plan))}</strong>
-                    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                    <strong className="plan-card__precio">{money(precioCiclo(plan))}</strong>
+                    <span className="plan-card__periodo">
                       {' '}{ciclo === 'annual' ? 'por año' : 'por mes'} · $ {Math.round(precioMensual / 30).toLocaleString('es-AR')} por día
                     </span>
                     {ciclo === 'annual' && (
-                      <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                      <div className="plan-card__equivale">
                         Equivale a {money(precioMensual)} por mes — pagando mes a mes serían {money(plan.priceArs * 12)} al año.
                       </div>
                     )}
                   </div>
 
                   {pacientesPorMes !== null && (
-                    <div style={{ fontSize: '13px', backgroundColor: 'var(--neutral-50)', borderRadius: 'var(--radius-md)', padding: '10px 12px', lineHeight: 1.4 }}>
+                    <div className="plan-card__cuenta">
                       Con un honorario de {money(honorario)} por consulta, el plan se paga con{' '}
                       <strong>{pacientesPorMes} paciente{pacientesPorMes !== 1 ? 's' : ''} nuevo{pacientesPorMes !== 1 ? 's' : ''} por mes</strong>.
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
+                  <div className="plan-card__grupos">
                     <div>
-                      <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--color-primary)', marginBottom: '6px' }}>
+                      <div className="plan-card__grupo-titulo plan-card__grupo-titulo--marca">
                         Te ayuda a conseguir pacientes
                       </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-xs)' }}>
-                          <span style={{ color: 'var(--color-primary)', display: 'flex', flexShrink: 0 }}><Icon.Check /></span>
+                      <ul className="plan-card__lista">
+                        <li className="plan-card__item">
+                          <span className="plan-card__check plan-card__check--marca"><Icon.Check /></span>
                           Perfil público visible en el buscador de Tranqui
-                        </div>
+                        </li>
                         {featuresPacientes.map((f) => (
-                          <div key={f} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-xs)' }}>
-                            <span style={{ color: 'var(--color-primary)', display: 'flex', flexShrink: 0 }}><Icon.Check /></span>
+                          <li key={f} className="plan-card__item">
+                            <span className="plan-card__check plan-card__check--marca"><Icon.Check /></span>
                             {FEATURE_LABELS[f] || f.replace(/_/g, ' ')}
-                          </div>
+                          </li>
                         ))}
-                      </div>
+                      </ul>
                     </div>
 
+                    {(featuresGestion.length > 0 || tieneRecetas) && (
                     <div>
-                      <div style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                      <div className="plan-card__grupo-titulo">
                         Gestión del consultorio
                       </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <ul className="plan-card__lista">
                         {featuresGestion.map((f) => (
-                          <div key={f} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-xs)' }}>
-                            <span style={{ color: 'var(--color-text-secondary)', display: 'flex', flexShrink: 0 }}><Icon.Check /></span>
+                          <li key={f} className="plan-card__item">
+                            <span className="plan-card__check"><Icon.Check /></span>
                             {FEATURE_LABELS[f] || f.replace(/_/g, ' ')}
-                          </div>
+                          </li>
                         ))}
                         {tieneRecetas && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                            <span style={{
-                              fontSize: '9px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.02em',
-                              color: 'var(--color-warning)', background: 'var(--color-warning-bg)', border: '1px solid #FDE68A',
-                              borderRadius: '999px', padding: '2px 6px', flexShrink: 0,
-                            }}>
+                          <li className="plan-card__item plan-card__item--tenue">
+                            <span className="pildora pildora--ambar">
                               Próximamente
                             </span>
                             {FEATURE_LABELS[RECETAS_KEY]}
-                          </div>
+                          </li>
                         )}
-                      </div>
+                      </ul>
                     </div>
+                    )}
                   </div>
 
-                  {/* Todavía no hay sesión iniciada en este punto del registro (recién se loguea
-                      después de verificar el email), y /subscriptions/checkout exige estar
-                      autenticado — así que acá el plan es solo de referencia, no se puede pagar
-                      hasta después de iniciar sesión por primera vez (variant "blocked", que ahora
-                      usa ReactivarCuentaView en vez de esta pantalla). */}
-                  <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', textAlign: 'center', margin: 0 }}>
-                    Vas a poder pagarlo apenas verifiques tu email e inicies sesión.
-                  </p>
+                  {bloqueado ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--lg plan-card__pagar"
+                        disabled={payingPlanId !== null}
+                        onClick={() => handlePay(plan.id)}
+                      >
+                        {payingPlanId === plan.id ? 'Redirigiendo a Mercado Pago...' : `Reactivar por ${money(precioCiclo(plan))}`}
+                      </button>
+                      <p className="plan-card__nota">Tu perfil vuelve al buscador apenas Mercado Pago confirma.</p>
+                    </>
+                  ) : (
+                    // Recién registrado todavía no hay sesión (se loguea después de verificar el
+                    // email) y /subscriptions/checkout exige estar autenticado: acá el plan es
+                    // solo de referencia.
+                    <p className="plan-card__nota">
+                      Vas a poder pagarlo apenas verifiques tu email e inicies sesión.
+                    </p>
+                  )}
                 </div>
               )
             })}
           </div>
         )}
 
+        {errorPago && <div className="aviso-panel aviso-panel--rojo" role="alert">{errorPago}</div>}
+
         {/* ── Calculadora: honorario compartido por las dos tarjetas ── */}
         {!loading && plans.length > 0 && (
-          <div className="card" style={{ padding: 'var(--space-5)', display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+          <div className="card calculadora-plan">
             <Icon.DollarSign size={18} />
-            <label htmlFor="honorario-plan" style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+            <label htmlFor="honorario-plan" className="calculadora-plan__etiqueta">
               Para ver con cuántos pacientes nuevos se paga cada plan, contanos cuánto cobrás por consulta:
             </label>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <span style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>$</span>
+            <span className="calculadora-plan__campo">
+              <span className="calculadora-plan__signo">$</span>
               <input
                 id="honorario-plan"
                 type="text"
@@ -280,44 +295,50 @@ export default function ChoosePlanView({
                   const v = parsePlata(e.target.value)
                   setHonorarioInput(v ? v.toLocaleString('es-AR') : '')
                 }}
-                className="form-input"
-                style={{ width: '100px', fontWeight: 700, textAlign: 'right', fontSize: '16px' }}
+                className="form-input calculadora-plan__input"
               />
             </span>
           </div>
         )}
 
         {/* ── Confianza ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 'var(--space-3)' }}>
-          <div className="card" style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div className="confianza-plan">
+          <div className="card confianza-plan__item">
             <Icon.Shield size={18} />
-            <strong style={{ fontSize: 'var(--text-sm)' }}>Cero comisión por turno</strong>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Vos definís tu precio y te lo quedás entero.</span>
+            <strong className="texto-sm-fuerte">Cero comisión por turno</strong>
+            <span className="confianza-plan__texto">Vos definís tu precio y te lo quedás entero.</span>
           </div>
-          <div className="card" style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div className="card confianza-plan__item">
             <Icon.Clock size={18} />
-            <strong style={{ fontSize: 'var(--text-sm)' }}>Reactivación inmediata</strong>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Volvés al buscador apenas Mercado Pago confirma el pago.</span>
+            <strong className="texto-sm-fuerte">Reactivación inmediata</strong>
+            <span className="confianza-plan__texto">Volvés al buscador apenas Mercado Pago confirma el pago.</span>
           </div>
-          <div className="card" style={{ padding: 'var(--space-4)', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <div className="card confianza-plan__item">
             <Icon.MercadoPago size={18} />
-            <strong style={{ fontSize: 'var(--text-sm)' }}>Cancelación transparente</strong>
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>Podés cancelar la renovación automática en cualquier momento con 1 solo clic y mantenés el acceso hasta el fin del período.</span>
+            <strong className="texto-sm-fuerte">Cancelación transparente</strong>
+            <span className="confianza-plan__texto">Podés cancelar la renovación automática en cualquier momento con 1 solo clic y mantenés el acceso hasta el fin del período.</span>
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 'var(--space-3)' }}>
+        <div className="elegir-plan__pie">
           {onContinue && (
             <button
               type="button"
-              className="btn btn--primary"
+              className="btn btn--primary btn--lg elegir-plan__continuar"
               onClick={onContinue}
-              style={{ minWidth: '220px', padding: 'var(--space-4) var(--space-6)' }}
             >
               Continuar y verificar mi email
             </button>
           )}
         </div>
+
+        {bloqueado && (
+          <p className="elegir-plan__enlaces">
+            {onLogout && <button type="button" onClick={onLogout}>Cerrar sesión</button>}
+            {onLogout && ' · '}
+            <a href="mailto:soporte@tranquisalud.com">Hablar con soporte</a>
+          </p>
+        )}
       </div>
     </div>
   )

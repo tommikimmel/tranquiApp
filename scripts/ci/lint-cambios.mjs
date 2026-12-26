@@ -26,10 +26,12 @@ if (!archivos.length) {
 
 // Cantidad de problemas de ESLint de un contenido, usando la ruta real para aplicar la config.
 function problemas(contenido, archivo) {
-  const r = spawnSync('npx', ['eslint', '--format', 'json', '--stdin', '--stdin-filename', archivo], {
+  const r = spawnSync(process.execPath, ['node_modules/eslint/bin/eslint.js', '--format', 'json', '--stdin', '--stdin-filename', archivo], {
     cwd: FRONT, input: contenido, encoding: 'utf8', maxBuffer: 50 * 1024 * 1024,
   })
-  const salida = JSON.parse(r.stdout || '[]')
+  // Sin salida, ESLint no llegó a correr: contarlo como "0 problemas" escondería los que haya.
+  if (!r.stdout) throw new Error(`ESLint no corrió sobre ${archivo}: ${r.error?.message ?? r.stderr}`)
+  const salida = JSON.parse(r.stdout)
   return salida.reduce((n, f) => n + f.errorCount + f.warningCount, 0)
 }
 
@@ -37,7 +39,9 @@ let empeoraron = 0
 for (const f of archivos) {
   const rel = path.relative('frontend', f)
   const antes = (() => {
-    try { return problemas(git('show', `${base}:${f}`), rel) } catch { return 0 } // archivo nuevo
+    let contenido
+    try { contenido = git('show', `${base}:${f}`) } catch { return 0 } // archivo nuevo
+    return problemas(contenido, rel)
   })()
   const despues = problemas(git('show', `HEAD:${f}`), rel)
   const marca = despues > antes ? 'EMPEORA' : 'ok'

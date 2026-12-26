@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useEffect, useRef, useState, useMemo } from 'react'
 import { Icon } from './Icon'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
@@ -12,7 +12,7 @@ import type {
 
 function IconSearch({ size = 15 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-en-linea">
       <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
     </svg>
   )
@@ -100,55 +100,56 @@ function describeActor(actorType?: string, actorId?: string): string {
   return actorId ? `${actorType}: ${actorId}` : (actorType || 'Desconocido')
 }
 
-const EVENT_TONE_COLORS: Record<EventTone, { bg: string; fg: string; border: string }> = {
-  success: { bg: 'var(--green-50)', fg: 'var(--color-success)', border: 'var(--green-200, #bbf7d0)' },
-  warning: { bg: 'var(--color-warning-bg)', fg: 'var(--color-warning)', border: '#fde68a' },
-  danger: { bg: '#FEF2F2', fg: 'var(--color-danger)', border: '#fecaca' },
-  info: { bg: '#EFF6FF', fg: 'var(--color-info)', border: '#BFDBFE' },
-  neutral: { bg: 'var(--neutral-100)', fg: 'var(--color-text-secondary)', border: 'var(--color-border)' },
+// Píldora y color del estado nuevo según el tono del evento.
+const EVENT_TONE_CLASS: Record<EventTone, string> = {
+  success: 'verde',
+  warning: 'ambar',
+  danger: 'rojo',
+  info: 'azul',
+  neutral: 'gris',
 }
 
 // Tarjeta de un evento de auditoría, compartida entre el historial global y el modal por
 // suscripción para que el mismo evento se lea igual sin importar desde dónde se lo mire.
 function SubscriptionEventCard({ ev, professionalLabel }: { ev: SubscriptionEventDto; professionalLabel?: string }) {
   const meta = eventMeta(ev.eventType)
-  const colors = EVENT_TONE_COLORS[meta.tone]
+  const tono = EVENT_TONE_CLASS[meta.tone]
   const hasTransition = !!(ev.previousStatus || ev.newStatus)
 
   return (
-    <div style={{ padding: 'var(--space-3) var(--space-4)', backgroundColor: 'var(--neutral-50)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)', borderLeft: `4px solid ${colors.fg}` }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '6px', marginBottom: '4px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <span style={{ backgroundColor: colors.bg, color: colors.fg, border: `1px solid ${colors.border}`, borderRadius: '999px', padding: '2px 10px', fontSize: '12px', fontWeight: 700 }}>
+    <div className="evento-auditoria">
+      <div className="u-d-flex u-jc-space-between u-ai-flex-start u-fwr-wrap u-gap-6px u-mb-4px">
+        <div className="u-d-flex u-ai-center u-gap-8px u-fwr-wrap">
+          <span className={`pildora pildora--${tono}`}>
             {meta.label}
           </span>
           {professionalLabel && (
-            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>{professionalLabel}</span>
+            <span className="u-fs-12px u-c-color-text-secondary">{professionalLabel}</span>
           )}
         </div>
-        <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }} title={new Date(ev.createdAt).toString()}>
+        <span className="u-fs-12px u-c-color-text-secondary u-ws-nowrap" title={new Date(ev.createdAt).toString()}>
           {new Date(ev.createdAt).toLocaleString('es-AR')}
         </span>
       </div>
 
       {meta.description && (
-        <p style={{ margin: '0 0 6px 0', fontSize: '12px', color: 'var(--color-text-secondary)' }}>{meta.description}</p>
+        <p className="u-m-0-0-6px-0 u-fs-12px u-c-color-text-secondary">{meta.description}</p>
       )}
 
       {hasTransition && (
-        <div style={{ fontSize: '12.5px', marginBottom: '4px' }}>
-          Estado: <span style={{ color: 'var(--color-text-secondary)' }}>{statusLabel(ev.previousStatus)}</span>
+        <div className="u-fs-12_5px u-mb-4px">
+          Estado: <span className="u-c-color-text-secondary">{statusLabel(ev.previousStatus)}</span>
           {' '}<Icon.ArrowRight size={12} />{' '}
-          <strong style={{ color: colors.fg }}>{statusLabel(ev.newStatus)}</strong>
+          <strong className={`evento-auditoria__estado evento-auditoria__estado--${tono}`}>{statusLabel(ev.newStatus)}</strong>
         </div>
       )}
 
-      <div style={{ fontSize: '11.5px', color: 'var(--color-text-secondary)', display: 'flex', flexWrap: 'wrap', gap: '4px 10px' }}>
+      <div className="u-fs-12px u-c-color-text-secondary u-d-flex u-fwr-wrap u-gap-4px-10px">
         <span>Responsable: {describeActor(ev.actorType, ev.actorId)}</span>
       </div>
 
       {ev.details && (
-        <div style={{ fontSize: '11.5px', color: 'var(--color-text-secondary)', marginTop: '4px', fontStyle: 'italic' }}>
+        <div className="u-fs-12px u-c-color-text-secondary u-mt-4px u-fst-italic">
           {ev.details}
         </div>
       )}
@@ -172,8 +173,15 @@ interface UserLite {
   verificadoAdmin?: boolean
 }
 
-export default function AdminSubscriptionsView({ users = [] }: { users?: UserLite[] }) {
+const enUnMes = () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+const nuevaClaveIdempotencia = () => 'ADM-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9)
+
+export default function AdminSubscriptionsView() {
   const { showAlert } = useAlert()
+  // Las cuentas solo hacen falta para el cobro manual: se piden al abrir ese formulario.
+  const [users, setUsers] = useState<UserLite[]>([])
+  const [cargandoUsers, setCargandoUsers] = useState(false)
+  const aperturaCobro = useRef(0)
   const [loading, setLoading] = useState(true)
   const [subTab, setSubTab] = useState<'overview' | 'subscriptions' | 'plans' | 'events'>('overview')
 
@@ -192,9 +200,7 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
   const [manualAmount, setManualAmount] = useState<number>(0)
   const [manualMethod, setManualMethod] = useState<'MANUAL_TRANSFER' | 'MANUAL_CASH' | 'COURTESY'>('MANUAL_TRANSFER')
   const [manualStartDate, setManualStartDate] = useState(new Date().toISOString().split('T')[0])
-  const [manualEndDate, setManualEndDate] = useState(
-    new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-  )
+  const [manualEndDate, setManualEndDate] = useState(enUnMes)
   const [manualReference, setManualReference] = useState('')
   const [manualNotes, setManualNotes] = useState('')
   const [manualIdempotencyKey, setManualIdempotencyKey] = useState('')
@@ -247,19 +253,34 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
     fetchData()
   }, [])
 
-  const openManualModal = () => {
-    const newIdemKey = 'ADM-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9)
-    setManualIdempotencyKey(newIdemKey)
+  const openManualModal = async (professionalId?: number) => {
+    setManualIdempotencyKey(nuevaClaveIdempotencia())
     setSelectedProf(null)
     setManualProfSearch('')
     setSelectedPlanId(visiblePlans.length > 0 ? visiblePlans[0].id : '')
     setManualAmount(visiblePlans.length > 0 ? visiblePlans[0].priceArs : 0)
     setManualMethod('MANUAL_TRANSFER')
     setManualStartDate(new Date().toISOString().split('T')[0])
-    setManualEndDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0])
+    setManualEndDate(enUnMes())
     setManualReference('')
     setManualNotes('')
     setShowManualModal(true)
+
+    // Si se cierra y se abre para otro profesional, la respuesta vieja no puede preseleccionar al anterior.
+    const apertura = ++aperturaCobro.current
+    setUsers([])
+    setCargandoUsers(true)
+    try {
+      const lista: UserLite[] = (await api.getAdminUsers()) || []
+      if (apertura !== aperturaCobro.current) return
+      setUsers(lista)
+      const elegido = lista.find((u) => u.id === professionalId)
+      if (elegido) handleSelectProf(elegido)
+    } catch {
+      if (apertura === aperturaCobro.current) showAlert('No se pudo cargar la lista de profesionales', 'error')
+    } finally {
+      if (apertura === aperturaCobro.current) setCargandoUsers(false)
+    }
   }
 
   const handlePlanChange = (planId: number) => {
@@ -457,32 +478,32 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+    <div className="u-d-flex u-fd-column u-gap-space-6">
       {/* ── Top Bar: Header & Actions ── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-4)' }}>
+      <div className="u-d-flex u-jc-space-between u-ai-flex-start u-fwr-wrap u-gap-space-4">
         <div>
-          <h2 style={{ margin: 0, fontSize: 'var(--text-xl)', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+          <h2 className="u-m-0 u-fs-text-xl u-fw-bold u-c-color-text-primary">
             Suscripciones
           </h2>
-          <p style={{ margin: '4px 0 0 0', fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)' }}>
+          <p className="u-m-4px-0-0-0 u-fs-text-sm u-c-color-text-secondary">
             Administración completa de planes, precios base de cupo, altas manuales, auditoría de eventos y comprobantes ARCA.
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-          <button onClick={handleRunReconciliation} className="btn btn--secondary btn--sm" title="Ejecutar cron diario de control de vencimientos y topes" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+        <div className="u-d-flex u-gap-space-3 u-fwr-wrap">
+          <button onClick={handleRunReconciliation} className="btn btn--secondary btn--sm u-d-inline-flex u-ai-center u-gap-5px" title="Ejecutar cron diario de control de vencimientos y topes">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>
             </svg>
             Reconciliación
           </button>
-          <button onClick={() => setSubTab('plans')} className="btn btn--secondary btn--sm" style={{ fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+          <button onClick={() => setSubTab('plans')} className="btn btn--secondary btn--sm u-fw-600 u-d-inline-flex u-ai-center u-gap-5px">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
             Precios Base de Planes
           </button>
-          <button onClick={openManualModal} className="btn btn--primary btn--sm" style={{ fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+          <button onClick={() => openManualModal()} className="btn btn--primary btn--sm u-fw-bold u-d-inline-flex u-ai-center u-gap-5px">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
             </svg>
@@ -494,27 +515,18 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
       {/* ── Monotributo Tracker Banner & Alert (§3) ── */}
       {overview && (
         <div
-          className="card"
-          style={{
-            padding: 'var(--space-5)',
-            border: overview.alertaMonotributo80 ? '2px solid var(--color-danger)' : '1px solid var(--color-border)',
-            backgroundColor: overview.alertaMonotributo80 ? '#FEF2F2' : 'var(--color-surface)',
-            borderRadius: 'var(--radius-lg)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 'var(--space-3)'
-          }}
+          className={`card monotributo${overview.alertaMonotributo80 ? ' monotributo--alerta' : ''}`}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: overview.alertaMonotributo80 ? 'var(--color-danger)' : 'var(--color-primary)' }}>
+          <div className="u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-space-2">
+            <div className="u-d-flex u-ai-center u-gap-8px">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="monotributo__icono">
                 <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
               </svg>
-              <strong style={{ fontSize: '15px', color: overview.alertaMonotributo80 ? 'var(--color-danger)' : 'var(--color-text-primary)' }}>
+              <strong className="monotributo__titulo">
                 Control de Facturación Rodante Monotributo (Últimos 12 Meses)
               </strong>
               {overview.alertaMonotributo80 && (
-                <span className="badge badge--error" style={{ fontSize: '11px', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <span className="badge badge--error u-fs-12px u-fw-bold u-d-inline-flex u-ai-center u-gap-4px">
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
                   </svg>
@@ -522,26 +534,21 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                 </span>
               )}
             </div>
-            <span style={{ fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+            <span className="u-fs-13px u-c-color-text-secondary">
               Acumulado: <strong>{formatCurrency(overview.totalFacturado12Meses)}</strong> / Tope Cat A:{' '}
               <strong>{formatCurrency(overview.topeCategoriaA)}</strong> ({overview.porcentajeUsoCategoriaA?.toFixed(1)}%)
             </span>
           </div>
 
           {/* Progress Bar */}
-          <div style={{ width: '100%', height: '10px', backgroundColor: '#E5E7EB', borderRadius: '999px', overflow: 'hidden' }}>
+          <div className="monotributo__pista">
             <div
-              style={{
-                width: `${Math.min(overview.porcentajeUsoCategoriaA || 0, 100)}%`,
-                height: '100%',
-                backgroundColor: overview.alertaMonotributo80 ? 'var(--color-danger)' : 'var(--color-primary)',
-                borderRadius: '999px',
-                transition: 'width 0.5s ease-in-out'
-              }}
+              className="monotributo__barra"
+              style={{ width: `${Math.min(overview.porcentajeUsoCategoriaA || 0, 100)}%` }}
             />
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+          <div className="u-d-flex u-jc-space-between u-fs-12px u-c-color-text-secondary">
             <span>Tope Cat A: $ 12.009.410</span>
             <span>Tope Cat B: $ 17.595.183</span>
             <span>Tope Cat K (Máximo de Servicios): $ 126.610.839</span>
@@ -551,41 +558,33 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
       {/* ── KPI Summary Cards ── */}
       {overview && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-4)' }}>
-          <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>Suscriptores Activos</span>
-            <strong style={{ fontSize: '24px', color: 'var(--color-primary)' }}>{overview.suscriptoresActivos ?? 0}</strong>
+        <div className="u-d-grid u-gtc-repeat-auto-fit-minmax-200px-1fr u-gap-space-4">
+          <div className="card u-p-space-4 u-b-1px-solid-color-border u-r-radius-md">
+            <span className="u-fs-12px u-c-color-text-secondary u-d-block">Suscriptores Activos</span>
+            <strong className="u-fs-24px u-c-color-primary">{overview.suscriptoresActivos ?? 0}</strong>
           </div>
 
-          <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>En Período de Gracia</span>
-            <strong style={{ fontSize: '24px', color: 'var(--color-warning)' }}>{overview.suscriptoresEnGracia ?? 0}</strong>
+          <div className="card u-p-space-4 u-b-1px-solid-color-border u-r-radius-md">
+            <span className="u-fs-12px u-c-color-text-secondary u-d-block">En Período de Gracia</span>
+            <strong className="u-fs-24px u-c-color-warning">{overview.suscriptoresEnGracia ?? 0}</strong>
           </div>
 
-          <div className="card" style={{ padding: 'var(--space-4)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' }}>
-            <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)', display: 'block' }}>MRR (Ingreso Mensual Recurrente)</span>
-            <strong style={{ fontSize: '24px', color: 'var(--color-success)' }}>{formatCurrency(overview.mrr ?? 0)}</strong>
+          <div className="card u-p-space-4 u-b-1px-solid-color-border u-r-radius-md">
+            <span className="u-fs-12px u-c-color-text-secondary u-d-block">MRR (Ingreso Mensual Recurrente)</span>
+            <strong className="u-fs-24px u-c-color-success">{formatCurrency(overview.mrr ?? 0)}</strong>
           </div>
         </div>
       )}
 
       {/* ── Sub Navigation Tabs ── */}
-      <div style={{ display: 'flex', gap: 'var(--space-3)', borderBottom: '1px solid var(--color-border)', paddingBottom: '2px', overflowX: 'auto' }}>
+      <div className="segmentado admin-subtabs" role="group" aria-label="Secciones de suscripciones">
         <button
+          type="button"
           onClick={() => setSubTab('overview')}
-          style={{
-            padding: '8px 16px',
-            border: 'none',
-            background: 'none',
-            borderBottom: subTab === 'overview' ? '3px solid var(--color-primary)' : '3px solid transparent',
-            color: subTab === 'overview' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: '700',
-            cursor: 'pointer',
-            fontSize: '14px',
-            whiteSpace: 'nowrap'
-          }}
+          aria-pressed={subTab === 'overview'}
+          className="segmentado__opcion"
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <span className="u-d-inline-flex u-ai-center u-gap-6px">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
             </svg>
@@ -594,20 +593,12 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
         </button>
 
         <button
+          type="button"
           onClick={() => setSubTab('plans')}
-          style={{
-            padding: '8px 16px',
-            border: 'none',
-            background: 'none',
-            borderBottom: subTab === 'plans' ? '3px solid var(--color-primary)' : '3px solid transparent',
-            color: subTab === 'plans' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: '700',
-            cursor: 'pointer',
-            fontSize: '14px',
-            whiteSpace: 'nowrap'
-          }}
+          aria-pressed={subTab === 'plans'}
+          className="segmentado__opcion"
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <span className="u-d-inline-flex u-ai-center u-gap-6px">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
             </svg>
@@ -616,20 +607,12 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
         </button>
 
         <button
+          type="button"
           onClick={() => setSubTab('events')}
-          style={{
-            padding: '8px 16px',
-            border: 'none',
-            background: 'none',
-            borderBottom: subTab === 'events' ? '3px solid var(--color-primary)' : '3px solid transparent',
-            color: subTab === 'events' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: '700',
-            cursor: 'pointer',
-            fontSize: '14px',
-            whiteSpace: 'nowrap'
-          }}
+          aria-pressed={subTab === 'events'}
+          className="segmentado__opcion"
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <span className="u-d-inline-flex u-ai-center u-gap-6px">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
             </svg>
@@ -640,28 +623,28 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
       {/* ── SubTab 1: Subscriptions Table ── */}
       {subTab === 'overview' && (
-        <div className="card" style={{ padding: 'var(--space-5)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)' }}>
+        <div className="card u-p-space-5 u-b-1px-solid-color-border u-r-radius-lg">
           {loading ? (
-            <div style={{ textAlign: 'center', padding: 'var(--space-8)' }}>
-              <div className="checkout-spinner" style={{ margin: '0 auto var(--space-3)' }} />
+            <div className="u-ta-center u-p-space-8">
+              <div className="checkout-spinner u-m-0-auto-space-3" />
               <p>Cargando suscripciones...</p>
             </div>
           ) : subscriptions.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-text-secondary)' }}>
+            <div className="u-ta-center u-p-space-8 u-c-color-text-secondary">
               No hay suscripciones registradas todavía. Podés dar de alta la primera con el botón "+ Registrar Cobro / Alta Manual".
             </div>
           ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+            <div className="u-ovx-auto">
+              <table className="u-w-100pct u-bcol-collapse u-fs-13px u-ta-left">
                 <thead>
-                  <tr style={{ borderBottom: '2px solid var(--color-border)', color: 'var(--color-text-secondary)' }}>
-                    <th style={{ padding: '10px' }}>Profesional</th>
-                    <th style={{ padding: '10px' }}>Plan</th>
-                    <th style={{ padding: '10px' }}>Monto ARS</th>
-                    <th style={{ padding: '10px' }}>Origen de Cobro</th>
-                    <th style={{ padding: '10px' }}>Período Cubierto</th>
-                    <th style={{ padding: '10px' }}>Estado</th>
-                    <th style={{ padding: '10px', textAlign: 'right' }}>Acciones</th>
+                  <tr className="u-bb-2px-solid-color-border u-c-color-text-secondary">
+                    <th className="u-p-10px">Profesional</th>
+                    <th className="u-p-10px">Plan</th>
+                    <th className="u-p-10px">Monto ARS</th>
+                    <th className="u-p-10px">Origen de Cobro</th>
+                    <th className="u-p-10px">Período Cubierto</th>
+                    <th className="u-p-10px">Estado</th>
+                    <th className="u-p-10px u-ta-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -685,15 +668,15 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                         : 'Cortesía'
 
                     return (
-                      <tr key={sub.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
-                        <td style={{ padding: '10px' }}>
-                          <strong style={{ display: 'block', color: 'var(--color-text-primary)' }}>{sub.professionalName}</strong>
-                          <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>{sub.professionalEmail}</span>
+                      <tr className="u-bb-1px-solid-color-border" key={sub.id}>
+                        <td className="u-p-10px">
+                          <strong className="u-d-block u-c-color-text-primary">{sub.professionalName}</strong>
+                          <span className="u-fs-12px u-c-color-text-secondary">{sub.professionalEmail}</span>
                         </td>
-                        <td style={{ padding: '10px' }}>
-                          <span style={{ fontWeight: '600' }}>{sub.plan ? sub.plan.name : '—'}</span>
+                        <td className="u-p-10px">
+                          <span className="u-fw-600">{sub.plan ? sub.plan.name : '—'}</span>
                           {sub.plan?.code === 'clinico' && (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10px', color: 'var(--color-primary)', marginTop: '2px' }}>
+                            <span className="u-d-inline-flex u-ai-center u-gap-3px u-fs-12px u-c-color-primary u-mt-2px">
                               <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
                               </svg>
@@ -701,39 +684,38 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                             </span>
                           )}
                         </td>
-                        <td style={{ padding: '10px', fontWeight: 'bold' }}>
+                        <td className="u-p-10px u-fw-bold">
                           {formatCurrency(sub.amountArs)}
                           {sub.billingCycle === 'annual' && (
-                            <span style={{ display: 'block', fontSize: '10px', fontWeight: 'normal', color: 'var(--color-text-secondary)' }}>ciclo anual</span>
+                            <span className="u-d-block u-fs-12px u-fw-normal u-c-color-text-secondary">ciclo anual</span>
                           )}
                         </td>
-                        <td style={{ padding: '10px' }}>
+                        <td className="u-p-10px">
                           <span className="badge badge--neutral">{billingSourceLabel}</span>
                         </td>
-                        <td style={{ padding: '10px', fontSize: '12px' }}>
+                        <td className="u-p-10px u-fs-12px">
                           {sub.currentPeriodStart ? (
                             <>
                               Hasta: <strong>{new Date(sub.currentPeriodEnd || '').toLocaleDateString('es-AR')}</strong>
                               {sub.graceUntil && (
-                                <span style={{ display: 'block', fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+                                <span className="u-d-block u-fs-12px u-c-color-text-secondary">
                                   Gracia: {new Date(sub.graceUntil).toLocaleDateString('es-AR')}
                                 </span>
                               )}
                             </>
                           ) : (
-                            <span style={{ color: 'var(--color-text-secondary)' }}>Sin período</span>
+                            <span className="u-c-color-text-secondary">Sin período</span>
                           )}
                         </td>
-                        <td style={{ padding: '10px' }}>
+                        <td className="u-p-10px">
                           <span className={`badge ${statusBadge}`} title={sub.status}>{statusLabel(sub.status)}</span>
                         </td>
-                        <td style={{ padding: '10px', textAlign: 'right' }}>
-                          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                        <td className="u-p-10px u-ta-right">
+                          <div className="u-d-flex u-gap-6px u-jc-flex-end u-fwr-wrap">
                             <button
-                              className="btn btn--secondary btn--sm"
+                              className="btn btn--secondary btn--sm u-d-inline-flex u-ai-center u-gap-4px"
                               onClick={() => openSubAuditModal(sub)}
                               title="Ver historial de eventos y transiciones"
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                             >
                               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -741,13 +723,12 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                               Auditoría
                             </button>
                             <button
-                              className="btn btn--outline btn--sm"
+                              className="btn btn--outline btn--sm u-d-inline-flex u-ai-center u-gap-4px"
                               onClick={() => {
                                 setSelectedSubForStatus(sub)
                                 setNewSubStatus(sub.status)
                               }}
                               title="Cambiar estado de suscripción"
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                             >
                               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
@@ -756,16 +737,7 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                             </button>
                             <button
                               className="btn btn--primary btn--sm"
-                              onClick={() => {
-                                // openManualModal() es lo que genera la clave de idempotencia
-                                // (y resetea el resto del formulario) — llamarlo primero y recién
-                                // después preseleccionar el profesional evita mandar el pago con
-                                // idempotencyKey vacío (rechazado por el backend: "La clave de
-                                // idempotencia es obligatoria").
-                                openManualModal()
-                                const profUser = users.find((u) => u.id === sub.professionalId)
-                                if (profUser) handleSelectProf(profUser)
-                              }}
+                              onClick={() => openManualModal(sub.professionalId)}
                             >
                               Cobro / Renovar
                             </button>
@@ -783,38 +755,28 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
       {/* ── SubTab 2: Plans and Base Prices Management ── */}
       {subTab === 'plans' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
+        <div className="u-d-flex u-fd-column u-gap-space-4">
+          <div className="u-d-flex u-jc-space-between u-ai-center u-fwr-wrap u-gap-space-3">
             <div>
-              <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>Catálogo de Planes y Precios Base</h3>
-              <p style={{ margin: '2px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+              <h3 className="u-m-0 u-fs-text-lg u-fw-bold">Catálogo de Planes y Precios Base</h3>
+              <p className="u-m-2px-0-0 u-fs-text-xs u-c-color-text-secondary">
                 Modificá los precios base en ARS, precios de referencia en USD y disponibilidad para nuevos cupos y profesionales.
               </p>
             </div>
           </div>
 
-          <div className="sub-plans-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 'var(--space-4)' }}>
+          <div className="sub-plans-grid u-d-grid u-gtc-repeat-auto-fit-minmax-320px-1fr u-gap-space-4">
             {plans.map((p) => (
               <div
                 key={p.id}
-                className="card"
-                style={{
-                  padding: 'var(--space-5)',
-                  border: p.isActive === false ? '1.5px dashed var(--color-border)' : '1.5px solid var(--color-border)',
-                  borderRadius: 'var(--radius-lg)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 'var(--space-4)',
-                  backgroundColor: 'white',
-                  opacity: p.isActive === false ? 0.75 : 1,
-                }}
+                className={`card plan-admin${p.isActive === false ? ' plan-admin--inactivo' : ''}`}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div className="u-d-flex u-jc-space-between u-ai-flex-start">
                   <div>
-                    <span style={{ fontSize: '11px', fontWeight: 'bold', color: 'var(--color-primary)', textTransform: 'uppercase' }}>
+                    <span className="u-fs-12px u-fw-bold u-c-color-primary u-tt-uppercase">
                       CÓDIGO: {p.code}
                     </span>
-                    <h4 style={{ margin: '2px 0 0', fontSize: '18px', fontWeight: 'bold', color: 'var(--color-text-primary)' }}>
+                    <h4 className="u-m-2px-0-0 u-fs-18px u-fw-bold u-c-color-text-primary">
                       {p.name}
                     </h4>
                   </div>
@@ -823,34 +785,34 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                   </span>
                 </div>
 
-                <div style={{ padding: 'var(--space-3)', backgroundColor: 'var(--neutral-50)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                    <strong style={{ fontSize: '24px', color: 'var(--color-primary)' }}>{formatCurrency(p.priceArs)}</strong>
-                    <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>/ mes ARS</span>
+                <div className="u-p-space-3 u-bg-neutral-50 u-r-radius-md u-b-1px-solid-color-border">
+                  <div className="u-d-flex u-ai-baseline u-gap-8px">
+                    <strong className="u-fs-24px u-c-color-primary">{formatCurrency(p.priceArs)}</strong>
+                    <span className="u-fs-12px u-c-color-text-secondary">/ mes ARS</span>
                   </div>
                   {p.priceUsdRef && (
-                    <span style={{ display: 'block', fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                    <span className="u-d-block u-fs-12px u-c-color-text-secondary u-mt-2px">
                       Ref. Internacional: <strong>${p.priceUsdRef} USD</strong>
                     </span>
                   )}
                   {p.priceArsAnual && (
-                    <span style={{ display: 'block', fontSize: '12px', color: 'var(--color-text-secondary)', marginTop: '2px' }}>
+                    <span className="u-d-block u-fs-12px u-c-color-text-secondary u-mt-2px">
                       Ciclo anual: <strong>{formatCurrency(p.priceArsAnual)}</strong>
                     </span>
                   )}
                 </div>
 
-                <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', margin: 0, minHeight: '36px', lineHeight: 1.4 }}>
+                <p className="u-fs-13px u-c-color-text-secondary u-m-0 u-minh-36px u-lh-1_4">
                   {p.description}
                 </p>
 
                 <div>
-                  <strong style={{ fontSize: '12px', display: 'block', marginBottom: '6px', color: 'var(--color-text-primary)' }}>
+                  <strong className="u-fs-12px u-d-block u-mb-6px u-c-color-text-primary">
                     Herramientas Incluidas:
                   </strong>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                  <div className="u-d-flex u-fwr-wrap u-gap-4px">
                     {p.features?.map((f) => (
-                      <span key={f} className="badge badge--neutral" style={{ fontSize: '11px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <span key={f} className="badge badge--neutral u-fs-12px u-d-inline-flex u-ai-center u-gap-4px">
                         <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="var(--color-primary)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                           <polyline points="20 6 9 17 4 12"/>
                         </svg>
@@ -860,10 +822,9 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                   </div>
                 </div>
 
-                <div style={{ marginTop: 'auto', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--color-border)' }}>
+                <div className="u-mt-auto u-pt-space-3 u-bt-1px-solid-color-border">
                   <button
-                    className="btn btn--primary btn--sm"
-                    style={{ width: '100%', fontWeight: 'bold', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                    className="btn btn--primary btn--sm u-w-100pct u-fw-bold u-d-inline-flex u-ai-center u-jc-center u-gap-6px"
                     onClick={() => openEditPlanModal(p)}
                   >
                     <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -881,11 +842,11 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
       {/* ── SubTab 4: Global Event Audit Trail ── */}
       {subTab === 'events' && (
-        <div className="card" style={{ padding: 'var(--space-5)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
+        <div className="card u-p-space-5 u-b-1px-solid-color-border u-r-radius-lg">
+          <div className="u-d-flex u-jc-space-between u-ai-flex-start u-fwr-wrap u-gap-space-3 u-mb-space-4">
             <div>
-              <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>Historial y Auditoría</h3>
-              <p style={{ margin: '2px 0 0', fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', maxWidth: '520px' }}>
+              <h3 className="u-m-0 u-fs-text-lg u-fw-bold">Historial y Auditoría</h3>
+              <p className="u-m-2px-0-0 u-fs-text-xs u-c-color-text-secondary u-maxw-520px">
                 Cada vez que una suscripción cambia de estado —por un pago, una acción de un administrador o una
                 suspensión automática— queda un registro acá que no se puede borrar ni editar. Es el "quién hizo qué y cuándo".
               </p>
@@ -893,25 +854,24 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
           </div>
 
           {allEvents.length === 0 ? (
-            <p style={{ textAlign: 'center', padding: 'var(--space-8)', color: 'var(--color-text-secondary)' }}>
+            <p className="u-ta-center u-p-space-8 u-c-color-text-secondary">
               No hay eventos de auditoría registrados todavía.
             </p>
           ) : (
             <>
-              <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap', marginBottom: 'var(--space-4)' }}>
+              <div className="u-d-flex u-gap-space-3 u-fwr-wrap u-mb-space-4">
                 <select
                   value={eventTypeFilter}
                   onChange={(e) => setEventTypeFilter(e.target.value)}
-                  className="form-select"
-                  style={{ minWidth: '220px' }}
+                  className="form-select u-minw-220px"
                 >
                   <option value="TODOS">Todos los tipos de evento</option>
                   {eventTypesPresent.map((t) => (
                     <option key={t} value={t}>{eventMeta(t).label}</option>
                   ))}
                 </select>
-                <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
-                  <span style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-secondary)' }}>
+                <div className="u-pos-relative u-flex-1 u-minw-220px">
+                  <span className="u-pos-absolute u-left-10px u-top-50pct u-tf-translateY--50pct u-c-color-text-secondary">
                     <IconSearch />
                   </span>
                   <input
@@ -919,18 +879,17 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                     placeholder="Buscar por profesional, email o suscripción..."
                     value={eventSearch}
                     onChange={(e) => setEventSearch(e.target.value)}
-                    className="form-input"
-                    style={{ width: '100%', paddingLeft: '34px' }}
+                    className="form-input u-w-100pct u-pl-34px"
                   />
                 </div>
               </div>
 
               {filteredEvents.length === 0 ? (
-                <p style={{ textAlign: 'center', padding: 'var(--space-6)', color: 'var(--color-text-secondary)' }}>
+                <p className="u-ta-center u-p-space-6 u-c-color-text-secondary">
                   Ningún evento coincide con el filtro aplicado.
                 </p>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', maxHeight: '640px', overflowY: 'auto', paddingRight: '4px' }}>
+                <div className="u-d-flex u-fd-column u-gap-space-2 u-maxh-640px u-ovy-auto u-pr-4px">
                   {filteredEvents.map((ev) => {
                     const sub = subscriptionsById.get(ev.subscriptionId)
                     const professionalLabel = sub
@@ -947,58 +906,42 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
       {/* ── Modal: Editar Plan / Precios Base ── */}
       {editingPlan && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: 'var(--space-4)'
-          }}
+        <div className="u-pos-fixed u-top-0 u-left-0 u-right-0 u-bottom-0 u-bg-rgba-0-0-0-0_5 u-bf-blur-4px u-d-flex u-ai-center u-jc-center u-z-9999 u-p-space-4"
           onClick={(e) => e.target === e.currentTarget && setEditingPlan(null)}
         >
-          <div className="card mobile-modal-card" style={{ maxWidth: '520px', width: '100%', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', paddingBottom: 'var(--space-3)' }}>
+          <div className="card mobile-modal-card u-maxw-520px u-w-100pct u-p-space-6 u-d-flex u-fd-column u-gap-space-4">
+            <div className="u-d-flex u-jc-space-between u-ai-center u-bb-1px-solid-color-border u-pb-space-3">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>Modificar Precio Base / Plan</h3>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>Código: {editingPlan.code}</span>
+                <h3 className="u-m-0 u-fs-text-lg u-fw-bold">Modificar Precio Base / Plan</h3>
+                <span className="u-fs-12px u-c-color-text-secondary">Código: {editingPlan.code}</span>
               </div>
               <button className="btn btn--ghost btn--sm mobile-modal-close" onClick={() => setEditingPlan(null)} aria-label="Cerrar"><Icon.X /></button>
             </div>
 
-            <form onSubmit={handleSavePlan} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <form className="u-d-flex u-fd-column u-gap-space-4" onSubmit={handleSavePlan}>
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                   Nombre del Plan *
                 </label>
                 <input
                   type="text"
                   value={editPlanName}
                   onChange={(e) => setEditPlanName(e.target.value)}
-                  className="form-input"
-                  style={{ width: '100%' }}
+                  className="form-input u-w-100pct"
                   required
                 />
               </div>
 
-              <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+              <div className="stack-mobile-grid u-d-grid u-gtc-1fr-1fr u-gap-space-3">
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                  <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                     Precio Base Mensual (ARS) *
                   </label>
                   <input
                     type="number"
                     value={editPlanPriceArs}
                     onChange={(e) => setEditPlanPriceArs(Number(e.target.value))}
-                    className="form-input"
-                    style={{ width: '100%', fontWeight: 'bold' }}
+                    className="form-input u-w-100pct u-fw-bold"
                     min="0"
                     step="100"
                     required
@@ -1006,15 +949,14 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                  <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                     Precio Ref. Internacional (USD)
                   </label>
                   <input
                     type="number"
                     value={editPlanPriceUsdRef}
                     onChange={(e) => setEditPlanPriceUsdRef(Number(e.target.value))}
-                    className="form-input"
-                    style={{ width: '100%' }}
+                    className="form-input u-w-100pct"
                     min="0"
                     step="1"
                   />
@@ -1022,55 +964,52 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                   Precio Total del Ciclo Anual (ARS) *
                 </label>
                 <input
                   type="number"
                   value={editPlanPriceArsAnual}
                   onChange={(e) => setEditPlanPriceArsAnual(Number(e.target.value))}
-                  className="form-input"
-                  style={{ width: '100%', fontWeight: 'bold' }}
+                  className="form-input u-w-100pct u-fw-bold"
                   min="0"
                   step="100"
                   required
                 />
-                <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
+                <span className="u-fs-12px u-c-color-text-secondary">
                   Es el monto único que se cobra al elegir el ciclo anual (Mercado Pago factura esto una sola vez, cada 12 meses).
                   Sugerido "2 meses sin cargo": {formatCurrency(editPlanPriceArs * 10)}.
                 </span>
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                   Descripción Comercial
                 </label>
                 <textarea
                   value={editPlanDesc}
                   onChange={(e) => setEditPlanDesc(e.target.value)}
-                  className="form-input"
-                  style={{ width: '100%', minHeight: '70px', resize: 'vertical' }}
+                  className="form-input u-w-100pct u-minh-70px u-rs-vertical"
                 />
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', backgroundColor: '#F3F4F6', borderRadius: 'var(--radius-sm)' }}>
-                <input
+              <div className="u-d-flex u-ai-center u-gap-8px u-p-8px-12px u-bg-neutral-50 u-r-radius-sm">
+                <input className="u-w-16px u-h-16px u-cur-pointer"
                   type="checkbox"
                   id="activePlanToggle"
                   checked={editPlanIsActive}
                   onChange={(e) => setEditPlanIsActive(e.target.checked)}
-                  style={{ width: '16px', height: '16px', cursor: 'pointer' }}
                 />
-                <label htmlFor="activePlanToggle" style={{ fontSize: '13px', cursor: 'pointer', fontWeight: '600' }}>
+                <label className="u-fs-13px u-cur-pointer u-fw-600" htmlFor="activePlanToggle">
                   Plan activo en el catálogo de suscripciones públicas
                 </label>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
+              <div className="u-d-flex u-jc-flex-end u-gap-space-3 u-mt-space-2">
                 <button type="button" onClick={() => setEditingPlan(null)} className="btn btn--secondary">
                   Cancelar
                 </button>
-                <button type="submit" disabled={isSubmittingPlan} className="btn btn--primary" style={{ fontWeight: 'bold' }}>
+                <button type="submit" disabled={isSubmittingPlan} className="btn btn--primary u-fw-bold">
                   {isSubmittingPlan ? 'Guardando...' : 'Guardar Nuevo Precio Base'}
                 </button>
               </div>
@@ -1081,30 +1020,16 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
       {/* ── Modal: Historial de Auditoría de Suscripción Específica ── */}
       {selectedSubForAudit && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: 'var(--space-4)'
-          }}
+        <div className="u-pos-fixed u-top-0 u-left-0 u-right-0 u-bottom-0 u-bg-rgba-0-0-0-0_5 u-bf-blur-4px u-d-flex u-ai-center u-jc-center u-z-9999 u-p-space-4"
           onClick={(e) => e.target === e.currentTarget && setSelectedSubForAudit(null)}
         >
-          <div className="card mobile-modal-card" style={{ maxWidth: '600px', width: '100%', maxHeight: '80vh', overflowY: 'auto', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', paddingBottom: 'var(--space-3)' }}>
+          <div className="card mobile-modal-card u-maxw-600px u-w-100pct u-maxh-80vh u-ovy-auto u-p-space-6 u-d-flex u-fd-column u-gap-space-4">
+            <div className="u-d-flex u-jc-space-between u-ai-center u-bb-1px-solid-color-border u-pb-space-3">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>
+                <h3 className="u-m-0 u-fs-text-lg u-fw-bold">
                   Auditoría de Suscripción #{selectedSubForAudit.id}
                 </h3>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                <span className="u-fs-12px u-c-color-text-secondary">
                   {selectedSubForAudit.professionalName} ({selectedSubForAudit.professionalEmail})
                 </span>
               </div>
@@ -1112,13 +1037,13 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
             </div>
 
             {loadingSubEvents ? (
-              <p style={{ textAlign: 'center', padding: 'var(--space-6)' }}>Cargando eventos...</p>
+              <p className="u-ta-center u-p-space-6">Cargando eventos...</p>
             ) : subEvents.length === 0 ? (
-              <p style={{ textAlign: 'center', color: 'var(--color-text-secondary)', padding: 'var(--space-6)' }}>
+              <p className="u-ta-center u-c-color-text-secondary u-p-space-6">
                 No hay eventos registrados para esta suscripción.
               </p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+              <div className="u-d-flex u-fd-column u-gap-space-3">
                 {subEvents.map((ev) => (
                   <SubscriptionEventCard key={ev.id} ev={ev} />
                 ))}
@@ -1130,41 +1055,26 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
       {/* ── Modal: Cambiar Estado de Suscripción ── */}
       {selectedSubForStatus && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: 'var(--space-4)'
-          }}
+        <div className="u-pos-fixed u-top-0 u-left-0 u-right-0 u-bottom-0 u-bg-rgba-0-0-0-0_5 u-bf-blur-4px u-d-flex u-ai-center u-jc-center u-z-9999 u-p-space-4"
           onClick={(e) => e.target === e.currentTarget && setSelectedSubForStatus(null)}
         >
-          <div className="card mobile-modal-card" style={{ maxWidth: '480px', width: '100%', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-            <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>
+          <div className="card mobile-modal-card u-maxw-480px u-w-100pct u-p-space-6 u-d-flex u-fd-column u-gap-space-4">
+            <h3 className="u-m-0 u-fs-text-lg u-fw-bold">
               Modificar Estado de Suscripción
             </h3>
-            <p style={{ margin: 0, fontSize: '13px', color: 'var(--color-text-secondary)' }}>
+            <p className="u-m-0 u-fs-13px u-c-color-text-secondary">
               Profesional: <strong>{selectedSubForStatus.professionalName}</strong> · Estado actual: <strong>{statusLabel(selectedSubForStatus.status)}</strong>
             </p>
 
-            <form onSubmit={handleChangeStatus} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+            <form className="u-d-flex u-fd-column u-gap-space-3" onSubmit={handleChangeStatus}>
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                   Nuevo Estado *
                 </label>
                 <select
                   value={newSubStatus}
                   onChange={(e) => setNewSubStatus(e.target.value)}
-                  className="form-select"
-                  style={{ width: '100%' }}
+                  className="form-select u-w-100pct"
                 >
                   <option value="ACTIVE">ACTIVE (Activa / Habilitada)</option>
                   <option value="PAST_DUE">PAST_DUE (Vencida / En Gracia)</option>
@@ -1175,11 +1085,11 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                 </select>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
+              <div className="u-d-flex u-jc-flex-end u-gap-space-3 u-mt-space-2">
                 <button type="button" onClick={() => setSelectedSubForStatus(null)} className="btn btn--secondary">
                   Cancelar
                 </button>
-                <button type="submit" disabled={isSubmittingStatus} className="btn btn--primary" style={{ fontWeight: 'bold' }}>
+                <button type="submit" disabled={isSubmittingStatus} className="btn btn--primary u-fw-bold">
                   {isSubmittingStatus ? 'Guardando...' : 'Confirmar Cambio de Estado'}
                 </button>
               </div>
@@ -1190,50 +1100,26 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
       {/* ── Modal: Registrar Cobro / Alta Manual (§8) ── */}
       {showManualModal && (
-        <div
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            backdropFilter: 'blur(4px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 9999,
-            padding: 'var(--space-4)'
-          }}
+        <div className="u-pos-fixed u-top-0 u-left-0 u-right-0 u-bottom-0 u-bg-rgba-0-0-0-0_5 u-bf-blur-4px u-d-flex u-ai-center u-jc-center u-z-9999 u-p-space-4"
           onClick={(e) => e.target === e.currentTarget && setShowManualModal(false)}
         >
           <div
-            className="card mobile-modal-card"
-            style={{
-              maxWidth: '640px',
-              width: '100%',
-              maxHeight: '90vh',
-              overflowY: 'auto',
-              padding: 'var(--space-6)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-4)'
-            }}
+            className="card mobile-modal-card u-maxw-640px u-w-100pct u-maxh-90vh u-ovy-auto u-p-space-6 u-d-flex u-fd-column u-gap-space-4"
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', paddingBottom: 'var(--space-3)' }}>
+            <div className="u-d-flex u-jc-space-between u-ai-center u-bb-1px-solid-color-border u-pb-space-3">
               <div>
-                <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>Alta / Cobro de Suscripción Manual</h3>
-                <span style={{ fontSize: '12px', color: 'var(--color-text-secondary)' }}>
+                <h3 className="u-m-0 u-fs-text-lg u-fw-bold">Alta / Cobro de Suscripción Manual</h3>
+                <span className="u-fs-12px u-c-color-text-secondary">
                   Registrá cobros en efectivo o transferencia.
                 </span>
               </div>
               <button className="btn btn--ghost btn--sm mobile-modal-close" onClick={() => setShowManualModal(false)} aria-label="Cerrar"><Icon.X /></button>
             </div>
 
-            <form onSubmit={handleManualSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            <form className="u-d-flex u-fd-column u-gap-space-4" onSubmit={handleManualSubmit}>
               {/* 1. Selector de Profesional */}
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                   1. Profesional de la Salud *
                 </label>
                 <input
@@ -1244,42 +1130,23 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                     setManualProfSearch(e.target.value)
                     setSelectedProf(null)
                   }}
-                  className="form-input"
-                  style={{ width: '100%' }}
+                  className="form-input u-w-100pct"
                 />
 
+                {cargandoUsers && <span className="form-helper" role="status">Cargando profesionales…</span>}
                 {!selectedProf && eligibleProfessionals.length > 0 && (
-                  <div
-                    style={{
-                      maxHeight: '160px',
-                      overflowY: 'auto',
-                      border: '1px solid var(--color-border)',
-                      borderRadius: 'var(--radius-sm)',
-                      marginTop: '4px',
-                      backgroundColor: '#ffffff'
-                    }}
+                  <div className="u-maxh-160px u-ovy-auto u-b-1px-solid-color-border u-r-radius-sm u-mt-4px u-bg-neutral-0"
                   >
                     {eligibleProfessionals.slice(0, 10).map((u) => (
-                      <div
+                      <div className="fila-elegible u-p-8px-12px u-bb-1px-solid-neutral-100 u-cur-pointer u-d-flex u-jc-space-between u-ai-center u-fs-12px"
                         key={u.id}
                         onClick={() => handleSelectProf(u)}
-                        style={{
-                          padding: '8px 12px',
-                          borderBottom: '1px solid #f0f0f0',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          fontSize: '12px'
-                        }}
-                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#f9fafb')}
-                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#ffffff')}
                       >
                         <div>
                           <strong>{u.nombre} {u.apellido}</strong> ({u.profession || u.rol})
-                          <span style={{ display: 'block', color: 'var(--color-text-secondary)', fontSize: '11px' }}>{u.email}</span>
+                          <span className="u-d-block u-c-color-text-secondary u-fs-12px">{u.email}</span>
                         </div>
-                        <span style={{ fontSize: '11px', color: 'var(--color-primary)', fontWeight: 'bold' }}>
+                        <span className="u-fs-12px u-c-color-primary u-fw-bold">
                           CUIT: {u.cuit || u.taxId || 'Sin CUIT'}
                         </span>
                       </div>
@@ -1288,7 +1155,7 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                 )}
 
                 {selectedProf && (
-                  <div style={{ marginTop: '6px', padding: '8px 12px', backgroundColor: 'var(--green-50)', border: '1px solid var(--green-200)', borderRadius: 'var(--radius-sm)', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div className="u-mt-6px u-p-8px-12px u-bg-green-50 u-b-1px-solid-green-200 u-r-radius-sm u-fs-12px u-d-flex u-ai-center u-gap-6px">
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--color-success)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                       <polyline points="20 6 9 17 4 12"/>
                     </svg>
@@ -1299,14 +1166,13 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
 
               {/* 2. Selector de Plan */}
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                   2. Plan Contratado *
                 </label>
                 <select
                   value={selectedPlanId}
                   onChange={(e) => handlePlanChange(Number(e.target.value))}
-                  className="form-select"
-                  style={{ width: '100%' }}
+                  className="form-select u-w-100pct"
                 >
                   {visiblePlans.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -1317,31 +1183,29 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
               </div>
 
               {/* 3. Monto y Método */}
-              <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+              <div className="stack-mobile-grid u-d-grid u-gtc-1fr-1fr u-gap-space-3">
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                  <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                     Monto Cobrado (ARS) *
                   </label>
                   <input
                     type="number"
                     value={manualAmount}
                     onChange={(e) => setManualAmount(Number(e.target.value))}
-                    className="form-input"
-                    style={{ width: '100%', fontWeight: 'bold' }}
+                    className="form-input u-w-100pct u-fw-bold"
                     min="0"
                     step="100"
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                  <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                     Método de Cobro *
                   </label>
                   <select
                     value={manualMethod}
                     onChange={(e) => setManualMethod(e.target.value as any)}
-                    className="form-select"
-                    style={{ width: '100%' }}
+                    className="form-select u-w-100pct"
                   >
                     <option value="MANUAL_TRANSFER">Transferencia Bancaria</option>
                     <option value="MANUAL_CASH">Efectivo en Mano</option>
@@ -1351,37 +1215,35 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
               </div>
 
               {/* 4. Fechas del Período */}
-              <div className="stack-mobile-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+              <div className="stack-mobile-grid u-d-grid u-gtc-1fr-1fr u-gap-space-3">
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                  <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                     Fecha Inicio *
                   </label>
                   <input
                     type="date"
                     value={manualStartDate}
                     onChange={(e) => setManualStartDate(e.target.value)}
-                    className="form-input"
-                    style={{ width: '100%' }}
+                    className="form-input u-w-100pct"
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                  <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                     Fecha Vencimiento *
                   </label>
                   <input
                     type="date"
                     value={manualEndDate}
                     onChange={(e) => setManualEndDate(e.target.value)}
-                    className="form-input"
-                    style={{ width: '100%' }}
+                    className="form-input u-w-100pct"
                   />
                 </div>
               </div>
 
               {/* 5. Referencia y Notas */}
               <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 'bold', marginBottom: '4px' }}>
+                <label className="u-d-block u-fs-12px u-fw-bold u-mb-4px">
                   Comprobante / Referencia de Pago
                 </label>
                 <input
@@ -1389,22 +1251,21 @@ export default function AdminSubscriptionsView({ users = [] }: { users?: UserLit
                   placeholder="Ej: Transf #9182374 o Recibo #0012"
                   value={manualReference}
                   onChange={(e) => setManualReference(e.target.value)}
-                  className="form-input"
-                  style={{ width: '100%' }}
+                  className="form-input u-w-100pct"
                 />
               </div>
 
               {/* Idempotency key badge */}
-              <div style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-                Clave de idempotencia única: <code style={{ backgroundColor: '#eee', padding: '2px 4px' }}>{manualIdempotencyKey}</code>
+              <div className="u-fs-12px u-c-color-text-secondary">
+                Clave de idempotencia única: <code className="u-bg-neutral-100 u-p-2px-4px">{manualIdempotencyKey}</code>
               </div>
 
               {/* Submit Buttons */}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', marginTop: 'var(--space-2)' }}>
+              <div className="u-d-flex u-jc-flex-end u-gap-space-3 u-mt-space-2">
                 <button type="button" onClick={() => setShowManualModal(false)} className="btn btn--secondary">
                   Cancelar
                 </button>
-                <button type="submit" disabled={isSubmitting || !selectedProf} className="btn btn--primary" style={{ fontWeight: 'bold' }}>
+                <button type="submit" disabled={isSubmitting || !selectedProf} className="btn btn--primary u-fw-bold">
                   {isSubmitting ? 'Registrando...' : 'Confirmar alta'}
                 </button>
               </div>

@@ -42,22 +42,22 @@ export default function VisitorsView() {
     }
   }
 
-  // Get laboratory color tag or badge helper
-  const getLabBadgeColor = (lab: string) => {
+  // Color de la píldora según el laboratorio
+  const getLabBadgeClass = (lab: string) => {
     const l = (lab || '').toLowerCase()
-    if (l.includes('gador')) return { bg: '#e0f2fe', text: '#0369a1', border: '#bae6fd' } // Blue
-    if (l.includes('roemmers')) return { bg: '#f3e8ff', text: '#6b21a8', border: '#e9d5ff' } // Purple
-    if (l.includes('bagó') || l.includes('bago')) return { bg: '#ecfdf5', text: '#047857', border: '#a7f3d0' } // Green
-    if (l.includes('raffo')) return { bg: '#fff1f2', text: '#be123c', border: '#fecdd3' } // Rose
-    return { bg: '#f1f5f9', text: '#475569', border: '#e2e8f0' } // Slate
+    if (l.includes('gador')) return 'pildora pildora--azul'
+    if (l.includes('roemmers')) return 'pildora pildora--violeta'
+    if (l.includes('bagó') || l.includes('bago')) return 'pildora pildora--verde'
+    if (l.includes('raffo')) return 'pildora pildora--rojo'
+    return 'pildora'
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
+    <div className="pila pila--6">
       {/* Information Banner */}
       <div className="alert-banner alert-banner--success" role="status">
         <span className="alert-banner__icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" style={{ width: 20, height: 20 }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" width={20} height={20} aria-hidden="true">
             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
             <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
@@ -71,38 +71,21 @@ export default function VisitorsView() {
         </div>
       </div>
 
-      <div className="card visitors-grid" style={{
-        padding: 0,
-        display: 'grid',
-        gridTemplateColumns: '320px 1fr',
-        height: 'calc(100vh - var(--header-height) - var(--space-24))',
-        overflow: 'hidden'
-      }}>
+      <div className="card visitors-grid">
         {/* Left Side: Reps List */}
-        <div className="visitors-grid__sidebar" style={{
-          borderRight: '1px solid var(--color-border)',
-          display: 'flex',
-          flexDirection: 'column',
-          height: '100%'
-        }}>
-          <div style={{ 
-            padding: 'var(--space-4) var(--space-5)', 
-            borderBottom: '1px solid var(--color-border)',
-            fontWeight: 'var(--font-weight-bold)',
-            fontSize: 'var(--text-base)',
-            color: 'var(--color-text-primary)'
-          }}>
-            Representantes de Laboratorio
+        <div className="visitors-grid__sidebar directorio">
+          <div className="directorio__cabecera">
+            <h3 className="directorio__titulo">Representantes de Laboratorio</h3>
           </div>
 
-          <div style={{ flex: 1, overflowY: 'auto' }}>
+          <div className="directorio__lista">
             {loadingCanales ? (
-              <div style={{ padding: 'var(--space-8)', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
-                <div className="checkout-spinner" style={{ margin: '0 auto var(--space-2)' }} />
+              <div className="directorio__estado" role="status">
+                <div className="checkout-spinner" />
                 Cargando representantes...
               </div>
             ) : canales.length === 0 ? (
-              <div style={{ padding: 'var(--space-6)', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+              <div className="directorio__estado">
                 No tenés conversaciones con laboratorios.
               </div>
             ) : (
@@ -110,52 +93,21 @@ export default function VisitorsView() {
                 const isSelected = selectedCanal?.id === canal.id
                 // For visitadores, specialty stores the laboratory name
                 const labName = canal.specialty || 'Laboratorio'
-                const styleColors = getLabBadgeColor(labName)
 
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={canal.id}
                     onClick={() => setSelectedCanal(canal)}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 'var(--space-1)',
-                      padding: 'var(--space-4) var(--space-5)',
-                      cursor: 'pointer',
-                      borderBottom: '1px solid var(--color-border)',
-                      backgroundColor: isSelected ? 'var(--green-50)' : 'transparent',
-                      transition: 'background-color 0.2s',
-                    }}
+                    aria-pressed={isSelected}
+                    className={`directorio__fila visitador${isSelected ? ' directorio__fila--activa' : ''}`}
                   >
-                    <div style={{ 
-                      display: 'flex', 
-                      alignItems: 'center', 
-                      justifyContent: 'space-between',
-                      width: '100%'
-                    }}>
-                      <span style={{ 
-                        fontSize: 'var(--text-sm)', 
-                        fontWeight: 'var(--font-weight-medium)',
-                        color: 'var(--color-text-primary)' 
-                      }}>
-                        {canal.nombre}
-                      </span>
-                      <span style={{
-                        fontSize: '10px',
-                        padding: '2px 8px',
-                        borderRadius: '12px',
-                        backgroundColor: styleColors.bg,
-                        color: styleColors.text,
-                        border: `1px solid ${styleColors.border}`,
-                        fontWeight: 'var(--font-weight-semi)'
-                      }}>
-                        {labName}
-                      </span>
+                    <div className="fila-entre">
+                      <span className="directorio__nombre">{canal.nombre}</span>
+                      <span className={getLabBadgeClass(labName)}>{labName}</span>
                     </div>
-                    <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
-                      {canal.email}
-                    </span>
-                  </div>
+                    <span className="directorio__meta">{canal.email}</span>
+                  </button>
                 )
               })
             )}
@@ -163,59 +115,28 @@ export default function VisitorsView() {
         </div>
 
         {/* Right Side: Chat Box */}
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: '#fcfcfc' }}>
+        <div className="chat-panel visitadores-chat">
           {selectedCanal ? (
             <>
               {/* Header */}
-              <div style={{
-                padding: 'var(--space-4) var(--space-6)',
-                borderBottom: '1px solid var(--color-border)',
-                backgroundColor: 'var(--color-surface)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
-              }}>
+              <div className="patients-chat-header">
                 <div>
-                  <h3 style={{ 
-                    fontFamily: 'var(--font-heading)', 
-                    fontSize: 'var(--text-base)', 
-                    fontWeight: 'var(--font-weight-bold)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 'var(--space-2)'
-                  }}>
+                  <h3 className="patients-chat-header__nombre visitadores-chat__nombre">
                     {selectedCanal.nombre}
-                    <span style={{
-                      fontSize: '11px',
-                      padding: '2px 8px',
-                      borderRadius: '12px',
-                      ...getLabBadgeColor(selectedCanal.specialty)
-                    }}>
+                    <span className={getLabBadgeClass(selectedCanal.specialty)}>
                       {selectedCanal.specialty || 'Laboratorio'}
                     </span>
                   </h3>
-                  <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>
+                  <span className="patients-chat-header__contacto">
                     Contacto verificado · {selectedCanal.email}
                   </span>
                 </div>
               </div>
 
               {/* Message History */}
-              <div style={{ 
-                flex: 1, 
-                padding: 'var(--space-6)', 
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 'var(--space-4)'
-              }}>
+              <div className="chat-panel__mensajes">
                 {messages.length === 0 ? (
-                  <div style={{ 
-                    margin: 'auto', 
-                    color: 'var(--color-text-secondary)', 
-                    fontSize: 'var(--text-sm)',
-                    textAlign: 'center'
-                  }}>
+                  <div className="chat-panel__vacio">
                     No hay mensajes anteriores.
                   </div>
                 ) : (
@@ -224,19 +145,7 @@ export default function VisitorsView() {
                     return (
                       <div
                         key={msg.id || index}
-                        style={{
-                          alignSelf: isMe ? 'flex-end' : 'flex-start',
-                          maxWidth: '70%',
-                          backgroundColor: isMe ? 'var(--color-primary)' : 'var(--color-surface)',
-                          color: isMe ? 'var(--color-text-on-primary)' : 'var(--color-text-primary)',
-                          padding: 'var(--space-3) var(--space-4)',
-                          borderRadius: isMe ? '12px 12px 0 12px' : '12px 12px 12px 0',
-                          boxShadow: 'var(--shadow-sm)',
-                          border: isMe ? 'none' : '1px solid var(--color-border)',
-                          fontSize: 'var(--text-sm)',
-                          lineHeight: 'var(--line-height-normal)',
-                          wordBreak: 'break-word'
-                        }}
+                        className={`chat-mensaje${isMe ? ' chat-mensaje--mio' : ''}`}
                       >
                         {msg.contenido}
                       </div>
@@ -247,58 +156,30 @@ export default function VisitorsView() {
               </div>
 
               {/* Chat Input */}
-              <form 
-                onSubmit={handleSend}
-                style={{
-                  padding: 'var(--space-4) var(--space-6)',
-                  borderTop: '1px solid var(--color-border)',
-                  backgroundColor: 'var(--color-surface)',
-                  display: 'flex',
-                  gap: 'var(--space-3)'
-                }}
-              >
+              <form onSubmit={handleSend} className="chat-panel__form">
                 <input
                   type="text"
-                  className="chat-reply-input"
+                  className="form-input chat-panel__input chat-reply-input"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder={`Responder a ${selectedCanal.nombre}...`}
-                  style={{
-                    flex: 1,
-                    padding: 'var(--space-2) var(--space-4)',
-                    borderRadius: 'var(--radius-md)',
-                    border: '1px solid var(--color-border)',
-                    fontFamily: 'var(--font-body)',
-                    fontSize: 'var(--text-sm)',
-                    outline: 'none'
-                  }}
-                  onFocus={(e) => e.target.style.borderColor = 'var(--color-primary)'}
-                  onBlur={(e) => e.target.style.borderColor = 'var(--color-border)'}
+                  aria-label={`Responder a ${selectedCanal.nombre}`}
                 />
-                <button 
-                  type="submit" 
-                  className="btn btn--primary"
-                  style={{ padding: 'var(--space-2) var(--space-5)' }}
-                >
+                <button type="submit" className="btn btn--primary">
                   Enviar
                 </button>
               </form>
             </>
           ) : (
-            <div style={{ 
-              margin: 'auto', 
-              textAlign: 'center', 
-              color: 'var(--color-text-secondary)',
-              padding: 'var(--space-8)'
-            }}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ width: 48, height: 48, margin: '0 auto var(--space-4)', opacity: 0.4 }}>
+            <div className="estado-vacio-panel">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" width={48} height={48} aria-hidden="true">
                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" />
                 <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
               </svg>
-              <h3 style={{ fontSize: 'var(--text-lg)', fontWeight: 'var(--font-weight-medium)', color: 'var(--color-text-primary)' }}>
+              <h3 className="estado-vacio-panel__titulo">
                 Canal de Laboratorios
               </h3>
-              <p style={{ fontSize: 'var(--text-sm)', marginTop: 'var(--space-1)' }}>
+              <p className="estado-vacio-panel__texto">
                 Seleccioná un visitador médico para responder sus consultas y ver novedades.
               </p>
             </div>

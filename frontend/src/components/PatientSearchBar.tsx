@@ -55,17 +55,9 @@ export default function PatientSearchBar({
     // `width: 100%` (rather than a hard-coded compact px width) with maxWidth keeps this from
     // overflowing its container on narrow phones (~360px) where a fixed 360px box wouldn't fit
     // beside its own padding/margins.
-    <div ref={containerRef} style={{ position: 'relative', width: '100%', maxWidth: compact ? '360px' : '480px' }}>
-      <div style={{ position: 'relative' }}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{
-          width: 16, height: 16,
-          position: 'absolute',
-          left: 'var(--space-3)',
-          top: '50%',
-          transform: 'translateY(-50%)',
-          color: 'var(--color-text-secondary)',
-          pointerEvents: 'none'
-        }}>
+    <div ref={containerRef} className={`buscador-pacientes${compact ? ' buscador-pacientes--compacto' : ''}`}>
+      <div className="u-pos-relative">
+        <svg className="u-w-16px u-h-16px u-pos-absolute u-left-space-3 u-top-50pct u-tf-translateY--50pct u-c-color-text-secondary u-pe-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <circle cx="11" cy="11" r="8" />
           <line x1="21" y1="21" x2="16.65" y2="16.65" />
         </svg>
@@ -75,40 +67,23 @@ export default function PatientSearchBar({
           value={searchQuery}
           onChange={(e) => onSearchQueryChange(e.target.value)}
           onFocus={() => setIsFocused(true)}
-          className="form-input patient-search-input"
-          style={{
-            width: '100%',
-            paddingLeft: 'var(--space-8)',
-            height: compact ? '36px' : '44px',
-            fontSize: compact ? 'var(--text-xs)' : 'var(--text-sm)'
-          }}
+          className="form-input patient-search-input buscador-pacientes__input"
+          aria-label={placeholder}
         />
       </div>
 
       {showDropdown && (
-        <div style={{
-          position: 'absolute',
-          top: compact ? '40px' : '48px',
-          left: 0,
-          right: 0,
-          backgroundColor: 'var(--color-surface)',
-          border: '1px solid var(--color-border)',
-          borderRadius: 'var(--radius-md)',
-          boxShadow: 'var(--shadow-md)',
-          zIndex: 200,
-          maxHeight: '320px',
-          overflowY: 'auto'
-        }}>
+        <div className="buscador-pacientes__lista">
           {loadingPatients ? (
-            <div style={{ padding: 'var(--space-4)', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
+            <div className="u-p-space-4 u-ta-center u-c-color-text-secondary u-fs-text-xs">
               Cargando pacientes...
             </div>
           ) : patients.length === 0 ? (
-            <div style={{ padding: 'var(--space-4)', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
+            <div className="u-p-space-4 u-ta-center u-c-color-text-secondary u-fs-text-xs">
               No hay pacientes cargados.
             </div>
           ) : filteredPatients.length === 0 ? (
-            <div style={{ padding: 'var(--space-4)', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: 'var(--text-xs)' }}>
+            <div className="u-p-space-4 u-ta-center u-c-color-text-secondary u-fs-text-xs">
               No se encontraron pacientes.
             </div>
           ) : (
@@ -116,65 +91,32 @@ export default function PatientSearchBar({
               const isSelected = selectedPatient?.id === patient.id
               const isHighPriority = patient.prioridadClinica === 'PRIORIDAD_ALTA'
               return (
-                <div
+                <button
+                  type="button"
                   key={patient.id}
                   onClick={() => handleSelect(patient)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 'var(--space-3)',
-                    padding: 'var(--space-2) var(--space-4)',
-                    cursor: 'pointer',
-                    backgroundColor: isSelected ? 'var(--green-50)' : 'transparent',
-                    borderBottom: '1px solid var(--color-border)',
-                    transition: 'background-color 0.15s'
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isSelected) e.currentTarget.style.backgroundColor = 'var(--neutral-50)'
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isSelected) e.currentTarget.style.backgroundColor = 'transparent'
-                  }}
+                  aria-pressed={isSelected}
+                  className={`buscador-pacientes__fila${isSelected ? ' buscador-pacientes__fila--activa' : ''}`}
                 >
-                  <div style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '50%',
-                    backgroundColor: isHighPriority ? '#fef3c7' : 'var(--neutral-100)',
-                    color: isHighPriority ? 'var(--color-warning)' : 'var(--color-text-secondary)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: 'var(--font-weight-semi)',
-                    fontSize: '11px',
-                    border: '1px solid var(--color-border)',
-                    flexShrink: 0
-                  }}>
+                  <div className={`buscador-pacientes__avatar${isHighPriority ? ' buscador-pacientes__avatar--urgente' : ''}`}>
                     {getInitials(patient.nombre)}
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{
-                      fontSize: 'var(--text-sm)',
-                      fontWeight: 'var(--font-weight-semi)',
-                      color: 'var(--color-text-primary)',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis'
-                    }}>
+                  <div className="u-flex-1 u-minw-0">
+                    <div className="u-fs-text-sm u-fw-font-weight-semi u-c-color-text-primary u-ws-nowrap u-ov-hidden u-tov-ellipsis">
                       {patient.nombre}
                       {isHighPriority && (
-                        <span className="badge badge--warning" style={{ fontSize: '8px', padding: '0px 3px', marginLeft: 'var(--space-2)' }}>
+                        <span className="pildora pildora--ambar u-ml-space-2">
                           Urgente
                         </span>
                       )}
                     </div>
-                    <div style={{ display: 'flex', gap: 'var(--space-2)', fontSize: '10px', color: 'var(--color-text-secondary)' }}>
+                    <div className="u-d-flex u-gap-space-2 u-fs-12px u-c-color-text-secondary">
                       <span>DNI: {patient.dni || 'No cargado'}</span>
                       <span>·</span>
                       <span>Última visita: {patient.ultimaVisita || 'Ninguna'}</span>
                     </div>
                   </div>
-                </div>
+                </button>
               )
             })
           )}

@@ -2,6 +2,7 @@ package com.tranqui.app.config;
 
 import com.tranqui.app.model.*;
 import com.tranqui.app.repository.*;
+import com.tranqui.app.service.PlanService;
 import com.tranqui.app.util.EncryptionUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +33,9 @@ import java.util.Random;
  * la propiedad es false por defecto (ver application.yml). Todos los datos son ficticios y las
  * fechas son relativas al día en que se levanta el entorno. Es idempotente: si los datos ya están,
  * no hace nada (para empezar de cero: npm run local:reset).
+ *
+ * Siembra en el monolito aunque los servicios estén afuera (*.externo=true): con la base vacía, cada
+ * servicio copia de acá sus datos en el primer arranque.
  */
 @Component
 @Profile("local")
@@ -53,14 +57,12 @@ public class LocalDemoSeeder implements CommandLineRunner {
     private final TicketRepository ticketRepository;
     private final TicketMensajeRepository ticketMensajeRepository;
     private final PlanRepository planRepository;
+    private final PlanService planService;
     private final SubscriptionRepository subscriptionRepository;
     private final PasswordEncoder passwordEncoder;
     private final EncryptionUtil encryptionUtil;
 
     private final Random random = new Random(42);
-    @org.springframework.beans.factory.annotation.Value("${identidad.externo:false}")
-    private boolean identidadExterno;
-
     private String passwordHash;
 
     public LocalDemoSeeder(UsuarioRepository usuarioRepository, DisponibilidadRepository disponibilidadRepository,
@@ -68,6 +70,7 @@ public class LocalDemoSeeder implements CommandLineRunner {
                            PagoRepository pagoRepository, MensajeRepository mensajeRepository,
                            NotificacionRepository notificacionRepository, TicketRepository ticketRepository,
                            TicketMensajeRepository ticketMensajeRepository, PlanRepository planRepository,
+                           PlanService planService,
                            SubscriptionRepository subscriptionRepository, PasswordEncoder passwordEncoder,
                            EncryptionUtil encryptionUtil) {
         this.usuarioRepository = usuarioRepository;
@@ -80,6 +83,7 @@ public class LocalDemoSeeder implements CommandLineRunner {
         this.ticketRepository = ticketRepository;
         this.ticketMensajeRepository = ticketMensajeRepository;
         this.planRepository = planRepository;
+        this.planService = planService;
         this.subscriptionRepository = subscriptionRepository;
         this.passwordEncoder = passwordEncoder;
         this.encryptionUtil = encryptionUtil;
@@ -88,15 +92,12 @@ public class LocalDemoSeeder implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) throws Exception {
-        if (identidadExterno) {
-            log.info("identidad.externo=true: no se siembran datos de demo de identidad en el monolito.");
-            return;
-        }
         if (usuarioRepository.findByEmail(MARCADOR).isPresent()) {
             log.info("Datos de demo ya sembrados ({} existe): no se vuelven a crear.", MARCADOR);
             return;
         }
         passwordHash = passwordEncoder.encode(PASSWORD);
+        planService.sembrarCatalogo();
 
         // --- Profesionales ---
         Usuario lucia = guardar(profesional("lucia.fernandez@demo.tranqui", "Lucía", "Fernández", "F", "psicologo",

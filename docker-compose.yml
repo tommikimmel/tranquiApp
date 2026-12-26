@@ -51,6 +51,10 @@ services:
     container_name: tranqui-consul
     restart: always
     command: ["agent", "-server", "-bootstrap-expect=1", "-client=0.0.0.0", "-bind=0.0.0.0", "-data-dir=/consul/data", "-config-dir=/consul/config"]
+    # El entrypoint hace chown de /consul/config si no es del uid 100; con el montaje :ro falla y el
+    # contenedor se reinicia sin parar (pasó en el deploy de la v2.0.0 en el VPS).
+    environment:
+      CONSUL_DISABLE_PERM_MGMT: "true"
     volumes:
       - ./infra/consul:/consul/config:ro
       - consul_data:/consul/data
@@ -166,11 +170,13 @@ services:
       dockerfile: backend/Dockerfile
     container_name: tranqui-backend
     restart: always
-    mem_limit: 512m
+    mem_limit: 768m
+    # El monolito no entra en 96m de Metaspace (OutOfMemoryError: Metaspace en el deploy de la v2.0.0):
+    # 192m de Metaspace + ~420m de heap (55 %) + code cache caben en 768m.
     cpus: 0.5
     environment:
       TZ: America/Argentina/Buenos_Aires
-      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:MaxRAMPercentage=65 -Xss256k -XX:ReservedCodeCacheSize=48m -XX:MaxMetaspaceSize=96m"
+      JAVA_TOOL_OPTIONS: "-XX:+UseSerialGC -XX:MaxRAMPercentage=55 -Xss256k -XX:ReservedCodeCacheSize=48m -XX:MaxMetaspaceSize=192m"
       SPRING_DATASOURCE_URL: jdbc:postgresql://tranqui-db:5432/${DB_NAME:-tranqui_app}
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-tomaskimmel}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en .env}
@@ -269,7 +275,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      # Con 0.5 CPU el monolito tarda más de 80 s en arrancar en el VPS (deploy de la v2.0.0).
+      start_period: 240s
     depends_on:
       tranqui-db:
         condition: service_healthy

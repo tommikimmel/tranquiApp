@@ -210,7 +210,8 @@ public class Profesionales {
 
     private PerfilProfesionalData leerPerfil(String texto) {
         try {
-            return json.readValue(texto, PerfilProfesionalData.class);
+            // Quien no cargó perfil al registrarse llega de identidad en null: es un perfil vacío, no una falla del buscador.
+            return json.readValue("null".equals(texto) ? "{}" : texto, PerfilProfesionalData.class);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Perfil ilegible en la base", e);
         }

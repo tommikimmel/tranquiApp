@@ -11,7 +11,7 @@ interface Financiador {
 
 function FieldError({ message }: { message: string | null }) {
   if (!message) return null
-  return <span style={{ color: '#ff4d4f', fontSize: '11px', marginTop: '2px', display: 'block' }}>{message}</span>
+  return <span className="campo-error" role="alert">{message}</span>
 }
 
 // Collects the data QBI2/Innovamed actually needs to emit a valid electronic prescription
@@ -131,23 +131,18 @@ export default function EditPatientModal({
   }
 
   return (
-    <div className="app-modal-overlay" style={{
-      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      zIndex: 9999, padding: 'var(--space-4)'
-    }}>
-      <div className="card app-modal-card" style={{ maxWidth: '560px', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: 'var(--space-6)', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--color-border)', paddingBottom: 'var(--space-3)' }}>
-          <h3 style={{ margin: 0, fontSize: 'var(--text-lg)', fontWeight: 'bold' }}>Editar datos de {patient.nombre}</h3>
+    <div className="app-modal-overlay dialogo-fondo">
+      <div className="card app-modal-card modal-form" role="dialog" aria-modal="true" aria-label={`Editar datos de ${patient.nombre}`}>
+        <div className="modal-form__cabecera">
+          <h3 className="dialogo__titulo">Editar datos de {patient.nombre}</h3>
           <button className="btn btn--ghost btn--sm app-modal-close" onClick={onClose} aria-label="Cerrar"><Icon.X /></button>
         </div>
 
-        <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)', margin: 0 }}>
+        <p className="dialogo__texto">
           Estos datos son los que exige QBI2/Innovamed para validar una receta electrónica a nombre de este paciente.
         </p>
 
-        <div className="modal-field-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 'var(--space-3)' }}>
+        <div className="modal-field-grid grilla-campos grilla-campos--2-1">
           <div className="form-group">
             <label className="form-label form-label--required">Apellido</label>
             <input className="form-input" type="text" value={apellido} onChange={(e) => setApellido(e.target.value)} placeholder="Ej: Pérez" />
@@ -163,7 +158,7 @@ export default function EditPatientModal({
           </div>
         </div>
 
-        <div className="modal-field-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 'var(--space-3)' }}>
+        <div className="modal-field-grid grilla-campos grilla-campos--1-2">
           <div className="form-group">
             <label className="form-label form-label--required">Tipo Doc.</label>
             <select className="form-input" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
@@ -192,7 +187,7 @@ export default function EditPatientModal({
         </div>
 
         <div className="settings-section-label">Domicilio</div>
-        <div className="modal-field-grid" style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 'var(--space-3)' }}>
+        <div className="modal-field-grid grilla-campos grilla-campos--2-1">
           <div className="form-group">
             <label className="form-label">Calle</label>
             <input className="form-input" type="text" value={calle} onChange={(e) => setCalle(e.target.value)} placeholder="Ej: Av. Colón" />
@@ -202,7 +197,7 @@ export default function EditPatientModal({
             <input className="form-input" type="text" value={numero} onChange={(e) => setNumero(e.target.value)} placeholder="Ej: 1234" />
           </div>
         </div>
-        <div className="modal-field-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+        <div className="modal-field-grid grilla-campos">
           <div className="form-group">
             <label className="form-label">Localidad</label>
             <input className="form-input" type="text" value={localidad} onChange={(e) => setLocalidad(e.target.value)} placeholder="Ej: Córdoba" />
@@ -214,7 +209,7 @@ export default function EditPatientModal({
         </div>
         <FieldError message={domicilioError} />
 
-        <label className="check-chip" style={{ width: 'fit-content' }}>
+        <label className="check-chip check-chip--ajustado">
           <input type="checkbox" checked={tieneObraSocial} onChange={(e) => setTieneObraSocial(e.target.checked)} />
           Tiene obra social
         </label>
@@ -230,7 +225,7 @@ export default function EditPatientModal({
                 ))}
               </select>
             </div>
-            <div className="modal-field-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+            <div className="modal-field-grid grilla-campos">
               <div className="form-group">
                 <label className="form-label">Plan</label>
                 <input className="form-input" type="text" value={plan} onChange={(e) => setPlan(e.target.value)} placeholder="Ej: 210" />
@@ -245,12 +240,12 @@ export default function EditPatientModal({
         )}
 
         {error && (
-          <div className="checkout-alert checkout-alert--danger" style={{ padding: '10px', borderRadius: 'var(--radius-md)', backgroundColor: '#fff2f0', border: '1px solid #ffccc7', color: '#ff4d4f', fontSize: '13px' }}>
+          <div className="aviso-panel aviso-panel--rojo" role="alert">
             {error}
           </div>
         )}
 
-        <div className="app-modal-actions" style={{ display: 'flex', gap: 'var(--space-2)', justifyContent: 'flex-end', marginTop: 'var(--space-2)' }}>
+        <div className="app-modal-actions dialogo__acciones dialogo__acciones--derecha">
           <button className="btn btn--secondary app-modal-btn" onClick={onClose} disabled={saving}>Cancelar</button>
           <button className="btn btn--primary app-modal-btn" onClick={handleSave} disabled={!canSave || saving}>
             {saving ? 'Guardando...' : 'Guardar'}

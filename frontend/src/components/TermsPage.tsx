@@ -395,7 +395,7 @@ export default function TermsPage({ currentUser }: { currentUser?: any }) {
               Ante cualquier duda sobre estos Términos, escribinos a{' '}
               <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
             </p>
-            <p style={{ color: 'var(--color-text-secondary)', fontSize: 'var(--text-sm)' }}>
+            <p className="u-c-color-text-secondary u-fs-text-sm">
               Responsable de la Plataforma: {RESPONSABLE_NOMBRE} (CUIT {RESPONSABLE_CUIT}).
             </p>
           </Section>

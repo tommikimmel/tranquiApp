@@ -45,6 +45,17 @@ class CargaInicialContactosTest {
     }
 
     @Test
+    void siAlguienSeRegistraMientrasEspera_copiaIgualATodosLosDemas() {
+        when(contactos.cantidad()).thenReturn(0L, 1L);
+        when(interno.contactos(0, 500)).thenReturn(List.of(
+                new ClienteInterno.ContactoInterno(1L, "a@mail.com", "Ana", "Paz", "PACIENTE", true)));
+
+        carga.cargarConReintentos();
+
+        verify(contactos).guardar(1L, "a@mail.com", "Ana", "Paz", "PACIENTE", true);
+    }
+
+    @Test
     void siYaHabiaContactos_noCopiaNada() {
         when(contactos.cantidad()).thenReturn(5L);
 
@@ -56,7 +67,7 @@ class CargaInicialContactosTest {
 
     @Test
     void siFallaLaCopiaDeNotificaciones_reintentaSinRepetirLosContactos() {
-        when(contactos.cantidad()).thenReturn(0L, 0L, 1L);
+        when(contactos.cantidad()).thenReturn(0L);
         when(notificaciones.count()).thenReturn(0L);
         when(interno.contactos(0, 500)).thenReturn(List.of(
                 new ClienteInterno.ContactoInterno(1L, "a@mail.com", "Ana", "Paz", "PACIENTE", true)));

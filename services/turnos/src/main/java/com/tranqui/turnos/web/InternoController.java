@@ -2,15 +2,18 @@ package com.tranqui.turnos.web;
 
 import com.tranqui.eventos.data.TurnoActualizadoData;
 import com.tranqui.turnos.datos.Turnos;
+import com.tranqui.turnos.interno.CargaInicial;
 import com.tranqui.turnos.turnos.Gestion;
 import com.tranqui.turnos.turnos.Publicador;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -32,8 +35,10 @@ public class InternoController {
 
     private final Turnos turnos;
     private final Gestion gestion;
+    private final CargaInicial carga;
 
-    public InternoController(Turnos turnos, Gestion gestion) {
+    public InternoController(Turnos turnos, Gestion gestion, CargaInicial carga) {
+        this.carga = carga;
         this.turnos = turnos;
         this.gestion = gestion;
     }
@@ -42,6 +47,9 @@ public class InternoController {
     @GetMapping("/turnos")
     public List<TurnoServicio> turnos(
             @RequestParam(name = "desde", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime desde) {
+        if (!carga.listo()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Todavía se están copiando los datos iniciales");
+        }
         return turnos.cambiadosDesde(desde).stream()
                 .map(t -> new TurnoServicio(t.version, Publicador.datos(t)))
                 .toList();

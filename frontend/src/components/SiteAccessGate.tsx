@@ -37,65 +37,37 @@ export default function SiteAccessGate({ children }: { children: ReactNode }) {
 
   if (status === 'checking') {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#fafafa' }}>
+      <div className="u-minh-100vh u-d-flex u-ai-center u-jc-center u-bg-neutral-50">
         <div className="checkout-spinner" />
       </div>
     )
   }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: '#fafafa',
-      padding: '24px',
-    }}>
+    <div className="u-minh-100vh u-d-flex u-ai-center u-jc-center u-bg-neutral-50 u-p-24px">
       <form
         onSubmit={handleSubmit}
-        className="site-access-card"
-        style={{
-          width: '100%',
-          maxWidth: '360px',
-          background: '#ffffff',
-          border: '1px solid #e5e7eb',
-          borderRadius: '12px',
-          boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
-          padding: '32px 28px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-          textAlign: 'center',
-        }}
+        className="site-access-card u-w-100pct u-maxw-360px u-bg-neutral-0 u-b-1px-solid-neutral-200 u-r-12px u-sh-0-4px-16px-rgba-0-0-0-0_06 u-p-32px-28px u-d-flex u-fd-column u-gap-16px u-ta-center"
       >
-        <img src="/tranqui-icon.png" alt="" aria-hidden="true" style={{ width: 40, height: 40, margin: '0 auto' }} />
+        <img className="u-w-40px u-h-40px u-m-0-auto" src="/tranqui-icon.png" alt="" aria-hidden="true" />
         <div>
-          <h1 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#111827' }}>Acceso restringido</h1>
-          <p style={{ margin: '6px 0 0', fontSize: '13px', color: '#6b7280' }}>
+          <h1 className="u-m-0 u-fs-18px u-fw-700 u-c-neutral-800">Acceso restringido</h1>
+          <p className="u-m-6px-0-0 u-fs-13px u-c-neutral-500">
             Este sitio está temporalmente disponible solo para personas autorizadas.
           </p>
         </div>
-        <input
+        <input className="u-p-10px-14px u-r-8px u-b-1_5px-solid-neutral-200 u-fs-14px u-ol-none"
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Contraseña de acceso"
           autoFocus
-          style={{
-            padding: '10px 14px',
-            borderRadius: '8px',
-            border: '1.5px solid #e5e7eb',
-            fontSize: '14px',
-            outline: 'none',
-          }}
         />
-        {error && <p style={{ margin: 0, fontSize: '13px', color: '#dc2626' }}>{error}</p>}
+        {error && <p className="u-m-0 u-fs-13px u-c-color-error">{error}</p>}
         <button
           type="submit"
           disabled={submitting || !password.trim()}
-          className="btn btn--primary"
-          style={{ width: '100%', justifyContent: 'center' }}
+          className="btn btn--primary u-w-100pct u-jc-center"
         >
           {submitting ? 'Verificando...' : 'Ingresar'}
         </button>

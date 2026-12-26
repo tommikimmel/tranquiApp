@@ -112,13 +112,11 @@ public class VictoriaMetricsObservabilidadService {
 
             Double discoLibreBytes = extraerValorVectorPrimero((JsonNode) objects[2]);
             Double discoTotalBytes = extraerValorVectorPrimero((JsonNode) objects[3]);
-            double discoLibreGb = discoLibreBytes != null ? discoLibreBytes / (1024.0 * 1024.0 * 1024.0) : 52.0;
-            double discoTotalGb = discoTotalBytes != null ? discoTotalBytes / (1024.0 * 1024.0 * 1024.0) : 96.0;
-            double discoPorcentajeLibre = discoTotalGb > 0 ? (discoLibreGb / discoTotalGb) * 100.0 : 54.0;
-
-            metricas.put("discoLibreGb", Math.round(discoLibreGb * 10.0) / 10.0);
-            metricas.put("discoTotalGb", Math.round(discoTotalGb * 10.0) / 10.0);
-            metricas.put("discoPorcentajeLibre", Math.round(discoPorcentajeLibre * 10.0) / 10.0);
+            // Sin medición va null: el panel muestra "Sin datos" en vez de un valor inventado.
+            metricas.put("discoLibreGb", bytesAGb(discoLibreBytes));
+            metricas.put("discoTotalGb", bytesAGb(discoTotalBytes));
+            metricas.put("discoPorcentajeLibre", discoLibreBytes != null && discoTotalBytes != null && discoTotalBytes > 0
+                    ? redondear(discoLibreBytes / discoTotalBytes * 100.0) : null);
 
             metricas.put("contenedoresCpu", extraerSeriesPorLabel((JsonNode) objects[4], "name"));
             metricas.put("contenedoresRam", extraerSeriesPorLabelBytesAMb((JsonNode) objects[5], "name"));
@@ -132,10 +130,12 @@ public class VictoriaMetricsObservabilidadService {
     }
 
     private Mono<Map<String, Object>> obtenerTrafico(String rango, long start, long end, String step) {
-        // Consultas PromQL fijas para Tráfico
+        // Consultas PromQL fijas para Tráfico. Fallas y rechazos miran todo lo que pasó entre punto y punto: con una
+        // ventana de 1 minuto y puntos cada 5 o 30, la mayoría no aparecía.
+        String ventana = "1h".equals(rango) ? "1m" : step;
         String queryReqMin = "sum(rate(spring_cloud_gateway_requests_seconds_count[1m])) * 60";
-        String queryErrores5xx = "sum(rate(spring_cloud_gateway_requests_seconds_count{status=~\"5..\"}[1m])) * 60";
-        String queryRechazos429 = "sum(rate(gateway_requests_429_total[1m])) * 60";
+        String queryErrores5xx = "sum(rate(spring_cloud_gateway_requests_seconds_count{httpStatusCode=~\"5..\"}[" + ventana + "])) * 60";
+        String queryRechazos429 = "sum(rate(gateway_requests_429_total[" + ventana + "])) * 60";
         String queryPorServicio = "sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count[1m])) * 60";
 
         Mono<JsonNode> reqMinMono = ejecutarQueryRange(queryReqMin, start, end, step);
@@ -168,15 +168,24 @@ public class VictoriaMetricsObservabilidadService {
     }
 
     private Mono<Map<String, Object>> obtenerLatencia(String rango, long start, long end, String step) {
-        // Consultas PromQL fijas para Latencia (p50, p95, p99 en milisegundos y top 10 rutas más lentas)
-        String queryP50 = "histogram_quantile(0.50, sum by (le) (rate(spring_cloud_gateway_requests_seconds_bucket[5m]))) * 1000";
-        String queryP95 = "histogram_quantile(0.95, sum by (le) (rate(spring_cloud_gateway_requests_seconds_bucket[5m]))) * 1000";
-        String queryP99 = "histogram_quantile(0.99, sum by (le) (rate(spring_cloud_gateway_requests_seconds_bucket[5m]))) * 1000";
-        String queryTopLentas = "topk(10, sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_sum[5m])) / sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count[5m])) * 1000)";
+        // Menos puntos que las demás: cada ruta tiene decenas de series y con el paso normal la consulta supera la
+        // memoria de VictoriaMetrics, que la rechaza (422) y el panel se queda sin datos.
+        String paso = switch (rango) {
+            case "1h" -> "60s";
+            case "7d" -> "10800s";
+            default -> "1800s";
+        };
+        String ventana = "1h".equals(rango) ? "5m" : paso;
+        // Consultas PromQL fijas para Latencia (p50, p95, p99 en milisegundos y promedio de cada ruta en el período)
+        String queryP50 = "histogram_quantile(0.50, sum by (le) (rate(spring_cloud_gateway_requests_seconds_bucket[" + ventana + "]))) * 1000";
+        String queryP95 = "histogram_quantile(0.95, sum by (le) (rate(spring_cloud_gateway_requests_seconds_bucket[" + ventana + "]))) * 1000";
+        String queryP99 = "histogram_quantile(0.99, sum by (le) (rate(spring_cloud_gateway_requests_seconds_bucket[" + ventana + "]))) * 1000";
+        String queryTopLentas = "sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_sum[" + rango + "]))"
+                + " / sum by (routeId) (rate(spring_cloud_gateway_requests_seconds_count[" + rango + "])) * 1000";
 
-        Mono<JsonNode> p50Mono = ejecutarQueryRange(queryP50, start, end, step);
-        Mono<JsonNode> p95Mono = ejecutarQueryRange(queryP95, start, end, step);
-        Mono<JsonNode> p99Mono = ejecutarQueryRange(queryP99, start, end, step);
+        Mono<JsonNode> p50Mono = ejecutarQueryRange(queryP50, start, end, paso);
+        Mono<JsonNode> p95Mono = ejecutarQueryRange(queryP95, start, end, paso);
+        Mono<JsonNode> p99Mono = ejecutarQueryRange(queryP99, start, end, paso);
         Mono<JsonNode> topLentasMono = ejecutarQueryInstant(queryTopLentas, end);
 
         return Mono.zip(List.of(p50Mono, p95Mono, p99Mono, topLentasMono), objects -> {
@@ -431,6 +440,14 @@ public class VictoriaMetricsObservabilidadService {
         return null;
     }
 
+    private static Double bytesAGb(Double bytes) {
+        return bytes == null ? null : redondear(bytes / (1024.0 * 1024.0 * 1024.0));
+    }
+
+    private static Double redondear(double valor) {
+        return Math.round(valor * 10.0) / 10.0;
+    }
+
     private Map<String, Object> crearRespuestaVacia(String categoria, String rango, long timestamp) {
         Map<String, Object> resp = new LinkedHashMap<>();
         resp.put("categoria", categoria);
@@ -442,9 +459,9 @@ public class VictoriaMetricsObservabilidadService {
         if ("recursos".equals(categoria)) {
             metricas.put("cpuVps", Collections.emptyList());
             metricas.put("ramVps", Collections.emptyList());
-            metricas.put("discoLibreGb", 52.0);
-            metricas.put("discoTotalGb", 96.0);
-            metricas.put("discoPorcentajeLibre", 54.0);
+            metricas.put("discoLibreGb", null);
+            metricas.put("discoTotalGb", null);
+            metricas.put("discoPorcentajeLibre", null);
             metricas.put("contenedoresCpu", Collections.emptyList());
             metricas.put("contenedoresRam", Collections.emptyList());
         } else if ("trafico".equals(categoria)) {

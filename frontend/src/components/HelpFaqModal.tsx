@@ -4,7 +4,7 @@ import '../styles/help.css'
 
 function IconClose({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" width={size} height={size} className="icono-en-linea">
       <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
     </svg>
   )
@@ -12,7 +12,7 @@ function IconClose({ size = 16 }: { size?: number }) {
 
 function IconHelp({ size = 16 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" width={size} height={size} className="icono-en-linea">
       <circle cx="12" cy="12" r="10" />
       <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
       <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -22,7 +22,7 @@ function IconHelp({ size = 16 }: { size?: number }) {
 
 function IconPlay({ size = 14 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" style={{ width: size, height: size, display: 'inline-block', verticalAlign: 'middle' }} aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="currentColor" width={size} height={size} className="icono-en-linea" aria-hidden="true">
       <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l10.6-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z" />
     </svg>
   )
@@ -31,7 +31,7 @@ function IconPlay({ size = 14 }: { size?: number }) {
 function IconChevron({ open }: { open: boolean }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-      style={{ width: 18, height: 18, flexShrink: 0, transition: 'transform var(--transition-fast)', transform: open ? 'rotate(180deg)' : 'none' }} aria-hidden="true">
+      width={18} height={18} className={`chevron${open ? ' chevron--abierto' : ''}`} aria-hidden="true">
       <polyline points="6 9 12 15 18 9" />
     </svg>
   )
@@ -160,6 +160,11 @@ export default function HelpFaqModal({ onClose, defaultAudience = 'paciente' }: 
           <h3 id="help-faq-title"><IconHelp size={20} /> Ayuda y preguntas frecuentes</h3>
           <button onClick={onClose} className="btn btn--ghost btn--sm mobile-modal-close" aria-label="Cerrar ayuda"><IconClose /></button>
         </div>
+
+        <p className="help-faq-crisis">
+          ¿Estás en crisis? No esperes un turno: llamá al <a href="tel:135">135</a> (asistencia al suicida, gratis, 24 hs)
+          o al <a href="tel:107">107</a> (emergencias médicas).
+        </p>
 
         <div className="help-faq-tabs" role="tablist" aria-label="Tipo de usuario">
           {([['paciente', 'Soy paciente'], ['profesional', 'Soy profesional']] as const).map(([value, label]) => (

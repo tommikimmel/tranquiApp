@@ -142,7 +142,7 @@
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: var(--font-weight-bold);
   text-transform: uppercase;
   letter-spacing: 0.02em;
@@ -260,4 +260,19 @@
   .help-video-card {
     padding: var(--space-3);
   }
+}
+
+/* Líneas de crisis: siempre visibles arriba de las preguntas. */
+.help-faq-crisis {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-secondary, #f6f7f6);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.help-faq-crisis a {
+  font-weight: 700;
+  color: inherit;
+  text-underline-offset: 3px;
 }

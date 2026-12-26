@@ -22,8 +22,8 @@ import java.util.Set;
  *
  * <p>Formato actual ({@code v2:}): AES-256-GCM con IV aleatorio y la clave derivada (SHA-256) de
  * {@code ENCRYPTION_KEY}. Lo cifrado antes del hotfix de la clave (AES/ECB con una clave pública,
- * porque el monolito nunca recibía {@code ENCRYPTION_KEY}) se sigue leyendo, y las firmas hechas con
- * esa clave valen hasta que la renovación diaria vuelve a registrar los canales.
+ * porque el monolito nunca recibía {@code ENCRYPTION_KEY}) se sigue leyendo solo para volver a cifrarlo
+ * (RecifradoTokens); una firma con esa clave no vale.
  */
 @Component
 public class Cifrado {
@@ -87,7 +87,10 @@ public class Cifrado {
         return payload + "." + hmac(payload, clave);
     }
 
-    /** El id del profesional si la firma es válida (con la clave actual o la anterior); si no, {@code null}. */
+    /**
+     * El id del profesional si la firma es válida; si no, {@code null}. La clave anterior no vale: es pública y
+     * dejaba conectar una cuenta ajena a cualquier profesional.
+     */
     public Long verificar(String firmado) {
         if (firmado == null || !firmado.contains(".")) {
             return null;
@@ -95,8 +98,7 @@ public class Cifrado {
         int separador = firmado.lastIndexOf('.');
         String payload = firmado.substring(0, separador);
         String firma = firmado.substring(separador + 1);
-        if (!igualesEnTiempoConstante(hmac(payload, clave), firma)
-                && !igualesEnTiempoConstante(hmac(payload, CLAVE_LEGADA), firma)) {
+        if (!igualesEnTiempoConstante(hmac(payload, clave), firma)) {
             return null;
         }
         try {

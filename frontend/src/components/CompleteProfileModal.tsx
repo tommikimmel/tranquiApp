@@ -51,48 +51,17 @@ export default function CompleteProfileModal({ user, onComplete, onLogout }: Com
   }
 
   return (
-    <div className="app-modal-overlay" style={{
-      position: 'fixed',
-      inset: 0,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      backdropFilter: 'blur(4px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 9999,
-      padding: 'var(--space-4)',
-      overflowY: 'auto'
-    }}>
-      <div className="card app-modal-card" style={{
-        maxWidth: '480px',
-        width: '100%',
-        padding: 'var(--space-6)',
-        boxShadow: 'var(--shadow-lg)',
-        border: '1px solid var(--color-border)',
-        borderRadius: 'var(--radius-lg)',
-        backgroundColor: 'var(--color-surface)',
-        margin: 'auto'
-      }}>
-        <h3 style={{
-          fontFamily: 'var(--font-heading)',
-          fontSize: 'var(--text-lg)',
-          fontWeight: 'var(--font-weight-bold)',
-          color: 'var(--color-text-primary)',
-          margin: '0 0 var(--space-2)'
-        }}>
+    <div className="app-modal-overlay u-ovy-auto dialogo-fondo">
+      <div className="card app-modal-card u-maxw-480px u-w-100pct u-p-space-6 u-m-auto modal-tarjeta">
+        <h3 className="u-ff-font-heading u-fs-text-lg u-fw-font-weight-bold u-c-color-text-primary u-m-0-0-space-2">
           ¡Ya casi terminamos!
         </h3>
-        <p style={{
-          fontSize: 'var(--text-sm)',
-          color: 'var(--color-text-secondary)',
-          lineHeight: 'var(--line-height-relaxed)',
-          margin: '0 0 var(--space-5)'
-        }}>
+        <p className="u-fs-text-sm u-c-color-text-secondary u-lh-line-height-relaxed u-m-0-0-space-5">
           Con tu cuenta de Google solo obtuvimos tu email. Completá estos datos para terminar de crear tu cuenta como paciente.
         </p>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <div className="modal-field-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+        <form className="u-d-flex u-fd-column u-gap-space-3" onSubmit={handleSubmit}>
+          <div className="modal-field-grid u-d-grid u-gtc-1fr-1fr u-gap-space-3">
             <div className="form-group">
               <label className="form-label form-label--required">Nombre</label>
               <input
@@ -115,7 +84,7 @@ export default function CompleteProfileModal({ user, onComplete, onLogout }: Com
             </div>
           </div>
 
-          <div className="modal-field-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-3)' }}>
+          <div className="modal-field-grid u-d-grid u-gtc-1fr-1fr u-gap-space-3">
             <div className="form-group">
               <label className="form-label form-label--required">Sexo</label>
               <select className="form-select" value={sexo} onChange={(e) => setSexo(e.target.value)}>
@@ -137,7 +106,7 @@ export default function CompleteProfileModal({ user, onComplete, onLogout }: Com
             </div>
           </div>
 
-          <div className="modal-field-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 'var(--space-3)' }}>
+          <div className="modal-field-grid u-d-grid u-gtc-1fr-2fr u-gap-space-3">
             <div className="form-group">
               <label className="form-label form-label--required">Documento</label>
               <select className="form-select" value={tipoDocumento} onChange={(e) => setTipoDocumento(e.target.value)}>
@@ -164,50 +133,28 @@ export default function CompleteProfileModal({ user, onComplete, onLogout }: Com
 
           <div className="form-group">
             <label className="form-label form-label--required">Teléfono móvil</label>
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              <span style={{
-                padding: '10px 12px',
-                backgroundColor: 'var(--color-bg-secondary, #f0f4f1)',
-                border: '1px solid var(--color-border)',
-                borderRight: 'none',
-                borderRadius: 'var(--radius-md) 0 0 var(--radius-md)',
-                fontWeight: 'bold',
-                fontSize: '14px',
-                color: 'var(--color-text-secondary, #555)',
-                userSelect: 'none',
-                display: 'flex',
-                alignItems: 'center'
-              }}>
+            <div className="u-d-flex u-ai-center">
+              <span className="u-p-10px-12px u-bg-var---color-bg-secondary-neutral-100 u-b-1px-solid-color-border u-br-none u-r-radius-md-0-0-radius-md u-fw-bold u-fs-14px u-c-var---color-text-secondary-neutral-700 u-us-none u-d-flex u-ai-center">
                 +54
               </span>
               <input
                 type="tel"
-                className="form-input"
+                className="form-input u-r-0-radius-md-radius-md-0"
                 placeholder="1112345678"
                 maxLength={11}
                 value={telefono.replace(/^\+54\s*/, '')}
                 onChange={(e) => setTelefono(e.target.value.replace(/[^\d]/g, '').slice(0, 11))}
-                style={{ borderRadius: '0 var(--radius-md) var(--radius-md) 0' }}
                 required
               />
             </div>
           </div>
 
-          <button type="submit" disabled={loading} className="btn btn--primary app-modal-btn" style={{ width: '100%', marginTop: 'var(--space-2)' }}>
+          <button type="submit" disabled={loading} className="btn btn--primary app-modal-btn u-w-100pct u-mt-space-2">
             {loading ? 'Guardando...' : 'Guardar y continuar'}
           </button>
-          <button
+          <button className="u-bg-none u-b-none u-c-color-text-secondary u-fs-text-xs u-cur-pointer u-td-underline u-as-center"
             type="button"
             onClick={onLogout}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--color-text-secondary)',
-              fontSize: 'var(--text-xs)',
-              cursor: 'pointer',
-              textDecoration: 'underline',
-              alignSelf: 'center'
-            }}
           >
             Cerrar sesión
           </button>
