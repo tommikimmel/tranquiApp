@@ -6,6 +6,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.1.0] - 2026-12-26
+
 ### Agregado
 
 - **Agenda y Pacientes entran en la pantalla:** la página ya no scrollea; se mueven solo la lista de pacientes, el chat y,
@@ -143,6 +145,9 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Arreglado
 
+- **Deploy de la v2.0.0:** Consul ya no se reinicia por su configuración de solo lectura, el monolito tiene la memoria que
+  necesita y la verificación del deploy acepta que el sitio esté en mantenimiento. En producción se había corregido a mano.
+- **Mantenimiento desde GitHub Actions:** prenderlo y apagarlo fallaba porque las opciones se leían como verdadero o falso.
 - **Mi Cuenta del paciente**, en una sola página y sin "Mi Suscripción", que es de los profesionales y sigue en su
   Configuración. Al desplegar una fila, la página baja hasta mostrarla entera.
 - **Ventana de Soporte (antes "Mis Tickets")**, reordenada con el mismo armado que las demás; ya no muestra por un momento la
