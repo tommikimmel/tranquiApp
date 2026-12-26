@@ -8,7 +8,8 @@ on:
       accion:
         description: Qué hacer
         type: choice
-        options: [estado, on, off, novedades-prueba, novedades-estado]
+        # 'on' y 'off' entre comillas: sin ellas YAML los lee como true y false y GitHub rechaza la acción.
+        options: [estado, 'on', 'off', novedades-prueba, novedades-estado]
         default: estado
       mensaje:
         description: Mensaje extra en la página de mantenimiento (solo para "on")
