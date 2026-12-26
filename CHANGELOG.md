@@ -8,6 +8,11 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Agregado
 
+- **Agenda y Pacientes entran en la pantalla:** la página ya no scrollea; se mueven solo la lista de pacientes, el chat y,
+  con turnos muy cortos, la grilla de horarios (ver `docs/specs/2026-12-26-agenda-pacientes-sin-scroll.md`).
+- **Inicio reordenado:** acciones rápidas al lado del calendario y, debajo, próximos eventos y documentos solicitados, con
+  botones y documentos rediseñados. Las notificaciones van separadas por una línea y miden todas lo mismo.
+- **Soporte y mapas:** el modal de Soporte de la página principal ya no sale cortado y los mapas no tapan la cabecera.
 - **Perfil del profesional más simple:** Configuración pasa de ocho secciones a cuatro y todo el perfil queda en "Mi perfil",
   en filas que se despliegan y resumen lo cargado. Dice dato por dato qué falta y lleva al campo, tiene un solo buscador de
   especialidad (que siempre muestra la guardada) y una vista previa de cómo lo ven los pacientes. Los datos y lo que se

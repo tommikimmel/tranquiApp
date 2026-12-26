@@ -723,94 +723,92 @@ export default function DashboardHome({
         )}
       </div>
 
-      <div className="dashboard-home-side-stack">
-        {documentAppointments.length > 0 && (
-          <div className="card">
-            <div className="card__header">
-              <div>
-                <h2 className="card__title">Documentos solicitados</h2>
-                <p className="card__subtitle">Recetas, certificados e informes pendientes de entregar</p>
-              </div>
-            </div>
-            <ul className="appointment-list appointment-list--compact" role="list" aria-label="Documentos solicitados">
-              {documentAppointments.map((appt) => (
-                <AppointmentCard key={`doc-${appt.id}`} appt={appt} compact onMarcarDocumentoEnviado={onMarcarDocumentoEnviado} onNavigate={onNavigate} />
+      <div className="card dashboard-home-acciones">
+        <div className="card__header">
+          <h2 className="card__title">Acciones rápidas</h2>
+        </div>
+        <div className="dashboard-home-quick-actions">
+          <button className="dashboard-home-qa-btn" onClick={() => onNavigate?.('agenda')}>
+            <span className="dashboard-home-qa-icon"><Icon.Calendar /></span>
+            <span className="dashboard-home-qa-label">Nuevo turno</span>
+          </button>
+          <button className="dashboard-home-qa-btn" onClick={() => onNavigate?.('patients')}>
+            <span className="dashboard-home-qa-icon"><Icon.MessageCircle /></span>
+            <span className="dashboard-home-qa-label">Ver mensajes</span>
+          </button>
+          <button className="dashboard-home-qa-btn" onClick={() => onNavigate?.('prescriptions')}>
+            <span className="dashboard-home-qa-icon"><Icon.Prescription /></span>
+            <span className="dashboard-home-qa-label">Emitir receta</span>
+          </button>
+          <button className="dashboard-home-qa-btn" onClick={() => onNavigate?.('clinical-history')}>
+            <span className="dashboard-home-qa-icon"><Icon.ClinicalRecord /></span>
+            <span className="dashboard-home-qa-label">Historia clínica</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="card dashboard-home-eventos">
+        <div className="card__header">
+          <div>
+            <h2 className="card__title">Próximos Eventos</h2>
+            <p className="card__subtitle">Tus próximas sesiones y eventos</p>
+          </div>
+        </div>
+        {upcomingCombinedEvents.length === 0 ? (
+          <p className="inicio-vacio">
+            No tenés sesiones ni eventos próximos programados.
+          </p>
+        ) : (
+          <>
+            <ul className="appointment-list appointment-list--compact" role="list" aria-label="Próximos eventos">
+              {paginatedUpcomingEvents.map((item) => (
+                item.kind === 'turno'
+                  ? <AppointmentCard key={`turno-${item.data.id}`} appt={item.data} compact dateLabel={relativeDayLabel(item.data.fecha)} />
+                  : <ExternalEventCard key={`gcal-${item.data.id}`} event={item.data} compact dateLabel={relativeDayLabel(item.data.fecha)} />
               ))}
             </ul>
-          </div>
+            {eventsTotalPages > 1 && (
+              <div className="paginador">
+                <button
+                  type="button"
+                  onClick={() => setEventsPage(p => Math.max(1, p - 1))}
+                  disabled={eventsValidPage === 1}
+                  className="btn btn--ghost btn--sm"
+                >
+                  ◀ Anterior
+                </button>
+                <span className="paginador__estado">
+                  Página {eventsValidPage} de {eventsTotalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEventsPage(p => Math.min(eventsTotalPages, p + 1))}
+                  disabled={eventsValidPage === eventsTotalPages}
+                  className="btn btn--ghost btn--sm"
+                >
+                  Siguiente ▶
+                </button>
+              </div>
+            )}
+          </>
         )}
+      </div>
 
+      {documentAppointments.length > 0 && (
         <div className="card">
           <div className="card__header">
             <div>
-              <h2 className="card__title">Próximos Eventos</h2>
-              <p className="card__subtitle">Tus próximas sesiones y eventos</p>
+              <h2 className="card__title">Documentos solicitados</h2>
+              <p className="card__subtitle">Recetas, certificados e informes pendientes de entregar</p>
             </div>
           </div>
-          {upcomingCombinedEvents.length === 0 ? (
-            <p className="inicio-vacio">
-              No tenés sesiones ni eventos próximos programados.
-            </p>
-          ) : (
-            <>
-              <ul className="appointment-list appointment-list--compact" role="list" aria-label="Próximos eventos">
-                {paginatedUpcomingEvents.map((item) => (
-                  item.kind === 'turno'
-                    ? <AppointmentCard key={`turno-${item.data.id}`} appt={item.data} compact dateLabel={relativeDayLabel(item.data.fecha)} />
-                    : <ExternalEventCard key={`gcal-${item.data.id}`} event={item.data} compact dateLabel={relativeDayLabel(item.data.fecha)} />
-                ))}
-              </ul>
-              {eventsTotalPages > 1 && (
-                <div className="paginador">
-                  <button
-                    type="button"
-                    onClick={() => setEventsPage(p => Math.max(1, p - 1))}
-                    disabled={eventsValidPage === 1}
-                    className="btn btn--ghost btn--sm"
-                  >
-                    ◀ Anterior
-                  </button>
-                  <span className="paginador__estado">
-                    Página {eventsValidPage} de {eventsTotalPages}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setEventsPage(p => Math.min(eventsTotalPages, p + 1))}
-                    disabled={eventsValidPage === eventsTotalPages}
-                    className="btn btn--ghost btn--sm"
-                  >
-                    Siguiente ▶
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+          <ul className="appointment-list appointment-list--compact documentos-lista" role="list" aria-label="Documentos solicitados">
+            {documentAppointments.map((appt) => (
+              <AppointmentCard key={`doc-${appt.id}`} appt={appt} compact onMarcarDocumentoEnviado={onMarcarDocumentoEnviado} onNavigate={onNavigate} />
+            ))}
+          </ul>
         </div>
-
-        <div className="card">
-          <div className="card__header">
-            <h2 className="card__title">Acciones rápidas</h2>
-          </div>
-          <div className="dashboard-home-quick-actions">
-            <button className="dashboard-home-qa-btn" onClick={() => onNavigate?.('agenda')}>
-              <span className="dashboard-home-qa-icon"><Icon.Calendar /></span>
-              <span className="dashboard-home-qa-label">Nuevo turno</span>
-            </button>
-            <button className="dashboard-home-qa-btn" onClick={() => onNavigate?.('prescriptions')}>
-              <span className="dashboard-home-qa-icon"><Icon.Prescription /></span>
-              <span className="dashboard-home-qa-label">Emitir receta</span>
-            </button>
-            <button className="dashboard-home-qa-btn" onClick={() => onNavigate?.('clinical-history')}>
-              <span className="dashboard-home-qa-icon"><Icon.ClinicalRecord /></span>
-              <span className="dashboard-home-qa-label">Historia clínica</span>
-            </button>
-            <button className="dashboard-home-qa-btn" onClick={() => onNavigate?.('patients')}>
-              <span className="dashboard-home-qa-icon"><Icon.MessageCircle /></span>
-              <span className="dashboard-home-qa-label">Ver mensajes</span>
-            </button>
-          </div>
-        </div>
-      </div>
+      )}
       </div>
 
       {diaAbierto && (
