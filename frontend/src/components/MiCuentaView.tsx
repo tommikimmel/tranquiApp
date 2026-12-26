@@ -1,4 +1,4 @@
-import { useEffect, useState, type FocusEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FocusEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
@@ -8,10 +8,17 @@ import EstadoGuardado from './EstadoGuardado'
 import { normalizeToIsoDate } from '../utils/dashboardHelpers'
 import '../styles/privacy.css'
 
+// Al abrirse, la fila puede quedar cortada abajo: baja la página lo justo para verla entera.
+function mostrarCompleto(e: SyntheticEvent<HTMLDetailsElement>) {
+  if (!e.currentTarget.open) return
+  const sinMovimiento = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  e.currentTarget.scrollIntoView({ block: 'nearest', behavior: sinMovimiento ? 'auto' : 'smooth' })
+}
+
 // Lo que se usa cada tanto queda en una fila que se despliega (<details> nativo).
 function Desplegable({ titulo, detalle, peligro, children }: { titulo: string; detalle: string; peligro?: boolean; children: ReactNode }) {
   return (
-    <details className={`mi-cuenta__desplegable${peligro ? ' mi-cuenta__desplegable--peligro' : ''}`} name="mi-cuenta">
+    <details className={`mi-cuenta__desplegable${peligro ? ' mi-cuenta__desplegable--peligro' : ''}`} name="mi-cuenta" onToggle={mostrarCompleto}>
       <summary>
         <span><strong>{titulo}</strong><small>{detalle}</small></span>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
