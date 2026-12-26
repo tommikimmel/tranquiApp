@@ -6,6 +6,13 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Una sola sesión por cuenta:** entrar en otro dispositivo cierra la sesión anterior y avisa por qué. Cerrar sesión y cambiar
+  o recuperar la contraseña también invalidan el acceso anterior. Requiere el login en el servicio de identidad.
+- **Una sola pestaña activa:** al abrir Tranqui en otra pestaña, la anterior se bloquea y se recupera con "Usar acá" (ver
+  `docs/specs/2026-12-26-sesion-unica.md`).
+
 ## [v2.1.0] - 2026-12-26
 
 ### Agregado

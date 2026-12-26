@@ -29,7 +29,8 @@ y la vuelta de Mercado Pago o Google funcionen. Términos, Privacidad y las pág
 **B. Una sesión por cuenta (servidor).**
 - Cada login genera un id de sesión, que va en el token y se guarda en `usuario` (identidad). El login nuevo
   reemplaza al anterior.
-- El gateway, por donde entra todo, compara el id del token con el vigente y responde 401 si no coincide.
+- El gateway, por donde entra todo, compara el id del token con el vigente. Si no coincide, saca el token del pedido
+  y sigue como visitante: las rutas públicas responden, las demás rechazan, y un encabezado le avisa al panel.
   Se lo pregunta a identidad y lo recuerda 15 segundos, como ya hace con las suscripciones. La sesión vieja
   se corta en ese plazo como máximo.
 - El panel vuelve al login con "Iniciaste sesión en otro dispositivo". Las conexiones en vivo (chat y
@@ -52,6 +53,8 @@ afuera hasta 7 días.
 
 - Migración nueva en identidad (una columna que admite nulos).
 - Al desplegar, todos inician sesión una vez. Identidad, gateway y frontend salen juntos.
+- **La parte B necesita el corte de la Fase 9** (login en el servicio de identidad). Con el login en el monolito el
+  gateway no controla sesiones. El 2026-12-26 producción respondía `/api/auth/**` con los encabezados del monolito.
 - Quien use la computadora y el celular a la vez va a tener que volver a entrar cada vez que cambie.
 
 ## Preguntas abiertas
@@ -60,3 +63,11 @@ Resueltas por el usuario el 2026-12-26: van A y B, con una sola sesión por cuen
 celular incluidos), y sale en la v2.2.0, después de publicar la v2.1.0.
 
 ## Resultado (completar al cerrar)
+
+Implementada el 2026-12-26 como se propuso, salvo que el gateway no responde 401 sino que trata al pedido como de un
+visitante (así una sesión vieja no rompe el buscador público). En las rutas de la cuenta (`/api/auth/**`) no usa la caché de
+15 segundos. Un chat ya conectado de una sesión reemplazada sigue abierto hasta que se corta la conexión: el panel lo
+cierra al recibir el aviso, pero el servidor no lo fuerza.
+
+Verificado con las suites de gateway, identidad y `libs/eventos`, la del frontend y los e2e contra el stack local
+(`frontend/e2e/sesion.spec.ts`: dos pestañas, dos navegadores y una copia del token después de cerrar sesión).

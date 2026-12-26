@@ -448,6 +448,11 @@ class IdentidadI2cIntegracionTest {
         assertThat(p.get("credencialCodEntidad").asInt()).isEqualTo(7);
 
         interna(HttpMethod.GET, "/internal/identidad/pacientes/999999", null, HttpStatus.NOT_FOUND);
+        String sesion = usuarios.nuevaSesion(u.id());
+        assertThat(interna(HttpMethod.GET, "/internal/identidad/sesiones/" + u.id() + "?sesion=" + sesion, null, HttpStatus.OK)
+                .get("vigente").asBoolean()).isTrue();
+        assertThat(interna(HttpMethod.GET, "/internal/identidad/sesiones/" + u.id() + "?sesion=otra", null, HttpStatus.OK)
+                .get("vigente").asBoolean()).isFalse();
         JsonNode lista = interna(HttpMethod.GET, "/internal/identidad/pacientes?pagina=0&tamanio=10", null, HttpStatus.OK);
         assertThat(lista).hasSize(1);
         JsonNode contactos = interna(HttpMethod.GET, "/internal/identidad/contactos", null, HttpStatus.OK);

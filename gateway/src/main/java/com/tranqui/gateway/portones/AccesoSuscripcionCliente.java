@@ -61,6 +61,12 @@ public class AccesoSuscripcionCliente {
             this.pathConsulta = "/internal/monolito/suscripciones/acceso";
         }
 
+        this.webClient = clientePara(baseUri, builder, loadBalancedBuilderProvider);
+    }
+
+    /** Un WebClient para {@code baseUri}, balanceado si es {@code lb://}. */
+    static WebClient clientePara(String baseUri, WebClient.Builder builder,
+                                 ObjectProvider<WebClient.Builder> loadBalancedBuilderProvider) {
         WebClient.Builder clientBuilder = builder;
         if (baseUri != null && baseUri.startsWith("lb://") && loadBalancedBuilderProvider != null) {
             WebClient.Builder lbBuilder = loadBalancedBuilderProvider.getIfAvailable();
@@ -71,7 +77,7 @@ public class AccesoSuscripcionCliente {
             }
         }
 
-        this.webClient = clientBuilder.baseUrl(baseUri != null ? baseUri : "").build();
+        return clientBuilder.baseUrl(baseUri != null ? baseUri : "").build();
     }
 
     public Mono<Boolean> tieneAcceso(String email) {

@@ -107,6 +107,13 @@ public class AuthController {
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
+    /** Abre la única sesión de la cuenta: la anterior, en cualquier dispositivo, deja de valer. */
+    private void iniciarSesion(HttpServletResponse response, Usuario usuario, boolean esMockGoogle) {
+        String token = emisorJwtUsuario.emitir(usuario.email(), usuario.rol(), usuario.nombre(), usuario.id(),
+                usuarios.nuevaSesion(usuario.id()));
+        agregarCookieSesion(response, token, 7 * 24 * 60 * 60, esMockGoogle);
+    }
+
     public static UserResponseDto toUserResponseDto(Usuario u) {
         UserResponseDto dto = new UserResponseDto(
                 u.id(),
@@ -458,6 +465,7 @@ public class AuthController {
                 .resetPasswordExpiresAt(null)
                 .build();
         usuarios.actualizar(actualizado);
+        usuarios.cerrarSesion(usuario.id());
 
         return ResponseEntity.ok("Tu contraseña ha sido restablecida con éxito. Ya podés iniciar sesión.");
     }
@@ -479,8 +487,7 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Debés verificar tu correo electrónico antes de ingresar. Te enviamos un código al registrarte.");
         }
 
-        String jwtToken = emisorJwtUsuario.emitir(usuario.email(), usuario.rol(), usuario.nombre(), usuario.id());
-        agregarCookieSesion(response, jwtToken, 7 * 24 * 60 * 60, false);
+        iniciarSesion(response, usuario, false);
 
         return ResponseEntity.ok(toUserResponseDto(usuario));
     }
@@ -493,10 +500,8 @@ public class AuthController {
         }
 
         Usuario usuario = googleAuthService.getOrCreateUsuario(payload);
-        String jwtToken = emisorJwtUsuario.emitir(usuario.email(), usuario.rol(), usuario.nombre(), usuario.id());
-
         boolean esMock = googleLoginDto.getIdToken() != null && googleLoginDto.getIdToken().startsWith("mock-");
-        agregarCookieSesion(response, jwtToken, 7 * 24 * 60 * 60, esMock);
+        iniciarSesion(response, usuario, esMock);
 
         return ResponseEntity.ok(toUserResponseDto(usuario));
     }
@@ -633,13 +638,15 @@ public class AuthController {
     }
 
     @PostMapping("/mi-cuenta/password")
-    public ResponseEntity<?> cambiarPassword(@RequestBody CambiarPasswordDto dto, HttpServletRequest request) {
+    public ResponseEntity<?> cambiarPassword(@RequestBody CambiarPasswordDto dto, HttpServletRequest request,
+                                             HttpServletResponse response) {
         Usuario usuario = usuarioAutenticado(request);
         if (usuario == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
         try {
             accountService.cambiarPassword(usuario.email(), dto.getCurrentPassword(), dto.getNewPassword());
+            iniciarSesion(response, usuario, false);
             return ResponseEntity.ok("Contraseña actualizada correctamente.");
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
@@ -647,7 +654,8 @@ public class AuthController {
     }
 
     @PostMapping("/set-new-password")
-    public ResponseEntity<?> setNewPassword(@RequestBody SetNewPasswordDto dto, HttpServletRequest request) {
+    public ResponseEntity<?> setNewPassword(@RequestBody SetNewPasswordDto dto, HttpServletRequest request,
+                                            HttpServletResponse response) {
         Usuario usuario = usuarioAutenticado(request);
         if (usuario == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
@@ -662,6 +670,7 @@ public class AuthController {
                 .mustChangePassword(false)
                 .build();
         usuarios.actualizar(actualizado);
+        iniciarSesion(response, actualizado, false);
 
         return ResponseEntity.ok(toUserResponseDto(actualizado));
     }
@@ -686,7 +695,11 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(HttpServletResponse response) {
+    public ResponseEntity<?> logout(HttpServletRequest request, HttpServletResponse response) {
+        Usuario usuario = usuarioAutenticado(request);
+        if (usuario != null) {
+            usuarios.cerrarSesion(usuario.id());
+        }
         agregarCookieSesion(response, "", 0, false);
         return ResponseEntity.ok("Sesión cerrada");
     }

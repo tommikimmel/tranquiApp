@@ -136,7 +136,8 @@ public class VerificadorJwtUsuario {
             }
 
             String nombre = claims.get(JwtUsuario.CLAIM_NOMBRE, String.class);
-            return Optional.of(new UsuarioToken(email.trim(), rol.trim(), uid, nombre));
+            return Optional.of(new UsuarioToken(email.trim(), rol.trim(), uid, nombre,
+                    claims.get(JwtUsuario.CLAIM_SESION, String.class)));
         } catch (Exception e) {
             return Optional.empty();
         }
