@@ -15,6 +15,8 @@ public final class JwtUsuario {
     public static final String CLAIM_ROL = "rol";
     public static final String CLAIM_NOMBRE = "nombre";
     public static final String CLAIM_UID = "uid";
+    /** Id de la sesión (sesión única): el gateway lo compara con el vigente en identidad. */
+    public static final String CLAIM_SESION = "sid";
 
     public static final String ROL_ADMIN = "ADMIN";
     public static final String ROL_PSIQUIATRA = "PSIQUIATRA";

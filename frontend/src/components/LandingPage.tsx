@@ -10,6 +10,7 @@ import { useChat } from '../hooks/useChat'
 import { useAlert } from '../context/AlertContext'
 import { Client } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
+import { usePestanaBloqueada } from '../utils/pestanaUnica'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import CancelTurnoConfirmModal from './CancelTurnoConfirmModal'
 
@@ -798,9 +799,11 @@ export default function LandingPage({
 
 
 
+  const pestanaBloqueada = usePestanaBloqueada()
+
   // Patient WebSocket Live Notifications Handler
   useEffect(() => {
-    if (!currentUser || currentUser.rol !== 'PACIENTE') return
+    if (pestanaBloqueada || !currentUser || currentUser.rol !== 'PACIENTE') return
 
     const clients: Client[] = [];
 
@@ -849,7 +852,7 @@ export default function LandingPage({
     // fetch below, which used to toggle shortly after mount and tear the socket down mid-handshake
     // — the exact "WebSocket is closed before the connection is established" error in prod).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.id, currentUser?.rol])
+  }, [currentUser?.id, currentUser?.rol, pestanaBloqueada])
 
   useEffect(() => {
     setLoading(true)
@@ -1008,11 +1011,6 @@ export default function LandingPage({
   }, [availabilityDate])
 
   const handleBook = (pro: Professional) => {
-    if (!currentUser) {
-      showAlert("Para reservar un turno, debes iniciar sesión primero.", "warning")
-      onNavigateToDashboard()
-      return
-    }
     if (onBook) {
       onBook({
         id: pro.id,

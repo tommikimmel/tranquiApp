@@ -17,6 +17,10 @@ export function getBackendOrigin(): string {
 // por /ws-tranqui, que sigue siendo del monolito (y en la Fase 2, del servicio de chat).
 export const ENDPOINTS_AVISOS_EN_VIVO = ['/ws-tranqui', '/ws-notificaciones'] as const;
 
+// La cuenta entró en otro lado o cambió la contraseña: el gateway ya no acepta esta sesión y lo avisa con un encabezado.
+export const SESION_CERRADA = 'Tu sesión se cerró porque entraste desde otro lugar o cambió tu contraseña. Volvé a ingresar.';
+export const EVENTO_SESION_CERRADA = 'tranqui:sesion-cerrada';
+
 const API_BASE = `${getBackendOrigin()}/api`;
 
 export function sanitizeErrorMessage(errorText: string, status: number): string {
@@ -80,6 +84,11 @@ async function apiFetch(endpoint: string, options: RequestInit = {}) {
 
   const response = await fetch(url, options);
 
+  if (response.headers?.get('X-Sesion-Cerrada')) {
+    window.dispatchEvent(new Event(EVENTO_SESION_CERRADA));
+    if (!response.ok) throw new Error(SESION_CERRADA);
+  }
+
   if (response.status === 401) {
     // Redirect or handle unauthorized
     throw new Error('Unauthorized');
@@ -107,10 +116,11 @@ export const api = {
   // Public
   getMedicos: () => apiFetch('/medicos'),
   
-  getTurnosDisponibles: (medicoId: number | string, fecha: string, modalidad: 'PRESENCIAL' | 'ONLINE') =>
-    apiFetch(`/medicos/${medicoId}/turnos-disponibles?fecha=${fecha}&modalidad=${modalidad}`),
+  /** Los horarios libres de varios días seguidos en un solo pedido, por fecha. */
+  getHorariosPorDia: (medicoId: number | string, desde: string, dias: number, modalidad: 'PRESENCIAL' | 'ONLINE'): Promise<Record<string, string[]>> =>
+    apiFetch(`/medicos/${medicoId}/turnos-disponibles?fecha=${desde}&dias=${dias}&modalidad=${modalidad}`),
 
-  // Batched counterpart of getTurnosDisponibles — one request for every médicoId's slot count
+  // One request for every médicoId's slot count
   // instead of one request per professional (used by the homepage date filter). modalidad is
   // optional here — the homepage shows this badge before the patient picks presencial/online.
   getConteosDisponibilidad: (medicoIds: (number | string)[], fecha: string, modalidad?: 'PRESENCIAL' | 'ONLINE'): Promise<Record<string, number>> =>

@@ -33,6 +33,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -103,6 +104,12 @@ public class InternoIdentidadController {
         this.perfiles = perfiles;
         this.fichaPaciente = fichaPaciente;
         this.outboxPublisher = outboxPublisher;
+    }
+
+    /** Lo pregunta el gateway en cada pedido con sesión: ¿es la vigente de la cuenta? */
+    @GetMapping("/sesiones/{uid}")
+    public Map<String, Boolean> sesion(@PathVariable("uid") Long uid, @RequestParam("sesion") String sesion) {
+        return Map.of("vigente", usuarios.esSesionVigente(uid, sesion));
     }
 
     // ================================================================================

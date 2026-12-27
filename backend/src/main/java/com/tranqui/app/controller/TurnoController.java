@@ -29,6 +29,23 @@ public class TurnoController {
         return ResponseEntity.ok(turnoService.obtenerHorariosDisponibles(medicoId, fecha, modalidad));
     }
 
+    /** Varios días en un solo pedido (vuelta atrás de la Fase 6): la misma ruta que atiende el servicio de turnos. */
+    @GetMapping(value = "/medicos/{medicoId}/turnos-disponibles", params = "dias")
+    public ResponseEntity<java.util.Map<LocalDate, List<LocalTime>>> obtenerTurnosDisponiblesPorDia(
+            @PathVariable Long medicoId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+            @RequestParam int dias,
+            @RequestParam com.tranqui.app.model.Modalidad modalidad) {
+        if (dias < 1 || dias > 31) {
+            throw new IllegalArgumentException("La cantidad de días tiene que estar entre 1 y 31");
+        }
+        java.util.Map<LocalDate, List<LocalTime>> porDia = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < dias; i++) {
+            porDia.put(fecha.plusDays(i), turnoService.obtenerHorariosDisponibles(medicoId, fecha.plusDays(i), modalidad));
+        }
+        return ResponseEntity.ok(porDia);
+    }
+
     /**
      * Batched counterpart used by the public homepage's date filter: instead of one request per
      * visible professional, the frontend sends every médicoId once and gets back a count per id.

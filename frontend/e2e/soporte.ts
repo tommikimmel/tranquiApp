@@ -29,7 +29,7 @@ export async function auth(ctx: APIRequestContext, ruta: string, data: unknown) 
   }
 }
 
-const sesiones = new Map<string, APIRequestContext>()
+export const sesiones = new Map<string, APIRequestContext>()
 
 /** Una sesión por la API (cookie SESSION-TOKEN), una sola vez por cuenta en toda la corrida. */
 export async function sesion(email: string, password = CLAVE): Promise<APIRequestContext> {
@@ -99,6 +99,8 @@ export async function entrarConFormulario(page: Page, email: string, password = 
   await page.locator('#login-email').fill(email)
   await page.locator('#login-password').fill(password)
   await page.locator('form button[type="submit"]').first().click()
+  // Sesión única: entrar acá cierra la de la API; el próximo sesion() vuelve a entrar.
+  sesiones.delete(email)
   const terminos = page.getByRole('button', { name: 'Acepto y continúo' })
   if (await terminos.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false)) {
     await terminos.click()

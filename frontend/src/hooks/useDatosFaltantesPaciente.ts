@@ -48,13 +48,14 @@ export function validarDatos(datos: DatosPaciente, faltan: CampoFaltante[], hoy 
   return errores
 }
 
-export function useDatosFaltantesPaciente() {
+export function useDatosFaltantesPaciente(haySesion = true) {
   const [cuenta, setCuenta] = useState<Cuenta | null>(null)
   const [datos, setDatos] = useState<DatosPaciente>({
     apellido: '', sexo: '', fechaNacimiento: '', tipoDocumento: 'DNI', numeroDocumento: '',
   })
 
   useEffect(() => {
+    if (!haySesion) return
     let vivo = true
     api.getMiCuenta()
       .then((c: Cuenta) => {
@@ -65,7 +66,7 @@ export function useDatosFaltantesPaciente() {
       // Sin cuenta legible no se sabe qué falta: si falta algo, el backend rechaza la reserva y lo dice.
       .catch(() => {})
     return () => { vivo = false }
-  }, [])
+  }, [haySesion])
 
   // Se calcula sobre la cuenta tal como vino del servidor: lo que el paciente escribe acá no
   // hace desaparecer los campos mientras tipea.

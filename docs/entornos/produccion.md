@@ -236,6 +236,11 @@ claves del contrato): si algo no cumple, aborta sin insertar nada y lo dice en e
 **Siete días después del corte:** `JWT_HS256_ACEPTADO=false` en `/srv/tranqui/.env` y reiniciar gateway, servicios, identidad y
 monolito. Desde ahí solo valen los tokens RS256 (los HS256 ya vencieron: duran 7 días).
 
+**Sesión única (v2.2.0):** cada cuenta tiene una sola sesión; el login la reemplaza y el gateway se lo pregunta a identidad.
+Solo se controla con `TRANQUI_SERVICES_IDENTIDAD_URI` apuntando a identidad: con el login en el monolito (antes del corte o
+en la vuelta atrás) no se aplica. Identidad se actualiza antes que el gateway o a la vez: un gateway nuevo con una
+identidad vieja no deja entrar a nadie.
+
 **Vuelta atrás de la Fase 9** (en mantenimiento):
 
 1. `npm run mantenimiento -- on "Mantenimiento por actualización"`.

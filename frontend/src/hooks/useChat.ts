@@ -3,6 +3,7 @@ import { Client } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
 import { api, getBackendOrigin } from '../api/api'
 import { estaEnDemo } from '../demo/modoDemo'
+import { usePestanaBloqueada } from '../utils/pestanaUnica'
 
 export interface Message {
   id?: number
@@ -74,10 +75,12 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
     return () => { cancelled = true }
   }, [activeContactId])
 
+  const pestanaBloqueada = usePestanaBloqueada()
+
   // Connect to STOMP Broker
   useEffect(() => {
     // En la demo el chat no se conecta: los mensajes quedan en memoria (ver sendMessage).
-    if (estaEnDemo()) return
+    if (estaEnDemo() || pestanaBloqueada) return
     const socketUrl = `${getBackendOrigin()}/ws-tranqui`;
     const client = new Client({
       // Un SockJS nuevo en cada intento: con el mismo objeto, la reconexión (reconnectDelay) reusaba
@@ -150,7 +153,7 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
     return () => {
       client.deactivate()
     }
-  }, [])
+  }, [pestanaBloqueada])
 
   const sendMessage = useCallback((destId: number, content: string) => {
     if (estaEnDemo()) {

@@ -211,11 +211,13 @@ function StepSelect({
   onSelect,
   paymentStatus,
   errorMessage,
+  onIniciarSesion,
 }: {
   professional: Professional
   onSelect: (day: DayOption, slot: TimeSlot, patientData: PatientBookingData) => void
   paymentStatus: PaymentStatus
   errorMessage?: string | null
+  onIniciarSesion?: (registro: boolean) => void
 }) {
   const getCachedUserData = () => {
     try {
@@ -230,6 +232,8 @@ function StepSelect({
 
   const [days, setDays] = useState<DayOption[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorHorarios, setErrorHorarios] = useState(false)
+  const [intentoHorarios, setIntentoHorarios] = useState(0)
   const [selectedDayIdx, setSelectedDayIdx] = useState<number | null>(null)
   const currentDay = selectedDayIdx !== null ? days[selectedDayIdx] : null
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null)
@@ -259,7 +263,7 @@ function StepSelect({
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   // Lo que el registro simple no pidió (apellido, sexo, nacimiento, documento) se pide acá,
   // la primera vez que el paciente reserva con un profesional.
-  const datosPaciente = useDatosFaltantesPaciente()
+  const datosPaciente = useDatosFaltantesPaciente(!onIniciarSesion)
   const faltanDatos = datosPaciente.faltan.length > 0
   const erroresDatos = Object.values(datosPaciente.errores)
   const [guardandoDatos, setGuardandoDatos] = useState(false)
@@ -430,6 +434,7 @@ function StepSelect({
     }
     const fetchAvailability = async () => {
       setLoading(true)
+      setErrorHorarios(false)
       const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
       const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
       const targetTimeZone = 'America/Argentina/Cordoba'
@@ -480,16 +485,8 @@ function StepSelect({
       }
 
       try {
-        const results = await Promise.all(
-          datesToFetch.map(item =>
-            api.getTurnosDisponibles(professional.id, item.dateStr, modalidad)
-              .then(slots => ({ ...item, slots: slots || [] }))
-              .catch(err => {
-                console.error("Error fetching single day:", err)
-                return { ...item, slots: [] }
-              })
-          )
-        )
+        const porDia = await api.getHorariosPorDia(professional.id, datesToFetch[0].dateStr, datesToFetch.length, modalidad)
+        const results = datesToFetch.map(item => ({ ...item, slots: porDia[item.dateStr] || [] }))
 
         const formattedDays: DayOption[] = results.map(res => {
           let slots = res.slots.map((s: string) => ({
@@ -522,6 +519,8 @@ function StepSelect({
         setDays(formattedDays)
       } catch (err) {
         console.error("Error al obtener disponibilidad:", err)
+        setDays([])
+        setErrorHorarios(true)
       } finally {
         setLoading(false)
       }
@@ -529,7 +528,7 @@ function StepSelect({
 
     fetchAvailability()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [professional.id, modalidad, isDocumentOnly])
+  }, [professional.id, modalidad, isDocumentOnly, intentoHorarios])
 
   // A tariff's precioOnline/precioPresencial only override the base price when the médico
   // explicitly set one for the currently selected modalidad — mirrors the backend's
@@ -670,11 +669,7 @@ function StepSelect({
     )
   }
 
-  const proBio = professional.descripcionPerfil?.trim() || professional.experiencia?.trim() || (
-    professional.specialty.includes('Psiquiatra') || professional.specialty.includes('Psiquiatría')
-      ? "Más de 15 años acompañando tratamientos de ansiedad, depresión y trastornos del ánimo. Enfoque integral que combina farmacología con seguimiento cercano y comunicación clara con el paciente."
-      : "Psicólogo clínico con más de 12 años de trayectoria. Especializado en terapia cognitivo-conductual, tratamiento de ansiedad, ataques de pánico y desarrollo personal."
-  );
+  const proBio = professional.descripcionPerfil?.trim()
 
   const redes = professional.redesSociales;
   const hasRedes = !!(redes && (redes.instagram || redes.linkedin || redes.sitioWeb));
@@ -730,7 +725,7 @@ function StepSelect({
             </div>
             <div className="doc-spec">{professional.degree} · {professional.specialty}</div>
 
-            <p className="doc-bio">{proBio}</p>
+            {proBio && <p className="doc-bio">{proBio}</p>}
 
             {(professional.telefono || professional.emailContacto) && (
               <div className="doc-contacto">
@@ -832,7 +827,7 @@ function StepSelect({
 
 
 
-          {tipo === 'SOBRETUNO' && (
+          {tipo === 'SOBRETUNO' && !onIniciarSesion && (
             <div className="checkout-form__group">
               <label htmlFor="customTime" className="checkout-form__label">Sugerir horario personalizado (HH:MM) *</label>
               <input
@@ -857,7 +852,13 @@ function StepSelect({
 
           {!isDocumentOnly && (
           <div>
-            <div className="book-title sora"><span className="dot"></span>Elegí día y horario</div>
+            <div className="book-title sora"><span className="dot"></span>{onIniciarSesion ? 'Días y horarios disponibles' : 'Elegí día y horario'}</div>
+            {errorHorarios && (
+              <div className="checkout-alert checkout-alert--danger" role="alert">
+                <span>No pudimos cargar los horarios.</span>
+                <button type="button" className="checkout-reintentar" onClick={() => setIntentoHorarios(n => n + 1)}>Reintentar</button>
+              </div>
+            )}
             <div className="cal">
               <div className="cal-head">
                 <button
@@ -924,7 +925,9 @@ function StepSelect({
                 <span className="dot"></span>Horarios — {currentDay.label} {currentDay.sublabel}
               </div>
               <div className="slots">
-                {currentDay.slots.map((slot) => (
+                {currentDay.slots.map((slot) => onIniciarSesion ? (
+                  <span key={slot.time} className="slot slot--lectura">{slot.time}</span>
+                ) : (
                   <button
                     key={slot.time}
                     type="button"
@@ -1006,7 +1009,17 @@ function StepSelect({
               also accept isDocumentOnly on its own, same as `canPay` already does, or the whole
               "datos personales" + "Confirmar y pagar" section (and the Mercado Pago flow it
               triggers) never renders for them at all. */}
-          {(isDocumentOnly || ((selectedSlot || tipo === 'SOBRETUNO') && selectedDayIdx !== null)) && (
+          {onIniciarSesion && (
+            <div className="confirm">
+              <div className="checkout-alert checkout-alert--info checkout-sin-sesion__aviso">
+                Podés ver la disponibilidad sin cuenta. Para reservar, iniciá sesión.
+              </div>
+              <button type="button" className="pay" onClick={() => onIniciarSesion(false)}>Iniciar sesión para reservar</button>
+              <button type="button" className="checkout-sin-sesion__crear" onClick={() => onIniciarSesion(true)}>Crear cuenta</button>
+            </div>
+          )}
+
+          {!onIniciarSesion && (isDocumentOnly || ((selectedSlot || tipo === 'SOBRETUNO') && selectedDayIdx !== null)) && (
             <div className="tus-datos">
               <div className="book-title sora"><span className="dot"></span>Tus datos personales</div>
 
@@ -1683,10 +1696,13 @@ export default function CheckoutFlow({
   professional,
   onBack,
   onComplete,
+  onIniciarSesion,
 }: {
   professional: Professional
   onBack: () => void
   onComplete: () => void
+  /** Solo cuando no hay sesión: se ve la disponibilidad, pero no se puede reservar. */
+  onIniciarSesion?: (registro: boolean) => void
 }) {
   useDocumentTitle(`Reservar turno con ${professional.name} — Tranqui App`)
   const { showAlert } = useAlert()
@@ -1803,6 +1819,7 @@ export default function CheckoutFlow({
           onSelect={handleSelectSlot}
           paymentStatus={paymentStatus}
           errorMessage={errorMessage}
+          onIniciarSesion={onIniciarSesion}
         />
       )}
 

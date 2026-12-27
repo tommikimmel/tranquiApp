@@ -5691,6 +5691,11 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 /* Acciones rápidas: tarjetas grises sin borde. */
 
 /* Hoja de detalle (ficha del turno): ventana centrada; en el celular sube desde abajo. */
+.pestana-bloqueada { margin: auto; border: 0; color: var(--color-text-primary); }
+.pestana-bloqueada:not([open]) { display: none; }
+.pestana-bloqueada::backdrop { background: rgba(0, 0, 0, .5); }
+.pestana-bloqueada__titulo { margin: 0; font-size: var(--text-lg); font-weight: 700; }
+.pestana-bloqueada__texto { margin: 0 0 var(--space-2); font-size: var(--text-sm); color: var(--color-text-secondary); }
 .dialogo-fondo--hoja { z-index: 1100; }
 .hoja {
   width: min(560px, 100%);
@@ -5815,6 +5820,10 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .agenda-view-copy-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .agenda-view-copy-btn { min-height: 38px; padding: 0 var(--space-4); border: none; border-radius: var(--radius-full); background: var(--neutral-100); color: var(--neutral-800); font-size: var(--text-sm); font-weight: var(--font-weight-medium); }
 .agenda-view-copy-btn:hover { background: var(--neutral-200); border-color: transparent; }
+.agenda-view-horas { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--color-text-secondary); white-space: nowrap; }
+.agenda-view-horas select { min-height: 36px; padding: 0 var(--space-2); border: 1px solid var(--neutral-300); border-radius: var(--radius-md); background: var(--neutral-0); color: var(--color-text-primary); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.agenda-view-fuera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--tono-pendiente-bg); color: #7A4D00; font-size: var(--text-sm); }
+@media (max-width: 768px) { .agenda-view-horas select { min-height: 44px; font-size: 16px; } }
 .agenda-view-field--crece { flex: 1; margin-bottom: 0; }
 .agenda-view-agenda-corner,
 .agenda-view-agenda-daynames > div,

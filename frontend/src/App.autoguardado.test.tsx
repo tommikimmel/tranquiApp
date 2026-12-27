@@ -19,7 +19,7 @@ vi.mock('./api/api', () => {
   const mocks = new Proxy(respuestas, {
     get: (t, k: string) => (t[k] ??= vi.fn().mockResolvedValue([])),
   })
-  return { api: mocks, getBackendOrigin: () => '', ENDPOINTS_AVISOS_EN_VIVO: [] }
+  return { api: mocks, getBackendOrigin: () => '', ENDPOINTS_AVISOS_EN_VIVO: [], EVENTO_SESION_CERRADA: 'tranqui:sesion-cerrada', SESION_CERRADA: 'Tu sesión se cerró' }
 })
 const mock = vi.mocked(api)
 
@@ -47,6 +47,42 @@ describe('App: panel que no puede cargar', () => {
     await new Promise(r => setTimeout(r, 300))
     expect(mock.getMySubscription).toHaveBeenCalledTimes(1)
     expect(localStorage.getItem('tranqui_user')).toBeNull()
+  })
+})
+
+describe('App: sesión única', () => {
+  it('si la cuenta entró en otro lado, vuelve al login y dice por qué', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mock.getMe.mockResolvedValue({ id: 1, rol: 'PSIQUIATRA', nombre: 'Lucía', aceptoTerminos: true, terminosAceptados: true })
+    mock.getMySubscription.mockReset().mockImplementation(async () => {
+      window.dispatchEvent(new Event('tranqui:sesion-cerrada'))
+      throw new Error('Tu sesión se cerró')
+    })
+    localStorage.setItem('tranqui_user', JSON.stringify({ id: 1, rol: 'PSIQUIATRA' }))
+    render(<AlertProvider><MemoryRouter initialEntries={['/panel']}><App /></MemoryRouter></AlertProvider>)
+    expect(await screen.findAllByText('Tu sesión se cerró', {}, { timeout: 5000 })).toHaveLength(1)
+    expect(localStorage.getItem('tranqui_user')).toBeNull()
+  })
+})
+
+describe('App: sesión única con la pantalla quieta', () => {
+  it('se entera sola de que la cuenta entró en otro navegador', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mock.getMe.mockResolvedValue({ id: 9, rol: 'PACIENTE', nombre: 'Juana', aceptoTerminos: true, terminosAceptados: true })
+      render(<AlertProvider><MemoryRouter initialEntries={['/']}><App /></MemoryRouter></AlertProvider>)
+      await waitFor(() => expect(localStorage.getItem('tranqui_user')).not.toBeNull())
+      mock.getMe.mockImplementation(async () => {
+        window.dispatchEvent(new Event('tranqui:sesion-cerrada'))
+        throw new Error('Tu sesión se cerró')
+      })
+      await vi.advanceTimersByTimeAsync(5100)
+      expect(await screen.findByText('Tu sesión se cerró')).toBeInTheDocument()
+      expect(localStorage.getItem('tranqui_user')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

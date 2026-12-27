@@ -6,6 +6,22 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.2.0] - 2026-12-27
+
+### Agregado
+
+- **Una sola sesión por cuenta:** entrar en otro dispositivo cierra la sesión anterior y avisa por qué. Cerrar sesión y cambiar
+  o recuperar la contraseña también invalidan el acceso anterior. En producción empieza a funcionar cuando el login pase al
+  servicio de identidad (corte de la Fase 9).
+- **Agenda de 5 a 22 h:** antes iba de 7 a 21. El profesional elige qué horas ver y, si deja horarios disponibles afuera, se le avisa.
+- **Sin biografías inventadas:** si el profesional no cargó su descripción, la página de reserva ya no muestra un texto de relleno.
+- **Ver la disponibilidad sin cuenta:** sin iniciar sesión se abre el perfil del profesional con sus días y horarios. Para
+  reservar hay que entrar, y después se vuelve a ese profesional. El servidor ya no acepta reservas sin sesión (ver
+  `docs/specs/2026-12-26-reserva-sin-login.md`).
+- **Calendario de la reserva en un solo pedido:** carga más rápido y ya no aparece vacío al mirar varios profesionales seguidos.
+- **Una sola pestaña activa:** al abrir Tranqui en otra pestaña, la anterior se bloquea y se recupera con "Usar acá" (ver
+  `docs/specs/2026-12-26-sesion-unica.md`).
+
 ## [v2.1.0] - 2026-12-26
 
 ### Agregado
