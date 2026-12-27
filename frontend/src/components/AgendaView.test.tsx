@@ -29,7 +29,7 @@ function renderAgenda(props?: Partial<React.ComponentProps<typeof AgendaView>>) 
 }
 
 // With duracionTurno=60 and intervaloTurno=0, candidate starts are every full hour from
-// 05:00 to 21:00 inclusive (21:00 + 60min = 22:00, the grid's end) — see AgendaModalidadGrid's
+// 05:00 to 22:00 inclusive (22:00 + 60min = 23:00, the grid's end) — see AgendaModalidadGrid's
 // computeCandidateStarts. This makes the expected DTOs easy to reason about by hand.
 function slotButton(day: string, time: string) {
   return screen.getByRole('button', { name: new RegExp(`horario ${time} de ${day}`) })
@@ -44,8 +44,9 @@ describe('AgendaView / AgendaModalidadGrid — bookable slot grid', () => {
   it('por defecto va de 5 a 22 h', () => {
     renderAgenda()
     expect(slotButton('Lunes', '05:00')).toBeInTheDocument()
-    expect(slotButton('Lunes', '21:00')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /horario 22:00/ })).not.toBeInTheDocument()
+    expect(slotButton('Lunes', '22:00')).toBeInTheDocument()
+    expect(screen.getAllByText('22:00', { selector: '.agenda-view-agenda-hour-label' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /horario 23:00/ })).not.toBeInTheDocument()
   })
 
   it('se elige qué horas ver, se recuerda, y los horarios que quedan afuera se avisan y no se pierden al guardar', async () => {
@@ -56,7 +57,8 @@ describe('AgendaView / AgendaModalidadGrid — bookable slot grid', () => {
     await user.selectOptions(screen.getByLabelText('Ver desde'), '08:00')
     await user.selectOptions(screen.getByLabelText('Ver hasta'), '18:00')
     expect(screen.queryByRole('button', { name: /horario 07:00/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /horario 18:00/ })).not.toBeInTheDocument()
+    expect(slotButton('Lunes', '18:00')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /horario 19:00/ })).not.toBeInTheDocument()
     expect(screen.getByText(/Hay 1 horario disponible que no estás viendo/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Guardar cambios/ }))

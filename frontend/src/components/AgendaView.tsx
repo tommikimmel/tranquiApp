@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useAlert } from '../context/AlertContext'
 import { Icon } from './Icon'
 
-// La agenda va de 5 a 22 h; el profesional puede achicar lo que ve (se recuerda en este navegador).
+// La agenda va de 5 a 22 h, con la fila de las 22 incluida (termina a las 23); el profesional puede achicar lo que ve (se recuerda en este navegador).
 const HORA_MINIMA = 5
 const HORA_MAXIMA = 22
 // Los turnos se cuentan desde las 7 hacia los dos lados: con otro origen, los horarios ya guardados dejarían de coincidir y se perderían.
@@ -70,15 +70,15 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
 
   // ── Bookable-slot grid geometry ──────────────────────────────────────────
   // The grid shows `horas` (05:00–22:00 by default). Candidate slot start times always cover the
-  // whole 05:00–22:00 window, whatever is visible, anchored to HORA_ANCLA and stepped by
+  // whole window, 22:00 row included, whatever is visible, anchored to HORA_ANCLA and stepped by
   // duracionTurno+intervaloTurno ("paso") — this is the actual set of times a médico can
   // toggle on/off, so it reflows whenever either setting changes.
   const GRID_START_HOUR = horas.desde
-  const GRID_END_HOUR = horas.hasta
+  const GRID_END_HOUR = horas.hasta + 1 // la última hora elegida también se ve
   const GRID_MINUTES = (GRID_END_HOUR - GRID_START_HOUR) * 60
   // Posiciones en % para que la grilla se adapte al alto disponible; el mínimo deja leer la hora de cada turno.
   const enPorcentaje = (mins: number) => `${(mins / GRID_MINUTES) * 100}%`
-  const altoMinimo = `${Math.ceil((GRID_MINUTES / duracionTurno) * 18)}px`
+  const altoMinimo = `${Math.ceil((GRID_MINUTES / duracionTurno) * 15)}px`
   const gridHours = Array.from({ length: GRID_END_HOUR - GRID_START_HOUR }, (_, i) => GRID_START_HOUR + i)
 
   const computeCandidateStarts = (dur: number, interval: number): string[] => {
@@ -87,7 +87,7 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
     if (step > 0) {
       let cursor = HORA_ANCLA * 60
       while (cursor - step >= HORA_MINIMA * 60) cursor -= step
-      const limit = HORA_MAXIMA * 60
+      const limit = (HORA_MAXIMA + 1) * 60
       while (cursor + dur <= limit) {
         starts.push(toTimeStr(cursor))
         cursor += step
