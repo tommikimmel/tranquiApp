@@ -141,6 +141,14 @@ describe('CheckoutFlow', () => {
       expect(screen.getByLabelText('Instagram')).toBeInTheDocument()
       expect(screen.getByLabelText('LinkedIn')).toBeInTheDocument()
     })
+
+    it('sin descripción cargada no inventa una biografía ni muestra la experiencia en crudo', async () => {
+      const experiencia = JSON.stringify([{ id: '1', nombreLugar: 'Hospital X', desde: '2015', hasta: '2020', descripcion: 'Guardia' }])
+      const { container } = render(<CheckoutFlow professional={baseProfessional({ experiencia })} onBack={vi.fn()} onComplete={vi.fn()} />)
+      await waitForCalendarLoaded()
+      expect(container.querySelector('.doc-bio')).not.toBeInTheDocument()
+      expect(screen.getByText('Hospital X')).toBeInTheDocument()
+    })
   })
 
   describe('StepSelect — modalidad and obra social branching', () => {

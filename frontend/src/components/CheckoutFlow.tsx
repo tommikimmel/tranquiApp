@@ -672,11 +672,7 @@ function StepSelect({
     )
   }
 
-  const proBio = professional.descripcionPerfil?.trim() || professional.experiencia?.trim() || (
-    professional.specialty.includes('Psiquiatra') || professional.specialty.includes('Psiquiatría')
-      ? "Más de 15 años acompañando tratamientos de ansiedad, depresión y trastornos del ánimo. Enfoque integral que combina farmacología con seguimiento cercano y comunicación clara con el paciente."
-      : "Psicólogo clínico con más de 12 años de trayectoria. Especializado en terapia cognitivo-conductual, tratamiento de ansiedad, ataques de pánico y desarrollo personal."
-  );
+  const proBio = professional.descripcionPerfil?.trim()
 
   const redes = professional.redesSociales;
   const hasRedes = !!(redes && (redes.instagram || redes.linkedin || redes.sitioWeb));
@@ -732,7 +728,7 @@ function StepSelect({
             </div>
             <div className="doc-spec">{professional.degree} · {professional.specialty}</div>
 
-            <p className="doc-bio">{proBio}</p>
+            {proBio && <p className="doc-bio">{proBio}</p>}
 
             {(professional.telefono || professional.emailContacto) && (
               <div className="doc-contacto">
