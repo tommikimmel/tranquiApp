@@ -2,6 +2,26 @@ import React, { useState, useEffect } from 'react'
 import { useAlert } from '../context/AlertContext'
 import { Icon } from './Icon'
 
+// La agenda va de 5 a 22 h; el profesional puede achicar lo que ve (se recuerda en este navegador).
+const HORA_MINIMA = 5
+const HORA_MAXIMA = 22
+// Los turnos se cuentan desde las 7 hacia los dos lados: con otro origen, los horarios ya guardados dejarían de coincidir y se perderían.
+const HORA_ANCLA = 7
+const MINIMO_HORAS_VISIBLES = 2
+type HorasVisibles = { desde: number; hasta: number }
+const TODAS_LAS_HORAS: HorasVisibles = { desde: HORA_MINIMA, hasta: HORA_MAXIMA }
+const enHora = (h: number) => `${String(h).padStart(2, '0')}:00`
+const rango = (desde: number, hasta: number) => Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i)
+
+function leerHorasVisibles(clave: string): HorasVisibles {
+  try {
+    const { desde, hasta } = JSON.parse(localStorage.getItem(clave) || '{}')
+    const valido = Number.isInteger(desde) && Number.isInteger(hasta) && desde >= HORA_MINIMA && hasta <= HORA_MAXIMA && hasta - desde >= MINIMO_HORAS_VISIBLES
+    if (valido) return { desde, hasta }
+  } catch { /* sin preferencia legible, se ve todo */ }
+  return TODAS_LAS_HORAS
+}
+
 type AgendaModalidadGridHandle = {
   getDtos: () => any[]
   hasSlots: () => boolean
@@ -17,10 +37,12 @@ type AgendaModalidadGridHandle = {
 // cambios" button and "copiar de la otra agenda" action can reach into whichever grid(s) are
 // mounted without lifting all of selectedSlots up.
 const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
-  { initialAvailability, duracionTurno, intervaloTurno }: {
+  { initialAvailability, duracionTurno, intervaloTurno, horas, onCambiarHoras }: {
     initialAvailability: any[]
     duracionTurno: number
     intervaloTurno: number
+    horas: HorasVisibles
+    onCambiarHoras: (horas: HorasVisibles) => void
   },
   ref: React.Ref<AgendaModalidadGridHandle>
 ) {
@@ -47,12 +69,12 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
   const toTimeStr = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
 
   // ── Bookable-slot grid geometry ──────────────────────────────────────────
-  // The grid spans a fixed 07:00–21:00 window, generous enough for virtually any clinical
-  // schedule. Candidate slot start times are anchored to GRID_START_HOUR and stepped by
+  // The grid shows `horas` (05:00–22:00 by default). Candidate slot start times always cover the
+  // whole 05:00–22:00 window, whatever is visible, anchored to HORA_ANCLA and stepped by
   // duracionTurno+intervaloTurno ("paso") — this is the actual set of times a médico can
   // toggle on/off, so it reflows whenever either setting changes.
-  const GRID_START_HOUR = 7
-  const GRID_END_HOUR = 21
+  const GRID_START_HOUR = horas.desde
+  const GRID_END_HOUR = horas.hasta
   const GRID_MINUTES = (GRID_END_HOUR - GRID_START_HOUR) * 60
   // Posiciones en % para que la grilla se adapte al alto disponible; el mínimo deja leer la hora de cada turno.
   const enPorcentaje = (mins: number) => `${(mins / GRID_MINUTES) * 100}%`
@@ -63,8 +85,9 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
     const starts: string[] = []
     const step = dur + interval
     if (step > 0) {
-      let cursor = GRID_START_HOUR * 60
-      const limit = GRID_END_HOUR * 60
+      let cursor = HORA_ANCLA * 60
+      while (cursor - step >= HORA_MINIMA * 60) cursor -= step
+      const limit = HORA_MAXIMA * 60
       while (cursor + dur <= limit) {
         starts.push(toTimeStr(cursor))
         cursor += step
@@ -74,6 +97,7 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
   }
 
   const candidateStarts = computeCandidateStarts(duracionTurno, intervaloTurno)
+  const esVisible = (inicio: string) => toMinutes(inicio) >= GRID_START_HOUR * 60 && toMinutes(inicio) + duracionTurno <= GRID_END_HOUR * 60
 
   // Collapses a day's individually-toggled slots (picked from `candidates`, each `dur` minutes
   // long) back into contiguous { start, end } ranges — the inverse of slotsFromRanges below.
@@ -190,6 +214,9 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
   // Lun→Vie order) that already has a schedule defined, defaulting to Lunes.
   const copySourceDay = weekdays.find((d) => (selectedSlots[d.num]?.size || 0) > 0) || weekdays[0]
 
+  // Achicar la vista no borra horarios: los que quedan afuera se siguen ofreciendo, así que se avisa.
+  const fueraDeVista = weekdays.reduce((n, d) => n + [...(selectedSlots[d.num] || [])].filter((s) => !esVisible(s)).length, 0)
+
   React.useImperativeHandle(ref, () => ({
     getDtos: () => {
       const dtos: any[] = []
@@ -215,6 +242,16 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
       <div className="agenda-view-preview">
         <div className="agenda-view-preview-head">
           <div className="agenda-view-preview-title">Horarios reservables</div>
+          <div className="agenda-view-horas" role="group" aria-label="Horas que se ven en la agenda">
+            <span>Ver de</span>
+            <select aria-label="Ver desde" value={horas.desde} onChange={(e) => onCambiarHoras({ ...horas, desde: Number(e.target.value) })}>
+              {rango(HORA_MINIMA, horas.hasta - MINIMO_HORAS_VISIBLES).map((h) => <option key={h} value={h}>{enHora(h)}</option>)}
+            </select>
+            <span>a</span>
+            <select aria-label="Ver hasta" value={horas.hasta} onChange={(e) => onCambiarHoras({ ...horas, hasta: Number(e.target.value) })}>
+              {rango(horas.desde + MINIMO_HORAS_VISIBLES, HORA_MAXIMA).map((h) => <option key={h} value={h}>{enHora(h)}</option>)}
+            </select>
+          </div>
           {copySourceDay && (selectedSlots[copySourceDay.num]?.size || 0) > 0 && (
             <button type="button" className="agenda-view-copy-btn" onClick={() => copySlotsToAllDays(copySourceDay.num)}>
               Copiar horario de {copySourceDay.name} a todos los días
@@ -229,6 +266,12 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
             </span>
           </div>
         </div>
+        {fueraDeVista > 0 && (
+          <div className="agenda-view-fuera" role="status">
+            <span>{fueraDeVista === 1 ? 'Hay 1 horario disponible que no estás viendo.' : `Hay ${fueraDeVista} horarios disponibles que no estás viendo.`} Se siguen ofreciendo a los pacientes.</span>
+            <button type="button" className="agenda-view-copy-btn" onClick={() => onCambiarHoras(TODAS_LAS_HORAS)}>Ver todo el día</button>
+          </div>
+        )}
         <div className="agenda-view-agenda">
           <div className="agenda-view-agenda-headrow">
             <div className="agenda-view-agenda-corner" />
@@ -240,7 +283,7 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
             <div className="agenda-view-agenda-hours">
               {gridHours.map((h) => (
                 <div key={h} className="agenda-view-agenda-hour-label" style={{ top: enPorcentaje((h - GRID_START_HOUR) * 60) }}>
-                  {String(h).padStart(2, '0')}:00
+                  {enHora(h)}
                 </div>
               ))}
             </div>
@@ -253,7 +296,7 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
                     className="agenda-view-agenda-day-col"
                     style={{ backgroundSize: `100% ${enPorcentaje(60)}` }}
                   >
-                    {candidateStarts.map((slotStart) => {
+                    {candidateStarts.filter(esVisible).map((slotStart) => {
                       const isSelected = daySet.has(slotStart)
                       return (
                         <button
@@ -303,6 +346,14 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
   const [duracionTurno, setDuracionTurno] = useState(medicoInfo?.duracionTurnoMinutos ?? 45)
   const [intervaloTurno, setIntervaloTurno] = useState(medicoInfo?.intervaloEntreTurnosMinutos ?? 0)
   const [activeModalidad, setActiveModalidad] = useState<'PRESENCIAL' | 'ONLINE'>(ofrecePresencial ? 'PRESENCIAL' : 'ONLINE')
+
+  // shortcut: la preferencia vive en el navegador; si la quieren igual en todos sus equipos, guardarla en el perfil.
+  const claveHoras = `tranqui_agenda_horas_${medicoInfo?.id ?? ''}`
+  const [horas, setHoras] = useState(() => leerHorasVisibles(claveHoras))
+  const cambiarHoras = (nuevas: HorasVisibles) => {
+    setHoras(nuevas)
+    try { localStorage.setItem(claveHoras, JSON.stringify(nuevas)) } catch { /* sin almacenamiento, vale hasta recargar */ }
+  }
 
   const presencialGridRef = React.useRef<AgendaModalidadGridHandle>(null)
   const onlineGridRef = React.useRef<AgendaModalidadGridHandle>(null)
@@ -473,6 +524,8 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
               initialAvailability={initialAvailabilityPresencial}
               duracionTurno={duracionTurno}
               intervaloTurno={intervaloTurno}
+              horas={horas}
+              onCambiarHoras={cambiarHoras}
             />
           </div>
         )}
@@ -483,6 +536,8 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
               initialAvailability={initialAvailabilityOnline}
               duracionTurno={duracionTurno}
               intervaloTurno={intervaloTurno}
+              horas={horas}
+              onCambiarHoras={cambiarHoras}
             />
           </div>
         )}
