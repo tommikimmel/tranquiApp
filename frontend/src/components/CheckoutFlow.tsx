@@ -232,6 +232,8 @@ function StepSelect({
 
   const [days, setDays] = useState<DayOption[]>([])
   const [loading, setLoading] = useState(true)
+  const [errorHorarios, setErrorHorarios] = useState(false)
+  const [intentoHorarios, setIntentoHorarios] = useState(0)
   const [selectedDayIdx, setSelectedDayIdx] = useState<number | null>(null)
   const currentDay = selectedDayIdx !== null ? days[selectedDayIdx] : null
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null)
@@ -432,6 +434,7 @@ function StepSelect({
     }
     const fetchAvailability = async () => {
       setLoading(true)
+      setErrorHorarios(false)
       const weekdays = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
       const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
       const targetTimeZone = 'America/Argentina/Cordoba'
@@ -482,16 +485,8 @@ function StepSelect({
       }
 
       try {
-        const results = await Promise.all(
-          datesToFetch.map(item =>
-            api.getTurnosDisponibles(professional.id, item.dateStr, modalidad)
-              .then(slots => ({ ...item, slots: slots || [] }))
-              .catch(err => {
-                console.error("Error fetching single day:", err)
-                return { ...item, slots: [] }
-              })
-          )
-        )
+        const porDia = await api.getHorariosPorDia(professional.id, datesToFetch[0].dateStr, datesToFetch.length, modalidad)
+        const results = datesToFetch.map(item => ({ ...item, slots: porDia[item.dateStr] || [] }))
 
         const formattedDays: DayOption[] = results.map(res => {
           let slots = res.slots.map((s: string) => ({
@@ -524,6 +519,8 @@ function StepSelect({
         setDays(formattedDays)
       } catch (err) {
         console.error("Error al obtener disponibilidad:", err)
+        setDays([])
+        setErrorHorarios(true)
       } finally {
         setLoading(false)
       }
@@ -531,7 +528,7 @@ function StepSelect({
 
     fetchAvailability()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [professional.id, modalidad, isDocumentOnly])
+  }, [professional.id, modalidad, isDocumentOnly, intentoHorarios])
 
   // A tariff's precioOnline/precioPresencial only override the base price when the médico
   // explicitly set one for the currently selected modalidad — mirrors the backend's
@@ -856,6 +853,12 @@ function StepSelect({
           {!isDocumentOnly && (
           <div>
             <div className="book-title sora"><span className="dot"></span>{onIniciarSesion ? 'Días y horarios disponibles' : 'Elegí día y horario'}</div>
+            {errorHorarios && (
+              <div className="checkout-alert checkout-alert--danger" role="alert">
+                <span>No pudimos cargar los horarios.</span>
+                <button type="button" className="checkout-reintentar" onClick={() => setIntentoHorarios(n => n + 1)}>Reintentar</button>
+              </div>
+            )}
             <div className="cal">
               <div className="cal-head">
                 <button

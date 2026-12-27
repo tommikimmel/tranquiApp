@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Los horarios libres de un profesional: {@code TurnoService#obtenerHorariosDisponibles} y
@@ -35,6 +36,7 @@ public class Horarios {
     static final int DURACION_POR_DEFECTO = 45;
     // La misma caché corta que tenía el monolito para los horarios ocupados de Google (CacheConfig).
     private static final long CACHE_MS = 90_000;
+    private static final int MAXIMO_DIAS = 31;
 
     private record EnCache(long hasta, List<ClienteInterno.Intervalo> intervalos) {}
 
@@ -50,6 +52,25 @@ public class Horarios {
     }
 
     public List<LocalTime> disponibles(Long medicoId, LocalDate fecha, String modalidad) {
+        return disponibles(medicoId, fecha, modalidad, new AtomicBoolean());
+    }
+
+    /** Los horarios libres de varios días seguidos, para el calendario de la reserva. */
+    public Map<LocalDate, List<LocalTime>> disponiblesPorDia(Long medicoId, LocalDate desde, int dias, String modalidad) {
+        if (dias < 1 || dias > MAXIMO_DIAS) {
+            throw new IllegalArgumentException("La cantidad de días tiene que estar entre 1 y " + MAXIMO_DIAS);
+        }
+        // Con el calendario caído se intenta una sola vez: esperar cada día haría vencer el pedido. Al reservar se revalida.
+        AtomicBoolean calendarioCaido = new AtomicBoolean();
+        Map<LocalDate, List<LocalTime>> porDia = new LinkedHashMap<>();
+        for (int i = 0; i < dias; i++) {
+            LocalDate fecha = desde.plusDays(i);
+            porDia.put(fecha, disponibles(medicoId, fecha, modalidad, calendarioCaido));
+        }
+        return porDia;
+    }
+
+    private List<LocalTime> disponibles(Long medicoId, LocalDate fecha, String modalidad, AtomicBoolean calendarioCaido) {
         List<Franja> disponibilidad = profesionales.franjas(medicoId, modalidad);
         // Los turnos del día sin filtrar por modalidad a propósito: un profesional no puede estar en dos
         // consultas a la vez, así que un turno presencial también bloquea ese horario online (y al revés).
@@ -69,12 +90,12 @@ public class Horarios {
         int duracion = agenda != null && agenda.duracionTurnoMinutos() != null ? agenda.duracionTurnoMinutos() : DURACION_POR_DEFECTO;
         int intervalo = agenda != null && agenda.intervaloEntreTurnosMinutos() != null ? agenda.intervaloEntreTurnosMinutos() : 0;
         List<LocalTime> locales = bloques(disponibilidad, existentes, fecha, duracion, intervalo);
-        if (agenda == null) {
+        if (agenda == null || locales.isEmpty()) {
             return locales;
         }
 
         // Los horarios ocupados del Google Calendar del profesional (sus eventos propios, no turnos).
-        List<ClienteInterno.Intervalo> ocupadosGoogle = ocupados(medicoId, fecha);
+        List<ClienteInterno.Intervalo> ocupadosGoogle = ocupados(medicoId, fecha, calendarioCaido);
         if (ocupadosGoogle.isEmpty()) {
             return locales;
         }
@@ -154,12 +175,15 @@ public class Horarios {
         return bloques;
     }
 
-    private List<ClienteInterno.Intervalo> ocupados(Long medicoId, LocalDate fecha) {
+    private List<ClienteInterno.Intervalo> ocupados(Long medicoId, LocalDate fecha, AtomicBoolean calendarioCaido) {
         String clave = medicoId + "-" + fecha;
         long ahora = System.currentTimeMillis();
         EnCache guardado = ocupados.get(clave);
         if (guardado != null && guardado.hasta() > ahora) {
             return guardado.intervalos();
+        }
+        if (calendarioCaido.get()) {
+            return Collections.emptyList();
         }
         try {
             List<ClienteInterno.Intervalo> intervalos = interno.ocupados(medicoId, fecha);
@@ -167,6 +191,7 @@ public class Horarios {
             ocupados.put(clave, new EnCache(ahora + CACHE_MS, intervalos));
             return intervalos;
         } catch (RuntimeException e) {
+            calendarioCaido.set(true);
             // Como el monolito: si el calendario no responde, la agenda se ofrece sin ese filtro.
             log.warn("El calendario no respondió los horarios ocupados del profesional {} el {}: {}", medicoId, fecha, e.getMessage());
             return Collections.emptyList();

@@ -48,6 +48,19 @@ class TurnoControllerTest {
     }
 
     @Test
+    void variosDiasEnUnPedido_sinSesion() throws Exception {
+        when(turnoService.obtenerHorariosDisponibles(eq(1L), any(LocalDate.class), eq(Modalidad.ONLINE)))
+                .thenReturn(java.util.List.of(java.time.LocalTime.of(9, 0)));
+
+        mockMvc.perform(get("/api/medicos/1/turnos-disponibles").param("fecha", "2026-07-02").param("dias", "31").param("modalidad", "ONLINE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(31))
+                .andExpect(jsonPath("$['2026-08-01'][0]").value("09:00:00"));
+        mockMvc.perform(get("/api/medicos/1/turnos-disponibles").param("fecha", "2026-07-02").param("dias", "400").param("modalidad", "ONLINE"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     @WithMockUser(username = "paciente@test.com", roles = "PACIENTE")
     void testReservarTurno() throws Exception {
         TurnoResponseDto res = TurnoResponseDto.builder().turnoId(1L).estado("PENDIENTE_PAGO").build();

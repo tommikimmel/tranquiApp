@@ -239,6 +239,11 @@ class TurnosIntegracionTest {
         assertThat(libres.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(libres.getBody()).isEqualTo("[\"09:00:00\",\"09:45:00\",\"10:30:00\",\"11:15:00\"]");
 
+        JsonNode porDia = mapper.readTree(pedir(HttpMethod.GET, "/api/medicos/" + MEDICO + "/turnos-disponibles?fecha=" + fecha
+                + "&dias=31&modalidad=ONLINE", null, null).getBody());
+        assertThat(porDia.size()).isEqualTo(31);
+        assertThat(porDia.get(fecha.toString()).toString()).isEqualTo(libres.getBody());
+
         ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), reserva(fecha, "09:45"));
 
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);

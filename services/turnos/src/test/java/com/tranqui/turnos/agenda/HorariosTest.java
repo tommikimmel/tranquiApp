@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -95,6 +96,24 @@ class HorariosTest {
     void calendarioCaido_ofreceLaAgendaSinFiltro() {
         when(interno.ocupados(2L, FECHA)).thenThrow(new IllegalStateException("caído"));
         assertThat(horarios.disponibles(2L, FECHA, "ONLINE")).hasSize(3);
+    }
+
+    @Test
+    void variosDias_enUnSoloPedidoYConElCalendarioCaidoNoInsiste() {
+        when(turnos.delDia(eq(2L), any())).thenReturn(List.of());
+        when(turnos.delDia(2L, FECHA)).thenReturn(List.of(turno(Turno.CONFIRMADO, LocalTime.of(9, 0), true, null)));
+        when(interno.ocupados(eq(2L), any())).thenThrow(new IllegalStateException("caído"));
+
+        Map<LocalDate, List<LocalTime>> dias = horarios.disponiblesPorDia(2L, FECHA, 31, "ONLINE");
+
+        assertThat(dias).hasSize(31).containsEntry(FECHA.plusDays(1), List.of());
+        assertThat(dias.get(FECHA)).containsExactly(LocalTime.of(10, 0), LocalTime.of(11, 0));
+        assertThat(dias.get(FECHA.plusWeeks(1))).hasSize(3);
+        verify(interno, times(1)).ocupados(any(), any());
+
+        for (int invalido : new int[]{0, 32}) {
+            assertThatThrownBy(() -> horarios.disponiblesPorDia(2L, FECHA, invalido, "ONLINE")).isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test

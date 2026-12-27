@@ -23,7 +23,7 @@ it('sin sesión se ve la disponibilidad pero no se reserva; al entrar vuelve al 
   localStorage.clear()
   mock.getMe.mockRejectedValue(new Error('Unauthorized'))
   mock.getMedicos.mockResolvedValue([{ id: 2, name: 'Dra. Ana Pérez', degree: 'Médica', specialty: 'Psiquiatría', matricula: 'MP1', price: 20000, ofreceOnline: true }])
-  mock.getTurnosDisponibles.mockResolvedValue(['23:59:00'])
+  mock.getHorariosPorDia.mockImplementation(async (_id, desde) => ({ [desde]: ['23:59:00'] }))
   mock.getMiCuenta.mockResolvedValue({ email: 'pac@test.com', apellido: 'Gómez', sexo: 'F', fechaNacimiento: '1990-01-01', tipoDocumento: 'DNI', numeroDocumento: '30111222' })
 
   const { container } = render(<AlertProvider><MemoryRouter initialEntries={['/reserva/ana-perez']}><App /></MemoryRouter></AlertProvider>)

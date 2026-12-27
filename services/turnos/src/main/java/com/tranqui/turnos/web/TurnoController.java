@@ -68,6 +68,13 @@ public class TurnoController {
         return horarios.disponibles(medicoId, fecha, modalidad(modalidad));
     }
 
+    /** Varios días en un solo pedido, por fecha: el calendario de la reserva muestra 31. */
+    @GetMapping(value = "/medicos/{medicoId}/turnos-disponibles", params = "dias")
+    public Map<LocalDate, List<LocalTime>> turnosDisponiblesPorDia(@PathVariable("medicoId") Long medicoId, @RequestParam("fecha") LocalDate fecha,
+                                                                   @RequestParam("dias") int dias, @RequestParam("modalidad") String modalidad) {
+        return horarios.disponiblesPorDia(medicoId, fecha, dias, modalidad(modalidad));
+    }
+
     /** El conteo de la home: sin modalidad, la unión de las que ofrece cada profesional. */
     @GetMapping("/medicos/turnos-disponibles-conteo")
     public Map<Long, Integer> conteos(@RequestParam("medicoIds") List<Long> medicoIds, @RequestParam("fecha") LocalDate fecha,

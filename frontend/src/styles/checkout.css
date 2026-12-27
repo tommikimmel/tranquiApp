@@ -462,6 +462,7 @@ select.checkout-form__input { appearance: none; -webkit-appearance: none; paddin
 .pay:active:not(:disabled) { transform: scale(0.98); }
 .pay:disabled { background: var(--neutral-300); cursor: not-allowed; }
 
+.checkout-reintentar { margin-left: auto; color: inherit; font-weight: var(--font-weight-semi); text-decoration: underline; }
 .checkout-sin-sesion__aviso { margin-top: var(--space-3); margin-bottom: var(--space-3); }
 .checkout-sin-sesion__crear { min-height: 44px; margin-top: var(--space-2); color: var(--color-primary); font-size: var(--text-sm); font-weight: var(--font-weight-semi); }
 

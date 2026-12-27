@@ -15,6 +15,7 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 - **Ver la disponibilidad sin cuenta:** sin iniciar sesión se abre el perfil del profesional con sus días y horarios. Para
   reservar hay que entrar, y después se vuelve a ese profesional. El servidor ya no acepta reservas sin sesión (ver
   `docs/specs/2026-12-26-reserva-sin-login.md`).
+- **Calendario de la reserva en un solo pedido:** carga más rápido y ya no aparece vacío al mirar varios profesionales seguidos.
 - **Una sola pestaña activa:** al abrir Tranqui en otra pestaña, la anterior se bloquea y se recupera con "Usar acá" (ver
   `docs/specs/2026-12-26-sesion-unica.md`).
 

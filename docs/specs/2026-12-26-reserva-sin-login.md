@@ -24,6 +24,10 @@ Los horarios ya son públicos en el servidor. También lo es `/api/turnos/reserv
 
 Descartado: completar la reserva y pedir la sesión recién al pagar.
 
+- **Un solo pedido de horarios:** el calendario pedía 31 días por separado y el gateway corta a los 60 pedidos seguidos, así que al abrir
+  varios profesionales aparecía vacío. Ahora la misma ruta acepta `dias` (1 a 31) y responde los horarios por fecha. Si falla, la
+  pantalla lo dice y deja reintentar en lugar de mostrar que no hay turnos.
+
 ## Criterios de aceptación
 
 - [x] Sin sesión, desde el buscador y por link directo, se ven los días y horarios.
@@ -36,4 +40,5 @@ Sin migraciones. Turnos y frontend salen juntos.
 
 ## Resultado (completar al cerrar)
 
-Implementado con tests y probado en el navegador con el stack local. Cada visita pide 31 días y el gateway corta a los 60 pedidos seguidos (120 por minuto): los pedidos repetidos ahora se comparten, pero abrir varios profesionales muy rápido todavía puede mostrar el calendario vacío.
+Implementado con tests. La vista sin sesión y la vuelta del login se probaron con el stack local; el pedido único de horarios, en el
+navegador con la API simulada y en los tests de turnos y del monolito.
