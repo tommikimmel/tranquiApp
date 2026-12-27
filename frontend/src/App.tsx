@@ -185,6 +185,22 @@ export default function App() {
     return () => window.removeEventListener(EVENTO_SESION_CERRADA, alCerrarse)
   }, [navigate, showAlert])
 
+  // Si la cuenta entra en otro navegador, esta pantalla se cierra aunque nadie la toque: la respuesta dispara el evento de arriba.
+  const controlaSesion = !!currentUser && !estaEnDemo() && !pestanaBloqueada
+  useEffect(() => {
+    if (!controlaSesion) return
+    const verificar = () => { api.getMe().catch(() => {}) }
+    const alVolver = () => { if (document.visibilityState === 'visible') verificar() }
+    const reloj = setInterval(verificar, 5000)
+    window.addEventListener('focus', verificar)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      clearInterval(reloj)
+      window.removeEventListener('focus', verificar)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
+  }, [controlaSesion])
+
   // Route protection guard
   useEffect(() => {
     // /demo entra solo a la demo, aunque haya una sesión real abierta.

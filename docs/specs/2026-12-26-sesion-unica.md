@@ -69,5 +69,9 @@ visitante (así una sesión vieja no rompe el buscador público). En las rutas d
 15 segundos. Un chat ya conectado de una sesión reemplazada sigue abierto hasta que se corta la conexión: el panel lo
 cierra al recibir el aviso, pero el servidor no lo fuerza.
 
+**Corrección del 2026-12-26:** el navegador anterior solo se enteraba al hacer un pedido, así que una pantalla quieta seguía
+mostrando los datos. Ahora el panel verifica su sesión cada 5 segundos y al volver a la ventana. Con la pestaña oculta
+hace mucho, el navegador puede espaciar esa verificación hasta un minuto.
+
 Verificado con las suites de gateway, identidad y `libs/eventos`, la del frontend y los e2e contra el stack local
 (`frontend/e2e/sesion.spec.ts`: dos pestañas, dos navegadores y una copia del token después de cerrar sesión).

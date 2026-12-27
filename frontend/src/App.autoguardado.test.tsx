@@ -65,6 +65,27 @@ describe('App: sesión única', () => {
   })
 })
 
+describe('App: sesión única con la pantalla quieta', () => {
+  it('se entera sola de que la cuenta entró en otro navegador', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mock.getMe.mockResolvedValue({ id: 9, rol: 'PACIENTE', nombre: 'Juana', aceptoTerminos: true, terminosAceptados: true })
+      render(<AlertProvider><MemoryRouter initialEntries={['/']}><App /></MemoryRouter></AlertProvider>)
+      await waitFor(() => expect(localStorage.getItem('tranqui_user')).not.toBeNull())
+      mock.getMe.mockImplementation(async () => {
+        window.dispatchEvent(new Event('tranqui:sesion-cerrada'))
+        throw new Error('Tu sesión se cerró')
+      })
+      await vi.advanceTimersByTimeAsync(5100)
+      expect(await screen.findByText('Tu sesión se cerró')).toBeInTheDocument()
+      expect(localStorage.getItem('tranqui_user')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('App: guardado del perfil profesional', () => {
   beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {})

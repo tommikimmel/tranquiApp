@@ -32,7 +32,7 @@ test('una sola sesión: entrar en otro lado cierra la anterior y dice por qué',
   await entrarConFormulario(nueva, CUENTAS.pacienteConHistoria)
   await expect(nueva.getByText('Mis Turnos', { exact: true }).first()).toBeVisible({ timeout: 15000 })
 
-  await page.reload()
+  // Sin tocar ni recargar la primera: tiene que enterarse sola.
   await expect(page.getByText(/Tu sesión se cerró porque entraste desde otro lugar/)).toBeVisible({ timeout: 15000 })
   await expect(page).toHaveURL(/\/login/)
   await otroEquipo.close()
