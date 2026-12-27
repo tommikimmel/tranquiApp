@@ -211,11 +211,13 @@ function StepSelect({
   onSelect,
   paymentStatus,
   errorMessage,
+  onIniciarSesion,
 }: {
   professional: Professional
   onSelect: (day: DayOption, slot: TimeSlot, patientData: PatientBookingData) => void
   paymentStatus: PaymentStatus
   errorMessage?: string | null
+  onIniciarSesion?: (registro: boolean) => void
 }) {
   const getCachedUserData = () => {
     try {
@@ -259,7 +261,7 @@ function StepSelect({
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   // Lo que el registro simple no pidió (apellido, sexo, nacimiento, documento) se pide acá,
   // la primera vez que el paciente reserva con un profesional.
-  const datosPaciente = useDatosFaltantesPaciente()
+  const datosPaciente = useDatosFaltantesPaciente(!onIniciarSesion)
   const faltanDatos = datosPaciente.faltan.length > 0
   const erroresDatos = Object.values(datosPaciente.errores)
   const [guardandoDatos, setGuardandoDatos] = useState(false)
@@ -832,7 +834,7 @@ function StepSelect({
 
 
 
-          {tipo === 'SOBRETUNO' && (
+          {tipo === 'SOBRETUNO' && !onIniciarSesion && (
             <div className="checkout-form__group">
               <label htmlFor="customTime" className="checkout-form__label">Sugerir horario personalizado (HH:MM) *</label>
               <input
@@ -857,7 +859,7 @@ function StepSelect({
 
           {!isDocumentOnly && (
           <div>
-            <div className="book-title sora"><span className="dot"></span>Elegí día y horario</div>
+            <div className="book-title sora"><span className="dot"></span>{onIniciarSesion ? 'Días y horarios disponibles' : 'Elegí día y horario'}</div>
             <div className="cal">
               <div className="cal-head">
                 <button
@@ -924,7 +926,9 @@ function StepSelect({
                 <span className="dot"></span>Horarios — {currentDay.label} {currentDay.sublabel}
               </div>
               <div className="slots">
-                {currentDay.slots.map((slot) => (
+                {currentDay.slots.map((slot) => onIniciarSesion ? (
+                  <span key={slot.time} className="slot slot--lectura">{slot.time}</span>
+                ) : (
                   <button
                     key={slot.time}
                     type="button"
@@ -1006,7 +1010,17 @@ function StepSelect({
               also accept isDocumentOnly on its own, same as `canPay` already does, or the whole
               "datos personales" + "Confirmar y pagar" section (and the Mercado Pago flow it
               triggers) never renders for them at all. */}
-          {(isDocumentOnly || ((selectedSlot || tipo === 'SOBRETUNO') && selectedDayIdx !== null)) && (
+          {onIniciarSesion && (
+            <div className="confirm">
+              <div className="checkout-alert checkout-alert--info checkout-sin-sesion__aviso">
+                Podés ver la disponibilidad sin cuenta. Para reservar, iniciá sesión.
+              </div>
+              <button type="button" className="pay" onClick={() => onIniciarSesion(false)}>Iniciar sesión para reservar</button>
+              <button type="button" className="checkout-sin-sesion__crear" onClick={() => onIniciarSesion(true)}>Crear cuenta</button>
+            </div>
+          )}
+
+          {!onIniciarSesion && (isDocumentOnly || ((selectedSlot || tipo === 'SOBRETUNO') && selectedDayIdx !== null)) && (
             <div className="tus-datos">
               <div className="book-title sora"><span className="dot"></span>Tus datos personales</div>
 
@@ -1683,10 +1697,13 @@ export default function CheckoutFlow({
   professional,
   onBack,
   onComplete,
+  onIniciarSesion,
 }: {
   professional: Professional
   onBack: () => void
   onComplete: () => void
+  /** Solo cuando no hay sesión: se ve la disponibilidad, pero no se puede reservar. */
+  onIniciarSesion?: (registro: boolean) => void
 }) {
   useDocumentTitle(`Reservar turno con ${professional.name} — Tranqui App`)
   const { showAlert } = useAlert()
@@ -1803,6 +1820,7 @@ export default function CheckoutFlow({
           onSelect={handleSelectSlot}
           paymentStatus={paymentStatus}
           errorMessage={errorMessage}
+          onIniciarSesion={onIniciarSesion}
         />
       )}
 

@@ -40,6 +40,16 @@ class FiltroCruceUidTest {
     }
 
     @Test
+    void sinSesion_seVenLosHorariosPeroNoSeReserva() throws Exception {
+        FiltroAutenticacionUsuario filtro = new FiltroAutenticacionUsuario(usuarioJwt, copia, true);
+        for (String[] caso : new String[][]{{"GET", "/api/medicos/2/turnos-disponibles", "200"}, {"POST", "/api/turnos/reservar", "401"}}) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filtro.doFilter(new MockHttpServletRequest(caso[0], caso[1]), response, mock(FilterChain.class));
+            assertThat(response.getStatus()).isEqualTo(Integer.parseInt(caso[2]));
+        }
+    }
+
+    @Test
     void uidQueCoincideConLaCopia_pasa() throws Exception {
         enCopia(5L);
         FilterChain chain = mock(FilterChain.class);

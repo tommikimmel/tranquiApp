@@ -239,7 +239,7 @@ class TurnosIntegracionTest {
         assertThat(libres.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(libres.getBody()).isEqualTo("[\"09:00:00\",\"09:45:00\",\"10:30:00\",\"11:15:00\"]");
 
-        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", null, reserva(fecha, "09:45"));
+        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), reserva(fecha, "09:45"));
 
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode cuerpo = mapper.readTree(r.getBody());
@@ -259,9 +259,19 @@ class TurnosIntegracionTest {
 
         assertThat(pedir(HttpMethod.GET, "/api/medicos/" + MEDICO + "/turnos-disponibles?fecha=" + fecha + "&modalidad=ONLINE", null, null)
                 .getBody()).doesNotContain("09:45");
-        ResponseEntity<String> otra = pedir(HttpMethod.POST, "/api/turnos/reservar", null, reserva(fecha, "10:30"));
+        ResponseEntity<String> otra = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), reserva(fecha, "10:30"));
         assertThat(otra.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(otra.getBody()).contains("Ya tenés un turno activo");
+    }
+
+    @Test
+    void reserva_sinSesion_401YNoQuedaNada() {
+        for (String sesion : new String[]{null, "token-falso"}) {
+            assertThat(pedir(HttpMethod.POST, "/api/turnos/reservar", sesion, reserva(LocalDate.now().plusDays(5), "09:00"))
+                    .getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+        assertThat(turnos.cantidad()).isZero();
+        verify(interno, never()).buscarOCrearPaciente(any());
     }
 
     @Test
@@ -271,7 +281,7 @@ class TurnosIntegracionTest {
                 null, null, true));
         String cuerpo = reserva(LocalDate.now().plusDays(5), "09:00");
 
-        for (String sesion : new String[]{null, token("martina@mail.com", "PACIENTE"), "token-falso"}) {
+        for (String sesion : new String[]{token("martina@mail.com", "PACIENTE")}) {
             ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", sesion, cuerpo);
             assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
             assertThat(r.getBody()).contains("Para reservar, completá tus datos: apellido, sexo");
@@ -286,7 +296,7 @@ class TurnosIntegracionTest {
     void reserva_conElMonolitoCaido_503YNoQuedaNada() {
         when(interno.buscarOCrearPaciente(any())).thenThrow(new ResourceAccessException("caído"));
 
-        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", null, reserva(LocalDate.now().plusDays(5), "09:00"));
+        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), reserva(LocalDate.now().plusDays(5), "09:00"));
 
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(turnos.cantidad()).isZero();
@@ -295,7 +305,7 @@ class TurnosIntegracionTest {
 
     @Test
     void reserva_deUnHorarioQueNoEstaLibre_409() {
-        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", null, reserva(LocalDate.now().plusDays(5), "09:10"));
+        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), reserva(LocalDate.now().plusDays(5), "09:10"));
 
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(r.getBody()).contains("El horario seleccionado ya no está disponible");

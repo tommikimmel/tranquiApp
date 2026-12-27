@@ -10,6 +10,9 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 - **Una sola sesión por cuenta:** entrar en otro dispositivo cierra la sesión anterior y avisa por qué. Cerrar sesión y cambiar
   o recuperar la contraseña también invalidan el acceso anterior. Requiere el login en el servicio de identidad.
+- **Ver la disponibilidad sin cuenta:** sin iniciar sesión se abre el perfil del profesional con sus días y horarios. Para
+  reservar hay que entrar, y después se vuelve a ese profesional. El servidor ya no acepta reservas sin sesión (ver
+  `docs/specs/2026-12-26-reserva-sin-login.md`).
 - **Una sola pestaña activa:** al abrir Tranqui en otra pestaña, la anterior se bloquea y se recupera con "Usar acá" (ver
   `docs/specs/2026-12-26-sesion-unica.md`).
 

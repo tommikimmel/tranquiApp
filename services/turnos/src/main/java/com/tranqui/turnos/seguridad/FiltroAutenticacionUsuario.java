@@ -23,7 +23,7 @@ public class FiltroAutenticacionUsuario extends OncePerRequestFilter {
     public static final String ATRIBUTO_USUARIO = "tranqui.usuario";
 
     private static final Pattern PUBLICAS = Pattern.compile(
-            "^/api/(medicos/[^/]+/turnos-disponibles|medicos/turnos-disponibles-conteo|turnos/reservar"
+            "^/api/(medicos/[^/]+/turnos-disponibles|medicos/turnos-disponibles-conteo"
                     + "|turnos/[^/]+/(abandonar-pago|confirmar-asistencia|no-asistira))$");
 
     private final UsuarioJwt usuarioJwt;

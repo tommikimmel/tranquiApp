@@ -549,11 +549,6 @@ export default function App() {
   }, [])
 
   const handleBook = (pro: CheckoutTarget) => {
-    if (!currentUser) {
-      showAlert("Para reservar un turno, debes iniciar sesión primero.", "warning");
-      navigate('/login');
-      return;
-    }
     const slug = getDoctorSlug(pro.name) || String(pro.id);
     navigate(`/reserva/${slug}`, { state: pro });
   }
@@ -1092,10 +1087,10 @@ export default function App() {
                 if (user.rol === 'PSIQUIATRA' || user.rol === 'MEDICO' || user.rol === 'ADMIN') {
                   navigate('/panel')
                 } else {
-                  navigate('/')
+                  navigate(location.state?.volverA ?? '/')
                 }
               }}
-              onBack={() => navigate('/')}
+              onBack={() => navigate(location.state?.volverA ?? '/')}
             />
           }
         />
