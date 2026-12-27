@@ -36,4 +36,4 @@ Sin migraciones. Turnos y frontend salen juntos.
 
 ## Resultado (completar al cerrar)
 
-Implementado con tests y revisado en el navegador (PC y celular) con la API simulada. Sin prueba con el stack levantado; los tests de integración de turnos corren en el CI.
+Implementado con tests y probado en el navegador con el stack local. Cada visita pide 31 días y el gateway corta a los 60 pedidos seguidos (120 por minuto): los pedidos repetidos ahora se comparten, pero abrir varios profesionales muy rápido todavía puede mostrar el calendario vacío.

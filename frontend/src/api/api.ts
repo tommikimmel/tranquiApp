@@ -108,6 +108,20 @@ async function apiFetch(endpoint: string, options: RequestInit = {}) {
   return textResponse ? { message: textResponse } : null;
 }
 
+// La reserva pide 31 días por profesional y el gateway corta a los 60 pedidos seguidos: si la página se vuelve a montar,
+// reusa lo que pidió hace un instante. El servidor revalida el horario al reservar.
+const HORARIOS_VIGENCIA_MS = 5000
+const horariosRecientes = new Map<string, Promise<any>>()
+function pedirHorarios(endpoint: string) {
+  const previo = horariosRecientes.get(endpoint)
+  if (previo) return previo
+  const pedido = apiFetch(endpoint)
+  horariosRecientes.set(endpoint, pedido)
+  const olvidar = () => horariosRecientes.delete(endpoint)
+  pedido.then(() => setTimeout(olvidar, HORARIOS_VIGENCIA_MS), olvidar)
+  return pedido
+}
+
 export const api = {
   // Site-wide access gate (temporary — see SiteAccessFilter on the backend)
   getSiteAccessStatus: () => apiFetch('/site-access/estado'),
@@ -117,7 +131,7 @@ export const api = {
   getMedicos: () => apiFetch('/medicos'),
   
   getTurnosDisponibles: (medicoId: number | string, fecha: string, modalidad: 'PRESENCIAL' | 'ONLINE') =>
-    apiFetch(`/medicos/${medicoId}/turnos-disponibles?fecha=${fecha}&modalidad=${modalidad}`),
+    pedirHorarios(`/medicos/${medicoId}/turnos-disponibles?fecha=${fecha}&modalidad=${modalidad}`),
 
   // Batched counterpart of getTurnosDisponibles — one request for every médicoId's slot count
   // instead of one request per professional (used by the homepage date filter). modalidad is
