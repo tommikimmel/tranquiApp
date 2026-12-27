@@ -42,11 +42,8 @@ public class TurnoController {
     private final Gestion gestion;
     private final Listados listados;
     private final Estadisticas estadisticas;
-    private final UsuarioJwt usuarioJwt;
 
-    public TurnoController(Horarios horarios, Reservas reservas, Gestion gestion, Listados listados, Estadisticas estadisticas,
-                           UsuarioJwt usuarioJwt) {
-        this.usuarioJwt = usuarioJwt;
+    public TurnoController(Horarios horarios, Reservas reservas, Gestion gestion, Listados listados, Estadisticas estadisticas) {
         this.horarios = horarios;
         this.reservas = reservas;
         this.gestion = gestion;
@@ -71,6 +68,13 @@ public class TurnoController {
         return horarios.disponibles(medicoId, fecha, modalidad(modalidad));
     }
 
+    /** Varios días en un solo pedido, por fecha: el calendario de la reserva muestra 31. */
+    @GetMapping(value = "/medicos/{medicoId}/turnos-disponibles", params = "dias")
+    public Map<LocalDate, List<LocalTime>> turnosDisponiblesPorDia(@PathVariable("medicoId") Long medicoId, @RequestParam("fecha") LocalDate fecha,
+                                                                   @RequestParam("dias") int dias, @RequestParam("modalidad") String modalidad) {
+        return horarios.disponiblesPorDia(medicoId, fecha, dias, modalidad(modalidad));
+    }
+
     /** El conteo de la home: sin modalidad, la unión de las que ofrece cada profesional. */
     @GetMapping("/medicos/turnos-disponibles-conteo")
     public Map<Long, Integer> conteos(@RequestParam("medicoIds") List<Long> medicoIds, @RequestParam("fecha") LocalDate fecha,
@@ -80,10 +84,7 @@ public class TurnoController {
 
     @PostMapping("/turnos/reservar")
     public Dtos.TurnoResponseDto reservar(@RequestBody Dtos.ReservaTurnoDto dto, HttpServletRequest request) {
-        // Ruta pública: el filtro no corre, así que la sesión (si hay) se valida acá.
-        String emailProfesional = usuarioJwt.extraerToken(request).flatMap(usuarioJwt::validar)
-                .filter(u -> "PSIQUIATRA".equals(u.rol())).map(UsuarioJwt.Usuario::email).orElse(null);
-        return reservas.reservar(dto, emailProfesional);
+        return reservas.reservar(dto, conRol(request, "PSIQUIATRA"));
     }
 
     @GetMapping("/medicos/turnos/hoy")

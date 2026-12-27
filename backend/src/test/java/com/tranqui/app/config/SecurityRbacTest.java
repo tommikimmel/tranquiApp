@@ -146,4 +146,13 @@ class SecurityRbacTest {
                         .cookie(new Cookie("SESSION-TOKEN", tampered)))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void reservarSinSesion_seRechaza() throws Exception {
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/turnos/reservar")
+                        .contentType("application/json").content("{}"))
+                .andExpect(status().is4xxClientError())
+                .andExpect(result -> org.junit.jupiter.api.Assertions.assertTrue(
+                        java.util.Set.of(401, 403).contains(result.getResponse().getStatus())));
+    }
 }

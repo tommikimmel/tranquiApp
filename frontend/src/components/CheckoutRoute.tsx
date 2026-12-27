@@ -80,9 +80,6 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
       </div>
     )
   }
-  if (!currentUser) {
-    return <Navigate to="/login" replace />
-  }
   if (notFound || !target) {
     return <Navigate to="/" replace />
   }
@@ -92,6 +89,8 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
       professional={target}
       onBack={() => navigate('/')}
       onComplete={() => navigate('/')}
+      // Sin sesión solo se mira la disponibilidad; después de entrar se vuelve a este profesional.
+      onIniciarSesion={currentUser ? undefined : (registro) => navigate(registro ? '/login?registro' : '/login', { state: { volverA: location.pathname } })}
     />
   )
 }

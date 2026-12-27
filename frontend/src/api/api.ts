@@ -116,10 +116,11 @@ export const api = {
   // Public
   getMedicos: () => apiFetch('/medicos'),
   
-  getTurnosDisponibles: (medicoId: number | string, fecha: string, modalidad: 'PRESENCIAL' | 'ONLINE') =>
-    apiFetch(`/medicos/${medicoId}/turnos-disponibles?fecha=${fecha}&modalidad=${modalidad}`),
+  /** Los horarios libres de varios días seguidos en un solo pedido, por fecha. */
+  getHorariosPorDia: (medicoId: number | string, desde: string, dias: number, modalidad: 'PRESENCIAL' | 'ONLINE'): Promise<Record<string, string[]>> =>
+    apiFetch(`/medicos/${medicoId}/turnos-disponibles?fecha=${desde}&dias=${dias}&modalidad=${modalidad}`),
 
-  // Batched counterpart of getTurnosDisponibles — one request for every médicoId's slot count
+  // One request for every médicoId's slot count
   // instead of one request per professional (used by the homepage date filter). modalidad is
   // optional here — the homepage shows this badge before the patient picks presencial/online.
   getConteosDisponibilidad: (medicoIds: (number | string)[], fecha: string, modalidad?: 'PRESENCIAL' | 'ONLINE'): Promise<Record<string, number>> =>

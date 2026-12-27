@@ -29,7 +29,7 @@ function renderAgenda(props?: Partial<React.ComponentProps<typeof AgendaView>>) 
 }
 
 // With duracionTurno=60 and intervaloTurno=0, candidate starts are every full hour from
-// 07:00 to 20:00 inclusive (20:00 + 60min = 21:00, the grid's end) — see AgendaModalidadGrid's
+// 05:00 to 22:00 inclusive (22:00 + 60min = 23:00, the grid's end) — see AgendaModalidadGrid's
 // computeCandidateStarts. This makes the expected DTOs easy to reason about by hand.
 function slotButton(day: string, time: string) {
   return screen.getByRole('button', { name: new RegExp(`horario ${time} de ${day}`) })
@@ -38,6 +38,49 @@ function slotButton(day: string, time: string) {
 describe('AgendaView / AgendaModalidadGrid — bookable slot grid', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+  })
+
+  it('por defecto va de 5 a 22 h', () => {
+    renderAgenda()
+    expect(slotButton('Lunes', '05:00')).toBeInTheDocument()
+    expect(slotButton('Lunes', '22:00')).toBeInTheDocument()
+    expect(screen.getAllByText('22:00', { selector: '.agenda-view-agenda-hour-label' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /horario 23:00/ })).not.toBeInTheDocument()
+  })
+
+  it('se elige qué horas ver, se recuerda, y los horarios que quedan afuera se avisan y no se pierden al guardar', async () => {
+    const user = userEvent.setup()
+    const initialAvailabilityPresencial = [{ diaSemana: 1, horaInicio: '07:00', horaFin: '09:00' }]
+    const { onSave, unmount } = renderAgenda({ initialAvailabilityPresencial })
+
+    await user.selectOptions(screen.getByLabelText('Ver desde'), '08:00')
+    await user.selectOptions(screen.getByLabelText('Ver hasta'), '18:00')
+    expect(screen.queryByRole('button', { name: /horario 07:00/ })).not.toBeInTheDocument()
+    expect(slotButton('Lunes', '18:00')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /horario 19:00/ })).not.toBeInTheDocument()
+    expect(screen.getByText(/Hay 1 horario disponible que no estás viendo/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Guardar cambios/ }))
+    expect(onSave).toHaveBeenCalledWith('PRESENCIAL', initialAvailabilityPresencial)
+
+    unmount()
+    renderAgenda({ initialAvailabilityPresencial })
+    expect(screen.getByLabelText('Ver desde')).toHaveValue('8')
+    await user.click(screen.getByRole('button', { name: 'Ver todo el día' }))
+    expect(slotButton('Lunes', '05:00')).toBeInTheDocument()
+  })
+
+  it('con turnos de 45 minutos conserva los horarios guardados antes de ampliar la agenda', async () => {
+    const user = userEvent.setup()
+    // 07:00 + 45 min por turno: 07:45, 08:30, 09:15…
+    const guardado = [{ diaSemana: 1, horaInicio: '08:30', horaFin: '10:00' }]
+    const { onSave } = renderAgenda({
+      medicoInfo: { duracionTurnoMinutos: 45, intervaloEntreTurnosMinutos: 0, ofrecePresencial: true, ofreceOnline: false },
+      initialAvailabilityPresencial: guardado,
+    })
+    await user.click(screen.getByRole('button', { name: /Guardar cambios/ }))
+    expect(onSave).toHaveBeenCalledWith('PRESENCIAL', guardado)
   })
 
   it('renders every hourly candidate slot, all initially empty (not pressed)', () => {

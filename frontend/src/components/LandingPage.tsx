@@ -1011,11 +1011,6 @@ export default function LandingPage({
   }, [availabilityDate])
 
   const handleBook = (pro: Professional) => {
-    if (!currentUser) {
-      showAlert("Para reservar un turno, debes iniciar sesión primero.", "warning")
-      onNavigateToDashboard()
-      return
-    }
     if (onBook) {
       onBook({
         id: pro.id,

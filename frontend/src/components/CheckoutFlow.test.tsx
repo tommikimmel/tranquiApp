@@ -12,7 +12,7 @@ vi.mock('../context/AlertContext', () => ({
 
 vi.mock('../api/api', () => ({
   api: {
-    getTurnosDisponibles: vi.fn(),
+    getHorariosPorDia: vi.fn(),
     getFinanciadores: vi.fn(),
     reservarTurno: vi.fn(),
     obtenerCheckout: vi.fn(),
@@ -79,7 +79,9 @@ describe('CheckoutFlow', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    ;vi.mocked(api.getTurnosDisponibles).mockResolvedValue(ALL_DAY_SLOTS)
+    ;vi.mocked(api.getHorariosPorDia).mockImplementation(async (_id, desde, dias) => Object.fromEntries(
+      Array.from({ length: dias }, (_, i) => [new Date(Date.parse(desde) + i * 86_400_000).toISOString().slice(0, 10), ALL_DAY_SLOTS])
+    ))
     ;vi.mocked(api.getFinanciadores).mockResolvedValue({
       financiadores: [{ idfinanciador: 1, nombreComercial: 'OSDE' }, { idfinanciador: 2, nombreComercial: 'Swiss Medical' }],
     })
@@ -141,9 +143,32 @@ describe('CheckoutFlow', () => {
       expect(screen.getByLabelText('Instagram')).toBeInTheDocument()
       expect(screen.getByLabelText('LinkedIn')).toBeInTheDocument()
     })
+
+    it('sin descripción cargada no inventa una biografía ni muestra la experiencia en crudo', async () => {
+      const experiencia = JSON.stringify([{ id: '1', nombreLugar: 'Hospital X', desde: '2015', hasta: '2020', descripcion: 'Guardia' }])
+      const { container } = render(<CheckoutFlow professional={baseProfessional({ experiencia })} onBack={vi.fn()} onComplete={vi.fn()} />)
+      await waitForCalendarLoaded()
+      expect(container.querySelector('.doc-bio')).not.toBeInTheDocument()
+      expect(screen.getByText('Hospital X')).toBeInTheDocument()
+    })
   })
 
   describe('StepSelect — modalidad and obra social branching', () => {
+    it('pide los 31 días de una vez y, si falla, lo dice y deja reintentar', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      vi.mocked(api.getHorariosPorDia).mockRejectedValueOnce(new Error('Demasiados pedidos'))
+      const { container } = render(<CheckoutFlow professional={baseProfessional()} onBack={vi.fn()} onComplete={vi.fn()} />)
+      await waitForCalendarLoaded()
+      expect(screen.getByRole('alert')).toHaveTextContent('No pudimos cargar los horarios')
+      expect(container.querySelector('button.cal-day.free')).toBeNull()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+      await waitFor(() => expect(container.querySelector('button.cal-day.free')).not.toBeNull())
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(api.getHorariosPorDia).toHaveBeenCalledTimes(2)
+      expect(vi.mocked(api.getHorariosPorDia).mock.calls[0][2]).toBe(31)
+    })
+
     it('does not show a modalidad picker when the médico only offers one modalidad', async () => {
       const { container } = render(
         <CheckoutFlow professional={baseProfessional()} onBack={vi.fn()} onComplete={vi.fn()} />
