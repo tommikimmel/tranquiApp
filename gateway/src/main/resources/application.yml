@@ -14,10 +14,15 @@ spring:
         enabled: ${CONSUL_DISCOVERY_ENABLED:true}
         service-name: gateway
         instance-id: ${spring.application.name}:${random.value}
-        # Con management en otro puerto (8082), Consul chequea ese puerto: ahi la salud esta en
-        # /actuator/health (el /health publico vive en el puerto 8080).
-        health-check-path: /actuator/health
-        health-check-interval: 10s
+        # Chequeo por TTL, igual que los servicios: el gateway le manda a Consul su salud del actuator cada
+        # 20 s, para este registro y para gateway-management (puerto 8082). Una instancia que muere sin
+        # darse de baja se borra sola después de un minuto en crítico; si la baja fue transitoria, el
+        # próximo latido la vuelve a registrar.
+        health-check-critical-timeout: 1m
+        heartbeat:
+          enabled: true
+          ttl: 30s
+          reregister-service-on-failure: true
         register-health-check: true
     gateway:
       metrics:
