@@ -6,6 +6,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.2.1] - 2026-12-28
+
 ### Corregido
 
 - **Registro del gateway en Consul:** una instancia que muere sin darse de baja se borra sola después de un minuto, en lugar de
