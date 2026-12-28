@@ -14,7 +14,6 @@ spring:
         enabled: true
         service-name: gateway
         instance-id: ${spring.application.name}:${random.value}
-        health-check-interval: 10s
 
 tranqui:
   jwt:
