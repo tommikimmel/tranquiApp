@@ -6,6 +6,7 @@ import com.tranqui.app.model.dto.UsuarioAdminDto;
 import com.tranqui.eventos.data.PasswordTemporalGeneradaData;
 import com.tranqui.app.model.dto.CambiarEstadoTicketDto;
 import com.tranqui.app.repository.UsuarioRepository;
+import com.tranqui.app.repository.UsuariosAdmin;
 import com.tranqui.app.service.ResendEmailService;
 import com.tranqui.app.service.TicketService;
 import com.tranqui.app.eventos.OutboxPublisher;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -31,11 +33,16 @@ import java.util.Map;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminController {
 
+    private static final int TAMANO_MAXIMO = 100;
+
     @Autowired
     private OutboxPublisher outboxPublisher;
 
     @Autowired
     private UsuarioRepository usuarioRepository;
+
+    @Autowired
+    private UsuariosAdmin usuariosAdmin;
 
     @Autowired
     private TicketService ticketService;
@@ -54,6 +61,31 @@ public class AdminController {
         return ResponseEntity.ok(usuarioRepository.findAll().stream().map(UsuarioAdminDto::desde).toList());
     }
 
+    public record PaginaUsuarios(List<UsuarioAdminDto> contenido, long total, int pagina, int tamano) {}
+
+    @GetMapping("/users/pagina")
+    public ResponseEntity<?> getUsersPagina(@RequestParam(defaultValue = "") String buscar,
+                                            @RequestParam(defaultValue = "") String rol,
+                                            @RequestParam(defaultValue = "") String estado,
+                                            @RequestParam(defaultValue = "registro") String orden,
+                                            @RequestParam(defaultValue = "asc") String direccion,
+                                            @RequestParam(defaultValue = "0") int pagina,
+                                            @RequestParam(defaultValue = "20") int tamano) {
+        if (!rol.isEmpty() && Arrays.stream(Rol.values()).noneMatch(r -> r.name().equals(rol))) {
+            return ResponseEntity.badRequest().body("Rol inválido");
+        }
+        if (pagina < 0 || tamano < 1 || tamano > TAMANO_MAXIMO) {
+            return ResponseEntity.badRequest().body("Página inválida");
+        }
+        UsuariosAdmin.Pagina encontrada = usuariosAdmin.pagina(buscar, rol, estado, orden, direccion, pagina, tamano);
+        return ResponseEntity.ok(new PaginaUsuarios(
+                encontrada.contenido().stream().map(UsuarioAdminDto::desde).toList(), encontrada.total(), pagina, tamano));
+    }
+
+    @GetMapping("/users/resumen")
+    public ResponseEntity<UsuariosAdmin.Resumen> getUsersResumen() {
+        return ResponseEntity.ok(usuariosAdmin.resumen());
+    }
 
     @PutMapping("/users/{id}/rol")
     @Transactional

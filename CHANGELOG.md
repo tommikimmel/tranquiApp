@@ -6,6 +6,11 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Corregido
+
+- **Usuarios del panel de administración:** el listado y los totales no cargaban en producción porque el servidor principal no
+  tenía esas rutas. Ahora las responde (ver `docs/specs/2026-12-28-usuarios-admin-monolito.md`).
+
 ## [v2.2.0] - 2026-12-27
 
 ### Agregado
