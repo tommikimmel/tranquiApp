@@ -17,13 +17,13 @@ del plan de arquitectura de microservicios (`docs/arquitectura/microservicios.md
 |---|---|---|---|---|
 | `tranqui-frontend` | `tranqui-frontend` | nginx que sirve el build de React (`frontend/nginx.conf`) | 64 MB | 0.5 |
 | `tranqui-gateway` | `gateway` | Spring Cloud Gateway (ruteo, auth de servicio, rate limiting, métricas) | 288 MB | 1.0 |
-| `tranqui-backend` | `tranqui-backend` | Monolito Spring Boot (JVM afinada, transactional outbox + relay) | 512 MB | 0.5 |
+| `tranqui-backend` | `tranqui-backend` | Monolito Spring Boot (JVM afinada, transactional outbox + relay) | 768 MB | 0.5 |
 | `tranqui-db` | `tranqui-db` | PostgreSQL 15 con volumen persistente (`app_pgdata`) | 512 MB | 0.5 |
 | `tranqui-rabbitmq` | `rabbitmq` | RabbitMQ 3.13 con topología de eventos (`tranqui.eventos`, colas lazy) | 256 MB | 0.5 |
 | `tranqui-consul` | `consul` | Consul 1.19 (service discovery y catálogo de salud) | 128 MB | 0.5 |
 | `tranqui-redis` | `redis` | Redis 7 (almacenamiento de token bucket para rate limiting) | 64 MB | 0.5 |
 | `tranqui-victoriametrics` | `victoriametrics` | VictoriaMetrics single-node (retención 15d de métricas Prometheus, cachés al 30%) | 192 MB | 0.5 |
-| `tranqui-cadvisor` | `cadvisor` | cAdvisor v0.49.1 (métricas de uso de CPU/RAM por contenedor) | 64 MB | 0.3 |
+| `tranqui-cadvisor` | `cadvisor` | cAdvisor v0.61.1 (métricas de uso de CPU/RAM por contenedor; Docker 29 necesita v0.54 o posterior) | 128 MB | 0.3 |
 | `tranqui-node-exporter` | `node-exporter` | Prometheus Node Exporter v1.8.2 (métricas del host VPS) | 32 MB | 0.2 |
 | `tranqui-notificaciones` | `notificaciones` | Servicio de notificaciones (Fase 1): mails y avisos en la app a partir de eventos, base propia `notificaciones` | 288 MB | 0.5 |
 | `tranqui-chat` | `chat` | Servicio de chat (Fase 2): mensajería en vivo por `/ws-tranqui` e historial, base propia `chat` | 288 MB | 0.5 |
@@ -37,14 +37,14 @@ del plan de arquitectura de microservicios (`docs/arquitectura/microservicios.md
 
 ### Presupuesto de memoria (RAM)
 
-- **Total suma `mem_limit` Docker Compose (Fase 6, Fase 7 y Fase 8):** `64 + 288 + 512 + 512 + 256 + 128 + 64 + 192 + 64 + 32 + 288 + 288 + 288 + 288 + 288 + 288 = 3.840 MB` (~3,84 GB; `db-servicios` corre unos segundos al arrancar y no suma). Las Fases 7 y 8 no agregan ningún contenedor (historia clínica en `profesionales`, suscripciones en `pagos`, decisión 1), por lo que la suma de límites se mantiene idéntica en 3.840 MB y ~5,0 GB proyectados. El consumo y trabajo de facturación (SOAP de ARCA y PDF) se mide en la verificación de punta a punta.
+- **Total suma `mem_limit` Docker Compose (Fase 6, Fase 7 y Fase 8):** `64 + 288 + 768 + 512 + 256 + 128 + 64 + 192 + 128 + 32 + 288 + 288 + 288 + 288 + 288 + 288 = 4.160 MB` (~4,16 GB; `db-servicios` corre unos segundos al arrancar y no suma). Las Fases 7 y 8 no agregan ningún contenedor (historia clínica en `profesionales`, suscripciones en `pagos`, decisión 1), por lo que la suma de límites se mantiene idéntica en 4.160 MB y ~5,3 GB proyectados. El consumo y trabajo de facturación (SOAP de ARCA y PDF) se mide en la verificación de punta a punta.
 - **Fase 9:** el contenedor `identidad` suma 288 MB mientras el monolito siga prendido (no se apaga en esta fase):
-  **4.128 MB** de límites y **~5,3 GB** proyectados. Se mide en la verificación de punta a punta; el apagado del
-  monolito (una fase posterior) libera sus 512 MB.
+  **4.448 MB** de límites y **~5,6 GB** proyectados. Se mide en la verificación de punta a punta; el apagado del
+  monolito (una fase posterior) libera sus 768 MB.
 - **Traefik y bot de WhatsApp:** ~112 MB.
 - **Sistema operativo y buffers mínimos:** ~1 GB.
-- **Consumo proyectado total en VPS:** **~5,0 GB**, por encima del techo de **~4,8 GB** de la sección 9.1, con
-  ~3 GB de margen libre en el VPS de 8 GB para picos y caché de disco de PostgreSQL. Decisión de las Fases 6, 7 y 8: se
+- **Consumo proyectado total en VPS (sin `identidad`):** **~5,3 GB**, por encima del techo de **~4,8 GB** de la sección 9.1, con
+  ~2,7 GB de margen libre en el VPS de 8 GB para picos y caché de disco de PostgreSQL. Decisión de las Fases 6, 7 y 8: se
   acepta y se mide el consumo real en el VPS antes del deploy (los servicios usan bastante menos que su límite:
   pagos ~175 MB de 288). Si hace falta, se baja el monolito a 384 MB o los servicios chicos a 256 MB.
 

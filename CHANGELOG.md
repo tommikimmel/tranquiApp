@@ -6,6 +6,12 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Corregido
+
+- **Procesador y memoria por parte en el panel de observabilidad:** decían "Todavía no hay mediciones" porque cAdvisor no
+  reconocía los contenedores de Docker 29. Se actualiza a v0.61.1, con 128 MB de límite. Hace falta un deploy y las mediciones
+  empiezan desde ese momento (ver `docs/specs/2026-12-28-cadvisor-docker-29.md`).
+
 ## [v2.2.1] - 2026-12-28
 
 ### Corregido
