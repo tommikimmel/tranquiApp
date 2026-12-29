@@ -2300,7 +2300,6 @@
   z-index: 100;
   background-color: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--color-border);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
   border-radius: 999px;
@@ -3588,7 +3587,6 @@
   bottom: 0;
   background-color: rgba(15, 23, 42, 0.55);
   backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   z-index: 998;
   animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -4959,7 +4957,7 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
   .config-inicial__pie {
     position: fixed; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); z-index: 900;
     margin: 0; padding: var(--space-3) var(--space-4);
-    background: rgb(255 255 255 / 0.86); backdrop-filter: blur(16px) saturate(180%); -webkit-backdrop-filter: blur(16px) saturate(180%);
+    background: rgb(255 255 255 / 0.86); backdrop-filter: blur(16px) saturate(180%);
     border-top: 1px solid var(--color-border);
   }
   .config-inicial__continuar { flex: 1; }
