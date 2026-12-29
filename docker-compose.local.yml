@@ -578,7 +578,7 @@ services:
     mem_limit: 32m
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: ghcr.io/google/cadvisor:v0.61.1
     profiles:
       - monitoring
       - full
@@ -589,7 +589,8 @@ services:
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
-    mem_limit: 64m
+    # Con 64m, la v0.61.1 quedó pegada al tope (63,7 MB) con los 23 contenedores de producción.
+    mem_limit: 128m
 
   frontend:
     image: node:22-alpine
