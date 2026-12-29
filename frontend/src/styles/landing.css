@@ -24,12 +24,11 @@
   .public-header {
     background: rgba(255, 255, 255, 0.72);
     backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .public-header { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .public-header { background: #fff; backdrop-filter: none; }
 }
 
 .public-header__inner {

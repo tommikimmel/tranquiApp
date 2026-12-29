@@ -6,7 +6,7 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
-## [v2.3.0] - 2026-12-28
+## [v2.3.1] - 2026-12-28
 
 ### Agregado
 
@@ -15,6 +15,9 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Corregido
 
+- **Desenfoque del navbar:** en la web publicada se leía el contenido que pasa por detrás del encabezado, porque al comprimir los
+  estilos se perdía el desenfoque. Vuelve en el navbar y en los demás elementos translúcidos (ver
+  `docs/specs/2026-12-28-desenfoque-navbar.md`).
 - **Procesador y memoria por parte en el panel de observabilidad:** decían "Todavía no hay mediciones" porque cAdvisor no
   reconocía los contenedores de Docker 29. Se actualiza a v0.61.1, con 128 MB de límite. Hace falta un deploy y las mediciones
   empiezan desde ese momento (ver `docs/specs/2026-12-28-cadvisor-docker-29.md`).

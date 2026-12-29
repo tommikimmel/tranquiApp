@@ -96,5 +96,5 @@
 
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .banda-demo { background: rgba(29, 29, 31, 0.86); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+  .banda-demo { background: rgba(29, 29, 31, 0.86); backdrop-filter: saturate(180%) blur(20px); }
 }
