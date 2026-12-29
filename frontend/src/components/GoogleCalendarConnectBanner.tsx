@@ -1,5 +1,11 @@
+import { useState } from 'react'
+import ConfirmDialog from './ConfirmDialog'
+
 export default function GoogleCalendarConnectBanner({ connected, onConnect, onDisconnect }: { connected: boolean; onConnect: () => void; onDisconnect: () => void }) {
+  const [avisoAbierto, setAvisoAbierto] = useState(false)
+
   return (
+    <>
     <div className={`mp-connect-banner mp-connect-banner--google ${connected ? 'mp-connect-banner--connected' : ''}`} role={connected ? 'status' : 'alert'}>
       <div className="mp-connect-banner__top-row">
         <span className="mp-connect-banner__tag">
@@ -56,7 +62,7 @@ export default function GoogleCalendarConnectBanner({ connected, onConnect, onDi
             Desconectar Google Calendar
           </button>
         ) : (
-          <button className="btn btn--primary btn--sm google-btn--connect" onClick={onConnect} id="btn-connect-google">
+          <button className="btn btn--primary btn--sm google-btn--connect" onClick={() => setAvisoAbierto(true)} id="btn-connect-google">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" width="14" height="14" aria-hidden="true">
               <path d="M15 3h6v6M10 14L21 3M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6" />
             </svg>
@@ -65,5 +71,18 @@ export default function GoogleCalendarConnectBanner({ connected, onConnect, onDi
         )}
       </div>
     </div>
+    {/* Fuera del banner: su overflow y su transform al pasar el mouse recortarían el diálogo. */}
+    {avisoAbierto && (
+      <ConfirmDialog
+        title="Tus eventos de Google ocupan horarios en tu agenda"
+        confirmLabel="Entendido, vincular"
+        onConfirm={() => { setAvisoAbierto(false); onConnect() }}
+        onClose={() => setAvisoAbierto(false)}
+      >
+        <p className="parrafo-corto">Si tenés eventos cargados en tu Google Calendar, esos horarios no se les van a mostrar a los pacientes. Un evento de todo el día oculta el día completo.</p>
+        <p className="sin-margen">Si querés que un evento no oculte horarios, marcalo como "Disponible" en Google Calendar.</p>
+      </ConfirmDialog>
+    )}
+    </>
   )
 }

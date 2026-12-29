@@ -6,6 +6,11 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Aviso al vincular Google Calendar:** antes de vincular, se le explica al profesional que sus eventos de Google ocultan esos
+  horarios a los pacientes y cómo evitarlo (ver `docs/specs/2026-12-28-aviso-google-calendar.md`).
+
 ## [v2.2.1] - 2026-12-28
 
 ### Corregido
