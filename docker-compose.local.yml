@@ -578,6 +578,10 @@ services:
 
   cadvisor:
     image: ghcr.io/google/cadvisor:v0.61.1
+    # El panel solo usa CPU y memoria: con todas las métricas llegaba a los 128 MB y el kernel lo mataba.
+    command:
+      - "-enable_metrics=cpu,memory"
+      - "-housekeeping_interval=10s"
     profiles:
       - monitoring
       - full
@@ -588,7 +592,7 @@ services:
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
-    # Con 64m, la v0.61.1 quedó pegada al tope (63,7 MB) con los 23 contenedores de producción.
+    # Midiendo solo CPU y memoria usa unos 15 MB (prueba de 1 minuto); el margen queda hasta medirlo más tiempo.
     mem_limit: 128m
 
   frontend:
