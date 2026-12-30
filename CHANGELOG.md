@@ -12,6 +12,12 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
   fila, separa las partes de la app de los servicios de apoyo y les pone nombres claros (ver
   `docs/specs/2026-12-30-consumo-por-parte.md`).
 
+### Corregido
+
+- **Reinicios de cAdvisor:** el medidor de cada parte se quedaba sin memoria y se reiniciaba (93 veces en menos de dos días).
+  Ahora mide solo procesador y memoria, que es lo que usa el panel. Hace falta un deploy (ver
+  `docs/specs/2026-12-30-cadvisor-solo-cpu-memoria.md`).
+
 ## [v2.3.1] - 2026-12-28
 
 ### Agregado

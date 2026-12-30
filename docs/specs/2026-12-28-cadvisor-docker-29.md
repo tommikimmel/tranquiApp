@@ -5,6 +5,7 @@
 - **Sprint:** sprint-01
 - **Estado:** implementada
 - **Rama / PR:** `fix/infra-cadvisor-docker-29`
+- **Continúa en:** `2026-12-30-cadvisor-solo-cpu-memoria.md` (con 128 MB también se quedó sin memoria)
 
 ## Entendimiento del problema
 
