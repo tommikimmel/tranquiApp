@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import AdminObservabilidadView from './AdminObservabilidadView'
@@ -310,7 +310,7 @@ describe('AdminObservabilidadView', () => {
     expect(screen.getByText('16 por minuto')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Servidor' }))
     expect(screen.getByText('20 MB')).toBeInTheDocument()
-    expect(screen.getAllByText('Entrada a la plataforma')).toHaveLength(2)
+    expect(screen.getByText('Entrada a la plataforma')).toBeInTheDocument()
 
     const punto = container.querySelector('circle')!
     await userEvent.hover(punto)
@@ -319,6 +319,40 @@ describe('AdminObservabilidadView', () => {
     const llamadas = vi.mocked(api.getAdminSalud).mock.calls.length
     await userEvent.click(screen.getByRole('button', { name: /Actualizar/ }))
     await waitFor(() => expect(vi.mocked(api.getAdminSalud).mock.calls.length).toBe(llamadas + 1))
+  })
+  it('junta procesador y memoria de cada parte, separa los servicios de apoyo y ordena por memoria', async () => {
+    const serie = (nombre: string, valor: number) => ({ nombre, puntos: [{ timestamp: 1774380000, valor }] })
+    const recursos = {
+      ...mockRecursos,
+      metricas: {
+        ...mockRecursos.metricas,
+        contenedoresCpu: [serie('tranqui-pagos', 40), serie('tranqui-turnos', 2.5), serie('tranqui-chat', 1), serie('tranqui-cadvisor', 8), serie('otro-contenedor', 3)],
+        contenedoresRam: [serie('tranqui-pagos', 200), serie('tranqui-turnos', 400), serie('tranqui-frontend', 10), serie('tranqui-db', 300), serie('tranqui-db-servicios', 350), serie('tranqui-cadvisor', 100), serie('otro-contenedor', 800)]
+      }
+    }
+    vi.mocked(api.getAdminSalud).mockResolvedValue(mockSalud)
+    vi.mocked(api.getAdminObservabilidad).mockImplementation((cat) => Promise.resolve((cat === 'recursos' ? recursos
+      : cat === 'trafico' ? mockTrafico : cat === 'latencia' ? mockLatencia : mockEventos) as never))
+
+    render(<AdminObservabilidadView />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Servidor' }))
+
+    const filas = (name: string) => within(screen.getByRole('table', { name })).getAllByRole('row').slice(1)
+    const textos = (name: string) => filas(name).map(fila => [...fila.children].map(celda => celda.textContent))
+    expect(textos('Partes de la app')).toEqual([
+      ['Turnos y agenda', '2,5 %', '400 MB'],
+      ['Pagos', '40 %', '200 MB'],
+      ['Página web', 'Sin datos', '10 MB'],
+      ['Mensajes', '1 %', 'Sin datos'],
+    ])
+    expect(textos('Servicios de apoyo')).toEqual([
+      ['otro-contenedor', '3 %', '800 MB'],
+      ['Base de datos de los servicios', 'Sin datos', '350 MB'],
+      ['Base de datos central', 'Sin datos', '300 MB'],
+      ['Medidor de cada parte', '8 %', '100 MB'],
+    ])
+    // Mismo tope en las dos tarjetas: los 400 MB ocupan la mitad porque el máximo, 800 MB, está en la otra.
+    expect(filas('Partes de la app')[0].querySelectorAll<HTMLElement>('.obs-barra__uso')[1].style.width).toBe('50%')
   })
   it('se actualiza sola cada 30 segundos', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })

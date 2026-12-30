@@ -183,7 +183,7 @@ por un componente auxiliar.
 | Exchange principal | `tranqui.eventos` | topic, durable |
 | Exchange de reintentos | `tranqui.reintentos` | direct, durable |
 | Exchange de mensajes muertos | `tranqui.dlx` | direct, durable |
-| Cola de cada servicio | `<servicio>.eventos` (ej. `notificaciones.eventos`) | durable, clásica *lazy* (guarda en disco, poca RAM) |
+| Cola de cada servicio | `<servicio>.eventos` (ej. `notificaciones.eventos`) | durable, clásica (guarda en disco, poca RAM) |
 | Colas de espera para reintentos | `<servicio>.reintento.10s`, `.1m`, `.5m` | con TTL; al vencer vuelven a la cola del servicio |
 | Cola de mensajes muertos | `<servicio>.dlq` | durable, para revisar a mano |
 
