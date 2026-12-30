@@ -16,6 +16,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Corregido
 
+- **Memoria por parte en el panel de observabilidad:** después de un deploy se sumaba la memoria del contenedor viejo a la del
+  nuevo. Ahora se muestra solo la actual (ver `docs/specs/2026-12-30-memoria-por-parte.md`).
 - **Contraseña de RabbitMQ:** cada reinicio la reemplazaba por la del entorno local y los servicios quedaban sin conexión a los
   eventos. Ahora sale siempre del `.env`. Hace falta un deploy, con las colas vacías (ver
   `docs/specs/2026-12-30-rabbitmq-credenciales.md`).
