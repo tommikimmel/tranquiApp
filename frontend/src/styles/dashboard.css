@@ -6421,3 +6421,10 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
   .dashboard-main--agenda .agenda-view-notes-list { flex: 1; min-height: 0; overflow-y: auto; }
   .dashboard-main--agenda .agenda-view-note-item { flex-shrink: 0; }
 }
+
+.obs-consumo { width: 100%; margin-top: var(--space-3); border-collapse: collapse; table-layout: fixed; font-size: var(--text-xs); color: var(--color-text-primary); }
+.obs-consumo :is(th, td) { padding: var(--space-2) 0; text-align: left; vertical-align: middle; font-weight: var(--font-weight-regular); }
+.obs-consumo :is(th, td) + :is(th, td) { width: 29%; padding-left: var(--space-4); }
+.obs-consumo thead th { color: var(--color-text-secondary); }
+.obs-consumo tbody tr { border-top: 1px solid var(--color-border); }
+.obs-consumo .obs-barra { margin-top: 4px; }

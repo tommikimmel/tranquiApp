@@ -6,6 +6,12 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **Procesador y memoria en el panel de observabilidad:** la pestaña "Servidor" muestra las dos medidas de cada parte en una sola
+  fila, separa las partes de la app de los servicios de apoyo y les pone nombres claros (ver
+  `docs/specs/2026-12-30-consumo-por-parte.md`).
+
 ## [v2.3.1] - 2026-12-28
 
 ### Agregado

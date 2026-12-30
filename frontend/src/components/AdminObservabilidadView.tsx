@@ -17,6 +17,16 @@ type SubTab = 'resumen' | 'servicios' | 'recursos' | 'trafico' | 'latencia' | 'e
 // Quien mira este panel administra la plataforma, no los servidores: los nombres internos
 // (servicios, rutas, contenedores y colas) se muestran como la parte de la app a la que pertenecen.
 const AREAS: Array<[RegExp, string]> = [
+  [/tranqui-db-servicios/, 'Base de datos de los servicios'],
+  [/tranqui-db/, 'Base de datos central'],
+  [/tranqui-frontend/, 'Página web'],
+  [/tranqui-rabbitmq/, 'Correo interno entre partes'],
+  [/tranqui-consul/, 'Directorio de partes'],
+  [/tranqui-redis/, 'Datos temporales'],
+  [/tranqui-victoriametrics/, 'Historial de mediciones'],
+  [/tranqui-node-exporter/, 'Medidor del servidor'],
+  [/tranqui-cadvisor/, 'Medidor de cada parte'],
+  [/traefik/, 'Conexión segura a internet'],
   [/suscrip|subscrip/, 'Suscripciones'],
   [/pago|payment|mercadopago/, 'Pagos'],
   [/calend/, 'Google Calendar'],
@@ -43,6 +53,7 @@ const PARTES: Record<string, { hace: string; incluye?: string }> = {
   'Mensajes': { hace: 'Chat entre profesionales y pacientes' },
   'Avisos y correos': { hace: 'Mails y notificaciones' },
   'Google Calendar': { hace: 'Sincroniza la agenda con Google' },
+  'Página web': { hace: 'Lo que se ve en el navegador' },
 }
 
 type Combinar = (a: number, b: number) => number
@@ -116,6 +127,39 @@ function Barras({ titulo, detalle, items, formato, vacio }: { titulo: string; de
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  )
+}
+
+interface ConsumoParte { nombre: string; cpu: number | null; memoria: number | null }
+
+function Consumo({ titulo, detalle, partes, topeCpu, topeMemoria }: { titulo: string; detalle: string; partes: ConsumoParte[]; topeCpu: number; topeMemoria: number }) {
+  const medida = (valor: number | null, tope: number, texto: (v: number) => string) => (
+    <td>
+      {valor === null ? 'Sin datos' : <strong>{texto(valor)}</strong>}
+      {valor !== null && tope > 0 && (
+        <div className="obs-barra" aria-hidden="true"><div className="obs-barra__uso" style={{ width: `${(valor / tope) * 100}%` }} /></div>
+      )}
+    </td>
+  )
+  return (
+    <div className="card obs-panel">
+      <div className="obs-panel__titulo">{titulo}</div>
+      <div className="obs-panel__detalle">{detalle}</div>
+      {partes.length === 0 ? <div className="obs-panel__vacio">Todavía no hay mediciones.</div> : (
+        <table className="obs-consumo" aria-label={titulo}>
+          <thead><tr><th scope="col">Parte</th><th scope="col">Procesador</th><th scope="col">Memoria</th></tr></thead>
+          <tbody>
+            {partes.map(p => (
+              <tr key={p.nombre}>
+                <th scope="row">{p.nombre}</th>
+                {medida(p.cpu, topeCpu, v => `${numero(v, 1)} %`)}
+                {medida(p.memoria, topeMemoria, v => `${numero(v)} MB`)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </div>
   )
@@ -483,6 +527,14 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
   const masUsada = usoPorArea.find(a => a.valor > 0 && a.nombre !== 'Comunicación interna')
   const masLenta = demoraPorArea.find(a => a.nombre !== 'Comunicación interna')
 
+  // Ordenado por memoria, que casi no cambia: por procesador las filas saltarían de lugar en cada actualización.
+  const cpuPorArea = porArea((recursos?.contenedoresCpu ?? []).map(s => ({ nombre: s.nombre, valor: ultimo(s.puntos) ?? 0 })), sumar)
+  const valorDe = (lista: Array<{ nombre: string; valor: number }>, nombre: string) => lista.find(i => i.nombre === nombre)?.valor ?? null
+  const consumo = [...new Set([...memoriaPorArea, ...cpuPorArea].map(i => i.nombre))]
+    .map(nombre => ({ nombre, cpu: valorDe(cpuPorArea, nombre), memoria: valorDe(memoriaPorArea, nombre) }))
+  // Mismo tope en las dos tarjetas, para que las barras se puedan comparar entre sí.
+  const topes = { topeCpu: cpuPorArea[0]?.valor ?? 0, topeMemoria: memoriaPorArea[0]?.valor ?? 0 }
+
   const usoServidor = [
     { nombre: 'Procesador', uso: cpu, detalle: 'en uso' },
     { nombre: 'Memoria', uso: ram, detalle: 'en uso' },
@@ -686,10 +738,12 @@ export default function AdminObservabilidadView({ onLogout }: AdminObservabilida
                   series={[{ nombre: 'Procesador', color: '#2a78d6', puntos: recursos?.cpuVps || [] }]} />
                 <SvgLineChart titulo="Memoria" subtitulo="Porcentaje en uso" unidad="%"
                   series={[{ nombre: 'Memoria', color: '#2a78d6', puntos: recursos?.ramVps || [] }]} />
-                <Barras titulo="Procesador por parte" detalle="Cuánto usa cada una ahora" vacio="Todavía no hay mediciones."
-                  items={porArea((recursos?.contenedoresCpu ?? []).map(s => ({ nombre: s.nombre, valor: ultimo(s.puntos) ?? 0 })), sumar)} formato={v => `${numero(v, 1)} %`} />
-                <Barras titulo="Memoria por parte" detalle="Cuánto usa cada una ahora" vacio="Todavía no hay mediciones."
-                  items={memoriaPorArea} formato={v => `${numero(v)} MB`} />
+              </div>
+              <div className="obs-grilla obs-grilla--paneles">
+                <Consumo titulo="Partes de la app" detalle="Lo que usa cada una ahora. Procesador: porcentaje de un núcleo"
+                  partes={consumo.filter(p => p.nombre in PARTES)} {...topes} />
+                <Consumo titulo="Servicios de apoyo" detalle="Lo que la app necesita para funcionar y medirse"
+                  partes={consumo.filter(p => !(p.nombre in PARTES))} {...topes} />
               </div>
             </>
           )}
