@@ -12,6 +12,11 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
   fila, separa las partes de la app de los servicios de apoyo y les pone nombres claros (ver
   `docs/specs/2026-12-30-consumo-por-parte.md`).
 
+### Corregido
+
+- **Memoria por parte en el panel de observabilidad:** después de un deploy se sumaba la memoria del contenedor viejo a la del
+  nuevo. Ahora se muestra solo la actual (ver `docs/specs/2026-12-30-memoria-por-parte.md`).
+
 ## [v2.3.1] - 2026-12-28
 
 ### Agregado
