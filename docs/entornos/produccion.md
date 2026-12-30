@@ -19,7 +19,7 @@ del plan de arquitectura de microservicios (`docs/arquitectura/microservicios.md
 | `tranqui-gateway` | `gateway` | Spring Cloud Gateway (ruteo, auth de servicio, rate limiting, métricas) | 288 MB | 1.0 |
 | `tranqui-backend` | `tranqui-backend` | Monolito Spring Boot (JVM afinada, transactional outbox + relay) | 768 MB | 0.5 |
 | `tranqui-db` | `tranqui-db` | PostgreSQL 15 con volumen persistente (`app_pgdata`) | 512 MB | 0.5 |
-| `tranqui-rabbitmq` | `rabbitmq` | RabbitMQ 3.13 con topología de eventos (`tranqui.eventos`, colas lazy) | 256 MB | 0.5 |
+| `tranqui-rabbitmq` | `rabbitmq` | RabbitMQ 3.13 con topología de eventos (`tranqui.eventos`) | 256 MB | 0.5 |
 | `tranqui-consul` | `consul` | Consul 1.19 (service discovery y catálogo de salud) | 128 MB | 0.5 |
 | `tranqui-redis` | `redis` | Redis 7 (almacenamiento de token bucket para rate limiting) | 64 MB | 0.5 |
 | `tranqui-victoriametrics` | `victoriametrics` | VictoriaMetrics single-node (retención 15d de métricas Prometheus, cachés al 30%) | 192 MB | 0.5 |
@@ -105,6 +105,9 @@ TRANQUI_SERVICES_MONOLITO_URI=http://tranqui-backend:8080
 EVENTOS_RELAY_ENABLED=true
 EVENTOS_RELAY_BACKUP_POLL_MS=30000
 ```
+
+**Usuario de RabbitMQ:** se crea con los valores del `.env` solo cuando la base de RabbitMQ está vacía.
+Reiniciar el contenedor no cambia la contraseña.
 
 ### Clave JWT
 

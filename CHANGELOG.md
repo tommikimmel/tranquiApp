@@ -12,6 +12,12 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
   fila, separa las partes de la app de los servicios de apoyo y les pone nombres claros (ver
   `docs/specs/2026-12-30-consumo-por-parte.md`).
 
+### Corregido
+
+- **Contraseña de RabbitMQ:** cada reinicio la reemplazaba por la del entorno local y los servicios quedaban sin conexión a los
+  eventos. Ahora sale siempre del `.env`. Hace falta un deploy, con las colas vacías (ver
+  `docs/specs/2026-12-30-rabbitmq-credenciales.md`).
+
 ## [v2.3.1] - 2026-12-28
 
 ### Agregado
