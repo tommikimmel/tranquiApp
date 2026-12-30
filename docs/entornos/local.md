@@ -114,8 +114,8 @@ entorno local incluye la infraestructura de soporte para la arquitectura distrib
 - **RabbitMQ (`rabbitmq:3.13-management-alpine`):** broker de eventos asincrónicos por *push*.
   Configurado en `infra/rabbitmq/rabbitmq.conf` con `vm_memory_high_watermark.relative = 0.6`
   (límite de 256 MB de RAM), plugins `rabbitmq_management` y `rabbitmq_prometheus` habilitados,
-  política de colas *lazy* por defecto (`lazy-queues`), y los tres exchanges durables definidos
-  en la topología: `tranqui.eventos` (topic), `tranqui.reintentos` (direct) y `tranqui.dlx` (direct).
+  y tres exchanges durables que declaran los servicios al arrancar: `tranqui.eventos` (topic),
+  `tranqui.reintentos` (direct) y `tranqui.dlx` (direct).
 - **Consul (`hashicorp/consul:1.19`):** nodo servidor de desarrollo para registro y descubrimiento
   de servicios (`infra/consul/consul.json`), con UI habilitada en el puerto 8500 y sin ACLs en local.
 - **Redis (`redis:7-alpine`):** base en memoria sin persistencia en disco (`--save ""` y
