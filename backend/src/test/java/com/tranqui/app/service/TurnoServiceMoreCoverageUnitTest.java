@@ -7,6 +7,9 @@ import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -304,6 +307,70 @@ class TurnoServiceMoreCoverageUnitTest {
         com.tranqui.app.model.dto.TurnoResponseDto res = turnoService.reservarTurno(dto);
         assertNotNull(res);
         assertEquals(55L, res.getTurnoId());
+    }
+
+    private Turno reservar(TipoTurno tipo, Integer duracion, LocalTime hora) throws Exception {
+        org.springframework.test.util.ReflectionTestUtils.setField(turnoService, "paymentSimulationEnabled", true);
+        medico.setDuracionTurnoMinutos(duracion);
+        when(usuarioRepository.findById(1L)).thenReturn(Optional.of(medico));
+        lenient().when(usuarioRepository.findByEmail("paciente@example.com")).thenReturn(Optional.of(paciente));
+        lenient().when(usuarioRepository.save(any(Usuario.class))).thenAnswer(i -> i.getArgument(0));
+        lenient().when(turnoRepository.save(any(Turno.class))).thenAnswer(i -> i.getArgument(0));
+        lenient().when(agendaService.calcularBloquesDisponibles(any(), any(), any(), anyInt(), anyInt())).thenReturn(List.of(hora));
+        lenient().when(mercadoPagoService.crearPreferenciaPago(any(), any())).thenThrow(new IllegalStateException("Sin cuenta"));
+
+        turnoService.reservarTurno(com.tranqui.app.model.dto.ReservaTurnoDto.builder()
+                .medicoId(1L).emailPaciente("paciente@example.com").nombrePaciente("Paciente Juan").telefonoPaciente("+5491112345678")
+                .fecha(LocalDate.of(2030, 1, 7)).hora(hora).tipo(tipo).modalidad(Modalidad.ONLINE).build());
+        ArgumentCaptor<Turno> captor = ArgumentCaptor.forClass(Turno.class);
+        verify(turnoRepository, atLeastOnce()).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PARTICULAR, 30, 09:30", "PARTICULAR, 45, 09:45", "PARTICULAR, 60, 10:00", "PARTICULAR, , 09:45",
+            "SOBRETUNO, 30, 09:30", "SOBRETUNO, 45, 09:45", "SOBRETUNO, 60, 10:00", "SOBRETUNO, , 09:45",
+    })
+    void reservarTurno_guardaLaHoraDeFinConLaDuracionDelProfesional(TipoTurno tipo, Integer duracion, LocalTime fin) throws Exception {
+        assertEquals(fin, reservar(tipo, duracion, LocalTime.of(9, 0)).getHoraFin());
+    }
+
+    @Test
+    void reservarTurno_conTurnosDe30_laReservaDeLas9NoTapaLas9y30() throws Exception {
+        Turno reservado = reservar(TipoTurno.PARTICULAR, 30, LocalTime.of(9, 0));
+        Disponibilidad franja = Disponibilidad.builder().diaSemana(reservado.getFecha().getDayOfWeek().getValue())
+                .horaInicio(LocalTime.of(9, 0)).horaFin(LocalTime.of(10, 0)).build();
+        assertEquals(List.of(LocalTime.of(9, 30)),
+                new AgendaService().calcularBloquesDisponibles(List.of(franja), List.of(reservado), reservado.getFecha(), 30, 0));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"60, 23:00", "60, 23:30", "30, 23:30", ", 23:15"})
+    void sobreturnoQueTerminaAMedianocheODespues_seRechaza(Integer duracion, LocalTime hora) {
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> reservar(TipoTurno.SOBRETUNO, duracion, hora));
+        assertTrue(e.getMessage().contains("medianoche"), e.getMessage());
+        verify(turnoRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"30, 09:30", "45, 09:45", "60, 10:00", ", 09:45"})
+    void reprogramarTurno_usaLaDuracionDelProfesional(Integer duracion, LocalTime fin) {
+        medico.setDuracionTurnoMinutos(duracion);
+        when(turnoRepository.findById(10L)).thenReturn(Optional.of(turno));
+        turnoService.reprogramarTurno(10L, "2030-01-07", "09:00");
+        assertEquals(fin, turno.getHoraFin());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"60, 23:00", "60, 23:30", "30, 23:30", ", 23:15"})
+    void reprogramarTurno_aUnoQueTerminaAMedianocheODespues_seRechaza(Integer duracion, String hora) {
+        medico.setDuracionTurnoMinutos(duracion);
+        when(turnoRepository.findById(10L)).thenReturn(Optional.of(turno));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> turnoService.reprogramarTurno(10L, "2030-01-07", hora));
+        assertTrue(e.getMessage().contains("medianoche"), e.getMessage());
+        assertEquals(LocalTime.of(10, 0), turno.getHoraInicio());
+        verify(turnoRepository, never()).saveAndFlush(any());
     }
 
     @Test

@@ -6,6 +6,12 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Corregido
+
+- **Duración de los turnos:** las reservas se guardaban siempre con 45 minutos. Ahora usan la duración que configuró el profesional: con
+  30 minutos, un turno a las 9:00 ya no tapa el de las 9:30. Además, no se aceptan sobreturnos ni reprogramaciones que terminen a la
+  medianoche o después (ver `docs/specs/2026-12-30-turnos-duracion-configurada.md`).
+
 ## [v2.3.3] - 2026-12-30
 
 ### Corregido
