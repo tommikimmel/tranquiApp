@@ -6,6 +6,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.3.2] - 2026-12-30
+
 ### Cambiado
 
 - **Procesador y memoria en el panel de observabilidad:** la pestaña "Servidor" muestra las dos medidas de cada parte en una sola
