@@ -203,6 +203,17 @@ public class AdminObservabilidadTest {
     }
 
     @Test
+    void laMemoriaDeUnContenedorRecreadoNoSeDuplica() {
+        stubVictoriaMetricsResponses();
+        webTestClient.get().uri("/api/admin/observabilidad/recursos?rango=24h")
+                .header("Authorization", "Bearer " + crearToken("ADMIN"))
+                .exchange().expectStatus().isOk();
+        // Sin agrupar, un contenedor recreado deja dos series con el mismo nombre y el panel suma las dos.
+        wireMockServer.verify(getRequestedFor(urlPathEqualTo("/api/v1/query_range"))
+                .withQueryParam("query", equalTo("sum by (name) (container_memory_usage_bytes{name!=\"\"})")));
+    }
+
+    @Test
     void testObservabilidadEventosRetornaSeries() {
         stubVictoriaMetricsResponses();
         String tokenAdmin = crearToken("ADMIN");

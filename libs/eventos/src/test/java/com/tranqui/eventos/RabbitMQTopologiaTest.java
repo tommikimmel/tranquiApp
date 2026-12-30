@@ -1,13 +1,9 @@
 package com.tranqui.eventos;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,51 +28,17 @@ class RabbitMQTopologiaTest {
     }
 
     @Test
-    void definitionsJson_coincideConConstantesJavaYPoliticaLazy() throws Exception {
-        Path path = Path.of("infra/rabbitmq/definitions.json");
+    void rabbitmqConf_noCargaDefiniciones() throws Exception {
+        Path path = Path.of("infra/rabbitmq/rabbitmq.conf");
         if (!Files.exists(path)) {
-            path = Path.of("../../infra/rabbitmq/definitions.json");
+            path = Path.of("../../infra/rabbitmq/rabbitmq.conf");
         }
         assertThat(Files.exists(path))
-                .as("El archivo infra/rabbitmq/definitions.json debe existir")
+                .as("El archivo infra/rabbitmq/rabbitmq.conf debe existir")
                 .isTrue();
 
-        ObjectMapper mapper = EventObjectMapperFactory.create();
-        JsonNode root = mapper.readTree(path.toFile());
-
-        JsonNode exchanges = root.get("exchanges");
-        assertThat(exchanges).isNotNull();
-
-        Map<String, JsonNode> exchangeMap = new HashMap<>();
-        for (JsonNode exchange : exchanges) {
-            exchangeMap.put(exchange.get("name").asText(), exchange);
-        }
-
-        assertThat(exchangeMap).containsKey(RabbitMQConstantes.EXCHANGE_EVENTOS);
-        assertThat(exchangeMap.get(RabbitMQConstantes.EXCHANGE_EVENTOS).get("type").asText()).isEqualTo("topic");
-        assertThat(exchangeMap.get(RabbitMQConstantes.EXCHANGE_EVENTOS).get("durable").asBoolean()).isTrue();
-
-        assertThat(exchangeMap).containsKey(RabbitMQConstantes.EXCHANGE_REINTENTOS);
-        assertThat(exchangeMap.get(RabbitMQConstantes.EXCHANGE_REINTENTOS).get("type").asText()).isEqualTo("direct");
-        assertThat(exchangeMap.get(RabbitMQConstantes.EXCHANGE_REINTENTOS).get("durable").asBoolean()).isTrue();
-
-        assertThat(exchangeMap).containsKey(RabbitMQConstantes.EXCHANGE_DLX);
-        assertThat(exchangeMap.get(RabbitMQConstantes.EXCHANGE_DLX).get("type").asText()).isEqualTo("direct");
-        assertThat(exchangeMap.get(RabbitMQConstantes.EXCHANGE_DLX).get("durable").asBoolean()).isTrue();
-
-        JsonNode policies = root.get("policies");
-        assertThat(policies).isNotNull();
-
-        boolean hasLazyQueuePolicy = false;
-        for (JsonNode policy : policies) {
-            JsonNode def = policy.get("definition");
-            if (def != null && "lazy".equals(def.path("queue-mode").asText())) {
-                hasLazyQueuePolicy = true;
-                break;
-            }
-        }
-        assertThat(hasLazyQueuePolicy)
-                .as("definitions.json debe configurar la política de colas lazy")
-                .isTrue();
+        assertThat(Files.readAllLines(path))
+                .as("Las definiciones se importan en cada arranque y pisan la contraseña del .env")
+                .noneMatch(linea -> linea.matches("\\s*((management\\.)?load_definitions\\s*=|definitions\\.).*"));
     }
 }

@@ -6,6 +6,18 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.3.3] - 2026-12-30
+
+### Corregido
+
+- **Reinicios de cAdvisor:** el medidor de cada parte se quedaba sin memoria y se reiniciaba (93 veces en menos de dos días).
+  Ahora mide solo procesador y memoria, que es lo que usa el panel. Hace falta un deploy (ver
+  `docs/specs/2026-12-30-cadvisor-solo-cpu-memoria.md`).
+- **Memoria por parte en el panel de observabilidad:** después de un deploy se sumaba la memoria del contenedor viejo a la del
+  nuevo. Ahora se muestra solo la actual (ver `docs/specs/2026-12-30-memoria-por-parte.md`).
+
+## [v2.3.2] - 2026-12-30
+
 ### Cambiado
 
 - **Procesador y memoria en el panel de observabilidad:** la pestaña "Servidor" muestra las dos medidas de cada parte en una sola
@@ -14,9 +26,9 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Corregido
 
-- **Reinicios de cAdvisor:** el medidor de cada parte se quedaba sin memoria y se reiniciaba (93 veces en menos de dos días).
-  Ahora mide solo procesador y memoria, que es lo que usa el panel. Hace falta un deploy (ver
-  `docs/specs/2026-12-30-cadvisor-solo-cpu-memoria.md`).
+- **Contraseña de RabbitMQ:** cada reinicio la reemplazaba por la del entorno local y los servicios quedaban sin conexión a los
+  eventos. Ahora sale siempre del `.env`. Hace falta un deploy, con las colas vacías (ver
+  `docs/specs/2026-12-30-rabbitmq-credenciales.md`).
 
 ## [v2.3.1] - 2026-12-28
 

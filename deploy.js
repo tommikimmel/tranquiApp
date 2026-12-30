@@ -118,7 +118,6 @@ async function main() {
       [path.join(__dirname, 'scripts/vps/deploy-remoto.sh'), '/srv/tranqui/deploy-remoto.sh'],
       [path.join(__dirname, 'infra/consul/consul.json'), '/srv/tranqui/infra/consul/consul.json'],
       [path.join(__dirname, 'infra/rabbitmq/rabbitmq.conf'), '/srv/tranqui/infra/rabbitmq/rabbitmq.conf'],
-      [path.join(__dirname, 'infra/rabbitmq/definitions.json'), '/srv/tranqui/infra/rabbitmq/definitions.json'],
       [path.join(__dirname, 'infra/rabbitmq/enabled_plugins'), '/srv/tranqui/infra/rabbitmq/enabled_plugins'],
       [path.join(__dirname, 'infra/victoriametrics/scrape.yml'), '/srv/tranqui/infra/victoriametrics/scrape.yml'],
     ]);
