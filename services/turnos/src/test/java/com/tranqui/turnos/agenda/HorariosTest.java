@@ -7,17 +7,22 @@ import com.tranqui.turnos.datos.Turnos;
 import com.tranqui.turnos.interno.ClienteInterno;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -136,7 +141,24 @@ class HorariosTest {
         int dia = FECHA.getDayOfWeek().getValue();
         List<Franja> franjas = List.of(new Franja(dia, "09:00", "11:00", "ONLINE"), new Franja(dia == 1 ? 2 : 1, "09:00", "11:00", "ONLINE"));
         assertThat(Horarios.bloques(franjas, List.of(), FECHA, 45, 15)).containsExactly(LocalTime.of(9, 0), LocalTime.of(10, 0));
-        assertThat(Horarios.bloques(List.of(new Franja(dia, "23:00", "23:59", "ONLINE")), List.of(), FECHA, 30, 0))
-                .containsExactly(LocalTime.of(23, 0), LocalTime.of(23, 30));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "21:00, 23:00, 60, 0, 21:00 22:00", // la última franja que deja cargar la agenda
+            "20:50, 23:50, 45, 15, 20:50 21:50 22:50",
+            "22:00, 23:59, 45, 0, 22:00 22:45",
+            "23:00, 23:59, 30, 0, 23:00",
+            "23:00, 23:50, 45, 30, 23:00", // el turno entra y el paso siguiente cruza la medianoche
+            "23:15, 23:50, 45, 15, ''", // terminaría justo a las 00:00, después del fin de la franja
+    })
+    void bloques_cercaDeLaMedianocheNoSePasanDelFinDeLaFranja(String inicio, String fin, int duracion, int intervalo, String esperados) {
+        LocalDate fecha = LocalDate.of(2030, 1, 7);
+        List<Franja> franjas = List.of(new Franja(fecha.getDayOfWeek().getValue(), inicio, fin, "ONLINE"));
+
+        List<LocalTime> bloques = assertTimeoutPreemptively(Duration.ofSeconds(2),
+                () -> Horarios.bloques(franjas, List.of(), fecha, duracion, intervalo));
+
+        assertThat(bloques).isEqualTo(Arrays.stream(esperados.split(" ")).filter(h -> !h.isEmpty()).map(LocalTime::parse).toList());
     }
 }

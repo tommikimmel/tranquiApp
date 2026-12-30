@@ -6,6 +6,12 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Corregido
+
+- **Turno de más a la medianoche:** el servicio de turnos ofrecía un turno que se pasaba del fin de la franja si terminaba a las 24 h
+  o después; por ejemplo, a las 23:00 en una franja hasta las 23:00 con turnos de 60 minutos (ver
+  `docs/specs/2026-12-30-turnos-turno-pasa-medianoche.md`).
+
 ## [v2.3.2] - 2026-12-30
 
 ### Cambiado
