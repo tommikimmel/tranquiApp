@@ -6,6 +6,11 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Turnos sin marcar:** Inicio muestra los turnos de los últimos 30 días que terminaron sin la asistencia marcada. El servidor solo la
+  acepta en turnos de agenda confirmados, y "Terminado" desde la hora de inicio.
+
 ## [v2.4.4] - 2026-12-31
 
 ### Agregado

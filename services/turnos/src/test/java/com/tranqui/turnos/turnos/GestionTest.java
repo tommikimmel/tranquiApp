@@ -90,20 +90,36 @@ class GestionTest {
 
     /** El turno es a las 10:00 de Argentina, las 13:00 UTC. */
     @Test
-    void asistencia_ausenteSoloDesdeQueElTurnoEmpieza() {
+    void asistencia_ausenteYTerminadoSoloDesdeQueElTurnoEmpieza() {
         t.fecha = LocalDate.of(2030, 1, 7);
         gestion.reloj = Clock.fixed(Instant.parse("2030-01-07T12:59:59Z"), ZoneOffset.UTC);
         assertThatThrownBy(() -> gestion.asistencia(10L, "ausente", "lucia@mail.com"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("todavía no empezó");
+        assertThatThrownBy(() -> gestion.asistencia(10L, "completada", "lucia@mail.com"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("todavía no empezó");
         verify(turnos, never()).guardar(any());
-        for (String otra : List.of("LLEGO", "COMPLETADA", "ESPERANDO")) {
+        for (String otra : List.of("LLEGO", "ESPERANDO")) {
             gestion.asistencia(10L, otra, "lucia@mail.com");
             assertThat(t.asistencia).isEqualTo(otra);
         }
 
         gestion.reloj = Clock.fixed(Instant.parse("2030-01-07T13:00:00Z"), ZoneOffset.UTC);
-        gestion.asistencia(10L, "AUSENTE", "lucia@mail.com");
-        assertThat(t.asistencia).isEqualTo("AUSENTE");
+        for (String otra : List.of("AUSENTE", "COMPLETADA")) {
+            gestion.asistencia(10L, otra, "lucia@mail.com");
+            assertThat(t.asistencia).isEqualTo(otra);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, CONFIRMADO", "true, PENDIENTE_PAGO", "true, CANCELADO"})
+    void asistencia_soloDeUnTurnoDeAgendaConfirmado_desmarcarSiempreSePuede(boolean ocupaAgenda, String estado) {
+        t.ocupaAgenda = ocupaAgenda;
+        t.estado = estado;
+        assertThatThrownBy(() -> gestion.asistencia(10L, "LLEGO", "lucia@mail.com"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("confirmado");
+        t.asistencia = "LLEGO";
+        gestion.asistencia(10L, "ESPERANDO", "lucia@mail.com");
+        assertThat(t.asistencia).isEqualTo("ESPERANDO");
     }
 
     @Test

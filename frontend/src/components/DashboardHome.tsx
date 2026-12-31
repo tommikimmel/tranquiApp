@@ -9,6 +9,7 @@ import GoogleCalendarConnectBanner from './GoogleCalendarConnectBanner'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import DiaAgendaModal from './DiaAgendaModal'
 import AsistenciaTurno from './AsistenciaTurno'
+import TurnosSinMarcar from './TurnosSinMarcar'
 import { textoAsistencia } from '../constants/asistencia'
 import type { Appointment, ExternalEvent, NavSection } from '../types/dashboard'
 
@@ -484,6 +485,8 @@ export default function DashboardHome({
           </div>
         </div>
       )}
+
+      <TurnosSinMarcar turnos={turnosConHora} ahora={currentTime} duracionMinutos={duracionTurno} onMarcar={onUpdateAttendance} />
 
       <StatsOverview stats={stats} period={statsPeriod} onPeriodChange={onStatsPeriodChange} />
 
