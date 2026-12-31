@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Icon } from './Icon'
+import { TEXTOS_ASISTENCIA } from '../constants/asistencia'
 import type { ExternalEvent } from '../types/dashboard'
 
 // Turno tal como llega a DashboardHome (allAppointments): Appointment más fecha y status 'cancelled'.
@@ -12,6 +13,7 @@ export interface TurnoDelDia {
   modalidad?: 'PRESENCIAL' | 'ONLINE'
   meetLink?: string
   type?: string
+  attendanceStatus?: string
 }
 
 const ESTADOS: Record<string, { texto: string; clase: string }> = {
@@ -100,7 +102,7 @@ export default function DiaAgendaModal({
                       <span className="dia-modal__texto">
                         <span className="dia-modal__nombre">{t.patientName}</span>
                         <span className="dia-modal__detalle">
-                          {online ? 'Online' : 'Presencial'} · <span className="dia-modal__estado">{estado.texto}</span>
+                          {online ? 'Online' : 'Presencial'} · <span className="dia-modal__estado">{t.attendanceStatus === 'AUSENTE' ? TEXTOS_ASISTENCIA.AUSENTE : estado.texto}</span>
                         </span>
                       </span>
                       <svg className="dia-modal__flecha" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18" /></svg>

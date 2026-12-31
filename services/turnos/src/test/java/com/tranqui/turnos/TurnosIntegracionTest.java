@@ -812,10 +812,11 @@ class TurnosIntegracionTest {
 
         assertThat(pedir(HttpMethod.PUT, "/api/turnos/" + t.id + "/asistencia?asistencia=LLEGO", token("lucia@mail.com", "PSIQUIATRA"), null)
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(turnos.porId(t.id).orElseThrow().asistencia).isEqualTo("LLEGO");
         assertThat(pedir(HttpMethod.PUT, "/api/turnos/" + t.id + "/reprogramar?fecha=" + LocalDate.now().plusDays(7) + "&hora=10:30",
                 token("lucia@mail.com", "PSIQUIATRA"), null).getStatusCode()).isEqualTo(HttpStatus.OK);
         Turno cambiado = turnos.porId(t.id).orElseThrow();
-        assertThat(cambiado.asistencia).isEqualTo("LLEGO");
+        assertThat(cambiado.asistencia).isEqualTo("ESPERANDO");
         assertThat(cambiado.horaInicio).isEqualTo(LocalTime.of(10, 30));
     }
 

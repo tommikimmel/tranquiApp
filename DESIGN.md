@@ -35,6 +35,8 @@ Tokens en `frontend/src/styles/index.css`. Spec: `docs/specs/2026-12-22-rediseno
   - Al presionar, `scale(.97)`.
 - **Filtros excluyentes:** controles segmentados (`.segmentado`), con pista gris y la opción
   elegida en blanco.
+- **Opciones de estado (`.asistencia`):** botones de igual ancho, cada uno con el color de su estado: suave sin
+  elegir y lleno al elegirlo (las demás pasan a gris). Siempre con ícono y texto.
 - **Píldoras (`.pildora`):** etiquetas cortas de estado. Variantes `--verde`, `--azul`
   (turnos), `--violeta` (eventos y presencial), `--ambar` (pendiente, próximamente) y `--rojo`
   (urgente). El texto ámbar usa `--color-warning-texto` para pasar AA.

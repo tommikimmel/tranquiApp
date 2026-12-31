@@ -148,7 +148,8 @@ class GestionTest {
     }
 
     @Test
-    void reprogramar_conLaDuracionDeLaAgendaYReseteaLaConfirmacion() {
+    void reprogramar_conLaDuracionDeLaAgendaYReseteaLaConfirmacionYLaAsistencia() {
+        t.asistencia = "LLEGO";
         t.tokenConfirmacionAsistencia = "viejo";
         t.asistenciaConfirmadaPaciente = true;
         LocalDate nueva = LocalDate.now().plusDays(9);
@@ -158,6 +159,7 @@ class GestionTest {
         assertThat(t.horaFin).isEqualTo(LocalTime.of(12, 15));
         assertThat(t.tokenConfirmacionAsistencia).isNull();
         assertThat(t.asistenciaConfirmadaPaciente).isFalse();
+        assertThat(t.asistencia).isEqualTo("ESPERANDO");
         verify(publicador).reprogramado(eq(t), any(), eq(LocalTime.of(10, 0)), any());
     }
 
