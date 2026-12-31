@@ -455,7 +455,7 @@ export default function DashboardHome({
               </div>
               <div className="proximo-turno__asistencia">
                 <span>Asistencia:</span>
-                <span className={`pildora ${nextAppt.attendanceStatus === 'LLEGO' ? 'pildora--verde' : nextAppt.attendanceStatus === 'AUSENTE' ? 'pildora--rojo' : ''}`}>
+                <span className={`pildora ${nextAppt.attendanceStatus === 'LLEGO' ? 'pildora--verde' : nextAppt.attendanceStatus === 'AUSENTE' ? 'pildora--rojo' : nextAppt.attendanceStatus === 'COMPLETADA' ? 'pildora--azul' : 'pildora--gris'}`}>
                   {textoAsistencia(nextAppt.attendanceStatus)}
                 </span>
               </div>
@@ -649,7 +649,7 @@ export default function DashboardHome({
                                 )}
                               </div>
                               {appt.attendanceStatus && appt.attendanceStatus !== 'ESPERANDO' && (
-                                <div className={`semana__asistencia${appt.attendanceStatus === 'AUSENTE' ? ' semana__asistencia--ausente' : ''}`}>
+                                <div className={`semana__asistencia${appt.attendanceStatus === 'AUSENTE' ? ' semana__asistencia--ausente' : appt.attendanceStatus === 'COMPLETADA' ? ' semana__asistencia--terminado' : ''}`}>
                                   <span className="semana__asistencia-icono">{appt.attendanceStatus === 'LLEGO' ? <Icon.User size={12} /> : appt.attendanceStatus === 'AUSENTE' ? <Icon.X size={12} /> : <Icon.Check size={12} />}</span>
                                   {textoAsistencia(appt.attendanceStatus)}
                                 </div>

@@ -15,11 +15,14 @@ En la **ficha del turno** (`.hoja` de `DashboardHome`), como una sección "Asist
 Paciente": es lo primero que se busca al terminar una sesión y se ve sin bajar. A la ficha se llega desde "Próximo turno",
 el calendario semanal y el detalle del día.
 
-Usa lo que ya existe en el sistema de diseño (`DESIGN.md`), sin estilos ni colores nuevos:
+Rediseñado el 2026-12-31 por pedido del usuario (la primera versión, un control gris, no diferenciaba las opciones). Usa los
+colores que ya existen en el sistema de diseño (`DESIGN.md`):
 
-- título `.ficha__seccion` y caja `.ficha__caja`, como las demás secciones;
-- control `.segmentado` (opciones que se excluyen) con `aria-pressed` y los íconos que ya usa el calendario;
-- en el celular, el control entra a lo ancho sin desbordar y cada opción mide al menos 44 px de alto.
+- título `.ficha__seccion`, como las demás secciones, y tres botones iguales (`.asistencia`) al 100 % del ancho de la ficha,
+  con `aria-pressed`, ícono y texto: la diferencia no depende solo del color;
+- "Llegó" en verde, "Ausente" en rojo y "Terminado" en azul, también en la píldora de Inicio y el calendario semanal;
+- sin marcar, las tres en su tono suave; al elegir una, esa va en color lleno y las otras en gris; las deshabilitadas, sin color;
+- 48 px de alto; en el celular, 64 px con el ícono arriba del texto.
 
 ## Reglas
 
