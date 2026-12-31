@@ -102,10 +102,10 @@ public final class Dtos {
             @JsonProperty("nombreMedico") String nombreMedico
     ) {}
 
+    /** El precio no se pide: sale de la tarifa del profesional. */
     public record SolicitarConceptoDto(
             Long medicoId,
-            String tipoConcepto,
-            BigDecimal precio
+            String tipoConcepto
     ) {}
 
     public record PagoResponseDto(

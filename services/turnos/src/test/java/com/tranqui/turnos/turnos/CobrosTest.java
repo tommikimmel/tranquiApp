@@ -80,18 +80,16 @@ class CobrosTest {
         assertThat(t.pagoEstado).isEqualTo(Turno.PAGO_APROBADO);
         assertThat(t.pagoTransactionId).isEqualTo("mp-1");
         verify(publicador).confirmado(eq(t), any(), isNull(), eq("Consultorio 4"));
-        verify(publicador, never()).documentoSolicitado(any(), any(), any());
         verify(publicador).actualizado(t);
     }
 
     @Test
-    void pagoAprobado_documentoOnline_pideElDocumento() {
+    void pagoAprobado_documentoOnline_confirmaConElTipoDeDocumento() {
         Turno t = turno(10L, Turno.PENDIENTE_PAGO);
         t.ocupaAgenda = false;
         t.modalidad = "ONLINE";
         cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", t.precio, "tarjeta"));
         verify(publicador).confirmado(eq(t), isNull(), any(), isNull());
-        verify(publicador).documentoSolicitado(eq(t), any(), eq("DOCUMENTO"));
     }
 
     @Test

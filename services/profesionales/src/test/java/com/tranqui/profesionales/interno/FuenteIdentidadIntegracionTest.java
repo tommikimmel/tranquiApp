@@ -14,9 +14,12 @@ import com.tranqui.profesionales.perfil.MedicoDto;
 import com.tranqui.profesionales.perfil.Perfiles;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -48,6 +51,7 @@ import static org.mockito.Mockito.when;
  * nunca escribe un dato viejo encima de uno nuevo ni un dato inválido.
  */
 @Testcontainers
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(properties = {
         "spring.cloud.consul.enabled=false",
         "spring.cloud.consul.discovery.enabled=false",
@@ -164,6 +168,28 @@ class FuenteIdentidadIntegracionTest {
         p = profesionales.porId(7L).orElseThrow();
         assertThat(p.mpVinculada()).isFalse();
         assertThat(p.suscripcionEstado()).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void resincronizacionContraPagos_soloInformaCambiosReales(CapturedOutput salida) {
+        altaConPagos(7L);
+        when(interno.cuentasMp(eq(0), anyInt())).thenReturn(List.of(new ClienteInterno.CuentaMp(7L, false, 100L)));
+        when(interno.estadoSuscripciones(eq(0), anyInt())).thenReturn(List.of(new ClienteInterno.EstadoSuscripcion(
+                7L, "PENDING", "clinico", false, false, null, null, 5L)));
+
+        sincronizacion.sincronizarPagos();
+        assertThat(salida).contains("Sincronización con pagos: 2 datos");
+
+        // Lo mismo otra vez, como en cada pasada: no hay nada que informar.
+        sincronizacion.sincronizarPagos();
+        assertThat(salida.getAll().split("Sincronización con pagos:", -1)).hasSize(2);
+
+        // La misma versión con otro dato sí es un cambio.
+        when(interno.estadoSuscripciones(eq(0), anyInt())).thenReturn(List.of(new ClienteInterno.EstadoSuscripcion(
+                7L, "PENDING", "clinico", false, true, null, null, 5L)));
+        sincronizacion.sincronizarPagos();
+        assertThat(salida).contains("Sincronización con pagos: 1 datos");
+        assertThat(profesionales.porId(7L).orElseThrow().puedeRecetar()).isTrue();
     }
 
     @Test

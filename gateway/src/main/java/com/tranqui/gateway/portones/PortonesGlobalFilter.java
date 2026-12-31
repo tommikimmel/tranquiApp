@@ -59,7 +59,8 @@ public class PortonesGlobalFilter implements GlobalFilter, Ordered {
     // Rutas exentas del paywall de suscripciones (mismas excepciones que en SubscriptionAccessFilter del monolito).
     // Con identidad en su propio servicio (Fase 9), un psiquiatra sin suscripción activa puede acceder a
     // autenticación (/api/auth/**), planes y checkout (/api/subscriptions/**), portón (/api/site-access/**),
-    // health (/api/health), webhooks y búsqueda pública de médicos (/api/medicos).
+    // health (/api/health), webhooks y búsqueda pública de médicos (/api/medicos). También a soporte
+    // (/api/tickets/**, /api/soporte/**) y a sus notificaciones, que en el monolito siguen con paywall.
     private static final List<String> SIN_PAYWALL = List.of(
             "/api/auth/",
             "/api/auth",
@@ -72,9 +73,13 @@ public class PortonesGlobalFilter implements GlobalFilter, Ordered {
             "/api/medicos/google-calendar/webhook",
             "/api/medicos/google-calendar/callback",
             "/api/medicos/mercadopago/callback",
+            "/api/tickets/",
+            "/api/soporte/",
+            "/api/notificaciones/",
             "/error"
     );
-    private static final List<String> SIN_PAYWALL_EXACTAS = List.of("/api/medicos");
+    private static final List<String> SIN_PAYWALL_EXACTAS =
+            List.of("/api/medicos", "/api/tickets", "/api/soporte", "/api/notificaciones");
 
     private static final String CUERPO_SITIO = "{\"error\":\"Acceso restringido. Ingresá la contraseña del sitio.\"}";
     private static final String CUERPO_SUSCRIPCION =

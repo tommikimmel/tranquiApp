@@ -551,6 +551,9 @@ public class AuthController {
 
     @PostMapping("/google")
     public ResponseEntity<?> loginWithGoogle(@RequestBody GoogleLoginDto googleLoginDto, HttpServletResponse response) {
+        if (googleLoginDto.getIdToken() == null || googleLoginDto.getIdToken().isBlank()) {
+            return ResponseEntity.badRequest().body("Falta el token de Google.");
+        }
         GoogleIdToken.Payload payload = googleAuthService.verifyGoogleToken(googleLoginDto.getIdToken());
         if (payload == null) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Token de Google inválido");
@@ -558,7 +561,7 @@ public class AuthController {
 
         Usuario usuario = googleAuthService.getOrCreateUsuario(payload);
         registrosPendientes.borrar(usuario.id());
-        boolean esMock = googleLoginDto.getIdToken() != null && googleLoginDto.getIdToken().startsWith("mock-");
+        boolean esMock = googleLoginDto.getIdToken().startsWith("mock-");
         iniciarSesion(response, usuario, esMock);
 
         return ResponseEntity.ok(toUserResponseDto(usuario));

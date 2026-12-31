@@ -89,6 +89,27 @@ describe('App: activación de la suscripción', () => {
   })
 })
 
+describe('App: sin suscripción', () => {
+  it('se llega a Soporte y a las notificaciones, sin cargar el resto del panel', async () => {
+    mock.getMySubscription.mockResolvedValue({ status: 'SUBSCRIPTION_PENDING' })
+    mock.getNotificaciones.mockResolvedValue([{ id: 1, tipo: 'TICKET', titulo: 'Respondimos tu consulta', mensaje: 'Entrá a verla', leido: false }])
+    mock.marcarNotificacionesLeidas.mockReset().mockResolvedValue(undefined)
+    mock.getMisTickets.mockReset().mockResolvedValue([])
+    abrirPanel()
+    expect(await screen.findByText('Pantalla de planes', {}, { timeout: 5000 })).toBeInTheDocument()
+
+    await screen.findByText('1')
+    fireEvent.click(screen.getByRole('button', { name: 'Notificaciones' }))
+    expect(screen.getByText('Respondimos tu consulta')).toBeInTheDocument()
+    expect(mock.marcarNotificacionesLeidas).toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Soporte' }))
+    await waitFor(() => expect(mock.getMisTickets).toHaveBeenCalled(), { timeout: 5000 })
+    expect(mock.getPerfil).not.toHaveBeenCalled()
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
+  })
+})
+
 describe('App: verificación de la matrícula', () => {
   const cartel = /Estamos verificando tu matrícula/
 

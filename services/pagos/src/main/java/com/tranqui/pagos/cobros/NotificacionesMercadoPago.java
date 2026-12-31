@@ -28,7 +28,8 @@ import java.util.Optional;
  *   <li>{@code subscription_preapproval} y {@code subscription_authorized_payment}: suscripciones.</li>
  *   <li>{@code payment} con el {@code user_id} de un profesional vinculado: un cobro de turnos/documentos.
  *       Con otro {@code user_id} (la plataforma): un débito de suscripción.</li>
- *   <li>Con {@code external_reference} en el cuerpo: el simulador de local ({@code sub-*} es de suscripción).</li>
+ *   <li>Con {@code external_reference} en el cuerpo: el simulador de local ({@code sub-*} es de suscripción). Solo con
+ *       {@code payment.simulation.enabled=true}.</li>
  * </ul>
  */
 @Service
@@ -48,6 +49,7 @@ public class NotificacionesMercadoPago {
     private final SuscripcionService suscripcionService;
     private final MercadoPagoAdminApi mercadoPagoAdminApi;
     private final boolean suscripcionesHabilitada;
+    private final boolean simulacion;
 
     public NotificacionesMercadoPago(
             CuentasMp cuentas,
@@ -57,7 +59,8 @@ public class NotificacionesMercadoPago {
             ClienteInterno interno,
             SuscripcionService suscripcionService,
             MercadoPagoAdminApi mercadoPagoAdminApi,
-            @Value("${pagos.suscripciones.habilitada:false}") boolean suscripcionesHabilitada
+            @Value("${pagos.suscripciones.habilitada:false}") boolean suscripcionesHabilitada,
+            @Value("${payment.simulation.enabled:false}") boolean simulacion
     ) {
         this.cuentas = cuentas;
         this.vinculacion = vinculacion;
@@ -67,6 +70,7 @@ public class NotificacionesMercadoPago {
         this.suscripcionService = suscripcionService;
         this.mercadoPagoAdminApi = mercadoPagoAdminApi;
         this.suscripcionesHabilitada = suscripcionesHabilitada;
+        this.simulacion = simulacion;
     }
 
     public Resultado procesar(String cuerpo, String dataId) throws Exception {
@@ -194,7 +198,7 @@ public class NotificacionesMercadoPago {
             return Resultado.PROCESADO;
         }
 
-        if (nodo.has("external_reference")) {
+        if (simulacion && nodo.has("external_reference")) {
             String referencia = nodo.get("external_reference").asText();
             if (referencia.startsWith("sub-")) {
                 if (!suscripcionesHabilitada) {

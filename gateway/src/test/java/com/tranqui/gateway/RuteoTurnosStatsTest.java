@@ -20,7 +20,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 
 /**
  * Fase 9 (I4): /api/medicos/stats se enruta al servicio de turnos (regla turnos-stats),
- * mientras que otras rutas de /api/medicos/** sin regla propia siguen en el monolito.
+ * mientras que otras rutas de /api/medicos/** sin regla propia no existen.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -75,9 +75,9 @@ public class RuteoTurnosStatsTest {
     }
 
     @Test
-    void otroMedicosSinReglaPropia_sigueEnElMonolito() {
-        va("GET", "/api/medicos/999/resumen", "monolito");
-        va("GET", "/api/medicos/especialidades", "monolito");
+    void otroMedicosSinReglaPropia_404() {
+        webTestClient.get().uri("/api/medicos/999/resumen").exchange().expectStatus().isNotFound();
+        webTestClient.get().uri("/api/medicos/especialidades").exchange().expectStatus().isNotFound();
     }
 
     @Test

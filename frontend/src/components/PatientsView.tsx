@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { useChat } from '../hooks/useChat'
-import { type Patient, usePatients, getMissingPatientFields, getInitials, calcAge, formatDomicilio } from '../hooks/usePatients'
+import { MAX_MENSAJE, useChat } from '../hooks/useChat'
+import { type Patient, usePatients, documentoPaciente, getMissingPatientFields, getInitials, calcAge, formatDomicilio } from '../hooks/usePatients'
 import PatientDirectorySidebar from './PatientDirectorySidebar'
 import EditPatientModal from './EditPatientModal'
 import { useAlert } from '../context/AlertContext'
@@ -25,8 +25,7 @@ export default function PatientsView({ onUnreadChatsChange }: { onUnreadChatsCha
   }, [selectedPatient, onUnreadChatsChange])
 
   // Chat states
-  const [inputText, setInputText] = useState('')
-  const { messages, sendMessage } = useChat(selectedPatient ? selectedPatient.id : null, handleMessageReceived)
+  const { messages, borrador, setBorrador, enviarBorrador, error } = useChat(selectedPatient ? selectedPatient.id : null, handleMessageReceived)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
 
   // Initialize unread badge counts once the patient roster is loaded
@@ -68,12 +67,7 @@ export default function PatientsView({ onUnreadChatsChange }: { onUnreadChatsCha
 
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!inputText.trim() || !selectedPatient) return
-
-    const sent = sendMessage(selectedPatient.id, inputText.trim())
-    if (sent) {
-      setInputText('')
-    }
+    enviarBorrador()
   }
 
   const handleSelectPatient = (patient: Patient) => {
@@ -177,7 +171,7 @@ export default function PatientsView({ onUnreadChatsChange }: { onUnreadChatsCha
                 const domicilio = formatDomicilio(selectedPatient)
                 const tieneCobertura = !!selectedPatient.obraSocial && selectedPatient.obraSocial.toLowerCase() !== 'particular'
                 const fields: { label: string; value: string }[] = [
-                  { label: selectedPatient.tipoDocumento || 'DNI', value: selectedPatient.dni || 'No cargado' },
+                  { label: selectedPatient.tipoDocumento || 'DNI', value: documentoPaciente(selectedPatient) || 'No cargado' },
                   ...(selectedPatient.cuil ? [{ label: 'CUIL', value: String(selectedPatient.cuil) }] : []),
                   ...(selectedPatient.sexo ? [{ label: 'Sexo', value: selectedPatient.sexo }] : []),
                   ...(age != null ? [{ label: 'Edad', value: `${age} años` }] : []),
@@ -264,14 +258,16 @@ export default function PatientsView({ onUnreadChatsChange }: { onUnreadChatsCha
               </div>
 
               {/* Chat Input */}
+              {error && <p className="form-error chat-error" role="alert">{error}</p>}
               <form
                 onSubmit={handleSendChat}
                 className="chat-panel__form"
               >
                 <input
                   type="text"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
+                  value={borrador}
+                  onChange={(e) => setBorrador(e.target.value)}
+                  maxLength={MAX_MENSAJE}
                   placeholder="Escribí un mensaje..."
                   aria-label="Mensaje"
                   className="form-input chat-panel__input"

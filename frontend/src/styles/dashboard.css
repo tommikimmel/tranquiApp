@@ -5941,6 +5941,8 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .chat-panel__input { flex: 1; border-radius: var(--radius-full); }
 .chat-panel__form .btn { border-radius: var(--radius-full); min-height: 44px; }
 
+.chat-error { margin: 0; padding: var(--space-2) var(--space-4) 0; background: var(--neutral-0); }
+
 .estado-vacio-panel { margin: auto; padding: var(--space-8); text-align: center; color: var(--color-text-secondary); }
 .estado-vacio-panel svg { display: block; margin: 0 auto var(--space-4); color: var(--neutral-400); }
 .estado-vacio-panel h3 { font-size: var(--text-lg); font-weight: var(--font-weight-semi); color: var(--color-text-primary); }

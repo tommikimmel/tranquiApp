@@ -351,6 +351,20 @@ export default function App() {
     return () => clearInterval(interval)
   }, [loadingSession, view, currentUser, subscriptionAccess])
 
+  // Sin suscripción no se carga el panel, pero las notificaciones se pueden ver igual.
+  const eligiendoPlan = !loadingSession && view === 'dashboard' && esProfesional && subscriptionAccess === 'blocked'
+  useEffect(() => {
+    if (!eligiendoPlan) return
+    const cargar = () => {
+      api.getNotificaciones()
+        .then((res) => setNotifications(res || []))
+        .catch((err) => console.error("Error al cargar las notificaciones:", err))
+    }
+    cargar()
+    const reloj = setInterval(cargar, 60 * 1000)
+    return () => clearInterval(reloj)
+  }, [eligiendoPlan])
+
   // Un guardado del perfil por vez, en el orden en que se pidieron.
   const guardarEnPerfil = (guardar: (perfil: Record<string, unknown> | null) => Promise<Record<string, unknown>>) => {
     const turno = colaPerfilRef.current.then(async () => {
@@ -898,6 +912,84 @@ export default function App() {
     />
   )
 
+  // Se usan en el panel y también sin suscripción, junto a los planes.
+  const campanaNotificaciones = (
+    <div className="notificaciones">
+      <button
+        className="btn btn--ghost btn--sm dashboard-header__action-btn"
+        onClick={() => {
+          const opening = !showNotifications
+          setShowNotifications(opening)
+          if (opening && unreadCount > 0) {
+            handleMarkNotificationsRead()
+          }
+        }}
+        aria-label="Notificaciones"
+        aria-expanded={showNotifications}
+      >
+        <Icon.Bell hasUnread={unreadCount > 0} />
+        <span className="dashboard-header__action-label">Notificaciones</span>
+        {unreadCount > 0 && (
+          <span className="contador-rojo">
+            {unreadCount}
+          </span>
+        )}
+      </button>
+
+      {showNotifications && (
+        <div className="notificaciones__panel">
+          <div className="notificaciones__cabecera">
+            <strong>Historial de Notificaciones</strong>
+          </div>
+
+          {notifications.length === 0 ? (
+            <p className="notificaciones__vacio">
+              No tenés notificaciones.
+            </p>
+          ) : (
+            <div className="notificaciones__lista">
+              {notifications.map((n) => {
+                const { Icon: NotifIcon, color: notifColor } = getNotificationVisual(n.tipo)
+                return (
+                  <div key={n.id} className={`notificacion${n.leido ? '' : ' notificacion--nueva'}`}>
+                    <div className="notificacion__titulo">
+                      <span className="notificacion__icono" style={{ color: notifColor }}>
+                        <NotifIcon size={14} />
+                      </span>
+                      {n.titulo}
+                    </div>
+                    <div className="notificacion__mensaje">
+                      {n.mensaje}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+
+  const botonSoporte = (
+    <button
+      onClick={() => setShowTicketsView(true)}
+      className="btn btn--ghost btn--sm dashboard-header__action-btn"
+      title="Ver mis tickets de soporte"
+    >
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      </svg>
+      <span className="dashboard-header__action-label">Soporte</span>
+    </button>
+  )
+
+  const ventanaSoporte = showTicketsView && (
+    <Suspense fallback={null}>
+      <MyTicketsView onClose={() => setShowTicketsView(false)} />
+    </Suspense>
+  )
+
   const proDashboardElement = (
     <>
     {estaEnDemo() && <Suspense fallback={null}><BandaDemo /></Suspense>}
@@ -931,61 +1023,7 @@ export default function App() {
         <div className="dashboard-header__actions">
           
           {/* Interactive Notifications Bell */}
-          <div className="notificaciones">
-            <button
-              className="btn btn--ghost btn--sm dashboard-header__action-btn"
-              onClick={() => {
-                const opening = !showNotifications
-                setShowNotifications(opening)
-                if (opening && unreadCount > 0) {
-                  handleMarkNotificationsRead()
-                }
-              }}
-              aria-label="Notificaciones"
-              aria-expanded={showNotifications}
-            >
-              <Icon.Bell hasUnread={unreadCount > 0} />
-              <span className="dashboard-header__action-label">Notificaciones</span>
-              {unreadCount > 0 && (
-                <span className="contador-rojo">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
-
-            {showNotifications && (
-              <div className="notificaciones__panel">
-                <div className="notificaciones__cabecera">
-                  <strong>Historial de Notificaciones</strong>
-                </div>
-
-                {notifications.length === 0 ? (
-                  <p className="notificaciones__vacio">
-                    No tenés notificaciones.
-                  </p>
-                ) : (
-                  <div className="notificaciones__lista">
-                    {notifications.map((n) => {
-                      const { Icon: NotifIcon, color: notifColor } = getNotificationVisual(n.tipo)
-                      return (
-                        <div key={n.id} className={`notificacion${n.leido ? '' : ' notificacion--nueva'}`}>
-                          <div className="notificacion__titulo">
-                            <span className="notificacion__icono" style={{ color: notifColor }}>
-                              <NotifIcon size={14} />
-                            </span>
-                            {n.titulo}
-                          </div>
-                          <div className="notificacion__mensaje">
-                            {n.mensaje}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
+          {campanaNotificaciones}
 
           <button
             onClick={() => setShowHelpModal(true)}
@@ -1000,16 +1038,7 @@ export default function App() {
             Ayuda
           </button>
 
-          <button
-            onClick={() => setShowTicketsView(true)}
-            className="btn btn--ghost btn--sm dashboard-header__action-btn"
-            title="Ver mis tickets de soporte"
-          >
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-            </svg>
-            <span className="dashboard-header__action-label">Soporte</span>
-          </button>
+          {botonSoporte}
 
           <div className="dashboard-header__divider" />
 
@@ -1053,11 +1082,7 @@ export default function App() {
           </div>
         </div>
       </header>
-      {showTicketsView && (
-        <Suspense fallback={null}>
-          <MyTicketsView onClose={() => setShowTicketsView(false)} />
-        </Suspense>
-      )}
+      {ventanaSoporte}
       {showHelpModal && (
         <Suspense fallback={null}>
           <HelpFaqModal onClose={() => setShowHelpModal(false)} defaultAudience="profesional" />
@@ -1206,6 +1231,11 @@ export default function App() {
               null
             ) : subscriptionAccess === 'blocked' ? (
               <Suspense fallback={null}>
+                <div className="elegir-plan__acciones">
+                  {botonSoporte}
+                  {campanaNotificaciones}
+                </div>
+                {ventanaSoporte}
                 <ChoosePlanView variant="blocked" subscription={mySubscription} onLogout={handleLogout} profession={currentUser?.profession} />
               </Suspense>
             ) : (

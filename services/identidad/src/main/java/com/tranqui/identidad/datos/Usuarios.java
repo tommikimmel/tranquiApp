@@ -130,6 +130,18 @@ public class Usuarios {
                 mapeo, email).stream().findFirst();
     }
 
+    /**
+     * Va antes de quitar un administrador: falla si {@code id} es el único activo. Toma las filas de todos, así dos
+     * pedidos a la vez no se quitan entre sí. Solo sirve dentro de la transacción que hace el cambio.
+     */
+    public void exigirOtroAdmin(Long id) {
+        List<Long> admins = jdbc.queryForList(
+                "SELECT id FROM usuario WHERE rol = 'ADMIN' AND cuenta_eliminada IS NOT TRUE ORDER BY id FOR UPDATE", Long.class);
+        if (admins.equals(List.of(id))) {
+            throw new IllegalStateException("Es el único administrador: antes tiene que haber otro.");
+        }
+    }
+
     public List<Usuario> todos() {
         return jdbc.query("SELECT " + COLUMNAS + " FROM usuario ORDER BY id ASC", mapeo);
     }
@@ -160,7 +172,7 @@ public class Usuarios {
 
     public record Resumen(long total, long pendientes, long profesionalesVerificados, long pacientes) {}
 
-    /** Página del listado del administrador. {@code buscar}, {@code rol} y {@code estado} vacíos no filtran. */
+    /** Página del listado del administrador, sin las cuentas eliminadas. {@code buscar}, {@code rol} y {@code estado} vacíos no filtran. */
     @Transactional(readOnly = true)
     public Pagina paginaAdmin(String buscar, String rol, String estado, String orden, String direccion, int pagina, int tamano) {
         List<String> columnas = ORDENES.get(orden);
@@ -168,7 +180,7 @@ public class Usuarios {
         if (columnas == null || sentido == null) {
             throw new IllegalArgumentException("Orden inválido");
         }
-        StringBuilder filtro = new StringBuilder(" FROM usuario WHERE TRUE");
+        StringBuilder filtro = new StringBuilder(" FROM usuario WHERE cuenta_eliminada IS NOT TRUE");
         List<Object> valores = new ArrayList<>();
         if (!buscar.isBlank()) {
             filtro.append(" AND STRPOS(").append(TEXTO_BUSCABLE).append(", LOWER(?)) > 0");
@@ -203,6 +215,7 @@ public class Usuarios {
                        count(*) FILTER (WHERE rol = 'PSIQUIATRA' AND verificado_admin IS TRUE),
                        count(*) FILTER (WHERE rol = 'PACIENTE')
                 FROM usuario
+                WHERE cuenta_eliminada IS NOT TRUE
                 """, (rs, n) -> new Resumen(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)));
     }
 

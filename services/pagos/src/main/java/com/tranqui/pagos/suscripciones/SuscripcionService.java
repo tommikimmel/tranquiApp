@@ -27,6 +27,7 @@ import java.time.LocalDateTime;
 import java.time.Period;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -99,7 +100,10 @@ public class SuscripcionService {
         }
         exigirQuePuedaRecetar(profesional, plan);
 
-        String billingCycle = "annual".equalsIgnoreCase(billingCycleInput) ? "annual" : "monthly";
+        String billingCycle = billingCycleInput == null || billingCycleInput.isBlank() ? "monthly" : billingCycleInput.toLowerCase(Locale.ROOT);
+        if (!"monthly".equals(billingCycle) && !"annual".equals(billingCycle)) {
+            throw new IllegalArgumentException("El ciclo de facturación (billingCycle) tiene que ser MONTHLY o ANNUAL");
+        }
         if ("annual".equals(billingCycle) && plan.priceArsAnual() == null) {
             throw new IllegalStateException("El plan " + plan.name() + " todavía no tiene precio anual configurado.");
         }
@@ -229,6 +233,12 @@ public class SuscripcionService {
         return impago ? now : sub.currentPeriodEnd();
     }
 
+    /** Alguna vez tuvo un período pago (u otorgado). Se consulta antes de guardar la cancelación, que cambia el estado. */
+    public boolean tuvoPeriodoPago(Suscripciones.Suscripcion sub) {
+        return sub.currentPeriodEnd() != null
+                && ("ACTIVE".equals(sub.status()) || pagosSuscripcion.cubre(sub.id(), LocalDate.EPOCH.atStartOfDay()));
+    }
+
     /**
      * Evalúa si el profesional tiene habilitada una funcionalidad según su plan y profesión.
      */
@@ -334,6 +344,8 @@ public class SuscripcionService {
 
         String estadoPrevio = sub.status();
         boolean rechazada = "REJECTED".equals(estadoPrevio);
+        // Ese mail promete acceso hasta el fin del período: sin un período pago o con la matrícula rechazada no lo hay.
+        boolean avisar = !rechazada && tuvoPeriodoPago(sub);
         String nuevoEstado = rechazada ? "REJECTED" : periodoPago(sub, now) ? "ACTIVE" : "CANCELLED";
 
         Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
@@ -350,8 +362,7 @@ public class SuscripcionService {
                 "PROFESSIONAL", String.valueOf(professionalId),
                 "Renovación cancelada por el profesional. Acceso habilitado hasta: " + sub.currentPeriodEnd());
 
-        // Ese mail promete acceso hasta el fin del período, y con la matrícula rechazada no lo hay.
-        if (!rechazada) {
+        if (avisar) {
             avisoSuscripcionPublisher.publicar(sub, nombrePlan(sub), SuscripcionAvisoData.CANCELACION_CONFIRMADA, null,
                     sub.currentPeriodEnd(), null, null, null, null);
         }
@@ -863,9 +874,10 @@ public class SuscripcionService {
             if (periodoPago(sub, LocalDateTime.now())) {
                 finalStatus = "ACTIVE";
             }
-            String nombrePlan = planes.porId(sub.planId()).map(Planes.Plan::name).orElse("Profesional");
-            avisoSuscripcionPublisher.publicar(sub, nombrePlan, SuscripcionAvisoData.CANCELACION_CONFIRMADA, null,
-                    vencimiento, null, null, null, null);
+            if (tuvoPeriodoPago(sub)) {
+                avisoSuscripcionPublisher.publicar(sub, nombrePlan(sub), SuscripcionAvisoData.CANCELACION_CONFIRMADA, null,
+                        vencimiento, null, null, null, null);
+            }
         }
 
         Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
@@ -937,8 +949,9 @@ public class SuscripcionService {
         long totalEnGracia = suscripciones.porEstado("PAST_DUE").size();
 
         BigDecimal mrr = activeSubs.stream()
-                .map(Suscripciones.Suscripcion::amountArs)
-                .filter(Objects::nonNull)
+                .filter(s -> s.amountArs() != null)
+                .map(s -> "annual".equalsIgnoreCase(s.billingCycle())
+                        ? s.amountArs().divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP) : s.amountArs())
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         LocalDateTime twelveMonthsAgo = LocalDateTime.now().minusMonths(12);

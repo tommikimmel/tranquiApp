@@ -225,10 +225,6 @@ public class Reservas {
             }
             Turno nuevo = turnos.crear(t);
             publicador.reservado(nuevo, Etiquetas.tituloCobro(medico.nombre()));
-            if (!nuevo.ocupaAgenda || nuevo.esDeReceta()) {
-                publicador.documentoSolicitado(nuevo, nuevo.servicioId != null ? nuevo.servicioId : "documento",
-                        nuevo.tipo != null ? nuevo.tipo : "DOCUMENTO");
-            }
             publicador.actualizado(nuevo);
             return nuevo;
         });
