@@ -1615,6 +1615,37 @@ class IdentidadIntegracionTest {
     }
 
     @Test
+    void google_primerosIngresosSimultaneos_unaSolaCuentaYTodosEntran() throws Exception {
+        var hilos = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            for (int i = 0; i < 10; i++) {
+                String email = "google.simultaneo" + i + "@tranqui.com";
+                // Las rondas impares parten de la cuenta que dejó una reserva.
+                if (i % 2 == 1) cuentaDeReserva(email);
+                var largada = new java.util.concurrent.CyclicBarrier(4);
+                List<java.util.concurrent.Future<ResponseEntity<String>>> pedidos = new ArrayList<>();
+                for (int j = 0; j < 4; j++) {
+                    pedidos.add(hilos.submit(() -> {
+                        largada.await();
+                        return publicar("/api/auth/google", new GoogleLoginDto("mock-" + email));
+                    }));
+                }
+                Long id = null;
+                for (var p : pedidos) {
+                    ResponseEntity<String> r = p.get();
+                    assertThat(r.getStatusCode()).as(email).isEqualTo(HttpStatus.OK);
+                    if (id == null) id = usuarios.buscarPorEmail(email).orElseThrow().id();
+                    assertThat(mapper.readTree(r.getBody()).get("id").asLong()).isEqualTo(id);
+                    assertThat(mapper.readTree(r.getBody()).get("requiereAceptarTerminos").asBoolean()).isTrue();
+                }
+            }
+            assertThat(buscarEventosOutbox(Topicos.IDENTIDAD_USUARIO_REGISTRADO_V1)).hasSize(5);
+        } finally {
+            hilos.shutdownNow();
+        }
+    }
+
+    @Test
     void google_sinToken_400() {
         for (String token : new String[] {null, "", "  "}) {
             assertThat(publicar("/api/auth/google", new GoogleLoginDto(token)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);

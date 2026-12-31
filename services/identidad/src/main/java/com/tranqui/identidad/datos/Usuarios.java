@@ -4,6 +4,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Date;
@@ -373,7 +374,8 @@ public class Usuarios {
         }
     }
 
-    @Transactional
+    /** Anidada: si el mail ya existe se deshace solo el alta, y quien llama puede releer la cuenta en su transacción. */
+    @Transactional(propagation = Propagation.NESTED)
     public Long insertarNuevo(Usuario u) {
         validarLargos(u);
         Long id = jdbc.queryForObject("SELECT nextval('usuario_id_seq')", Long.class);
