@@ -156,7 +156,8 @@ public class Horarios {
             }
             LocalTime inicio = LocalTime.parse(franja.horaInicio());
             LocalTime fin = LocalTime.parse(franja.horaFin());
-            while (!inicio.plusMinutes(duracion).isAfter(fin)) {
+            // LocalTime da la vuelta a las 24 h: un turno que termina a medianoche o después no entra en la franja.
+            while (inicio.plusMinutes(duracion).isAfter(inicio) && !inicio.plusMinutes(duracion).isAfter(fin)) {
                 boolean enElPasado = fecha.equals(hoy) && inicio.isBefore(ahora);
                 LocalTime desde = inicio;
                 LocalTime hasta = inicio.plusMinutes(duracion);
