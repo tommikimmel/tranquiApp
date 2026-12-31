@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -239,12 +240,11 @@ public class AdminSubscriptionController {
         Planes.Plan plan = planes.porId(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Plan con ID " + id + " no encontrado"));
 
-        BigDecimal priceArs = body.containsKey("priceArs") && body.get("priceArs") != null
-                ? new BigDecimal(body.get("priceArs").toString()) : plan.priceArs();
+        BigDecimal priceArs = precio(body.get("priceArs"), "priceArs");
         BigDecimal priceUsdRef = body.containsKey("priceUsdRef") && body.get("priceUsdRef") != null
                 ? new BigDecimal(body.get("priceUsdRef").toString()) : plan.priceUsdRef();
-        BigDecimal priceArsAnual = body.containsKey("priceArsAnual") && body.get("priceArsAnual") != null
-                ? new BigDecimal(body.get("priceArsAnual").toString()) : plan.priceArsAnual();
+        BigDecimal priceArsAnual = body.get("priceArsAnual") != null
+                ? precio(body.get("priceArsAnual"), "priceArsAnual") : plan.priceArsAnual();
         String name = body.containsKey("name") && body.get("name") != null
                 ? body.get("name").toString().trim() : plan.name();
         String description = body.containsKey("description") && body.get("description") != null
@@ -262,6 +262,19 @@ public class AdminSubscriptionController {
         log.info("Plan {} ({}) actualizado por admin: precio ARS {}, USD ref {}",
                 actualizado.code(), actualizado.name(), actualizado.priceArs(), actualizado.priceUsdRef());
         return ResponseEntity.ok(actualizado);
+    }
+
+    /** Un precio que se cobra: con los dos decimales que guarda la base tiene que ser mayor a 0. */
+    private static BigDecimal precio(Object valor, String campo) {
+        try {
+            BigDecimal precio = new BigDecimal(String.valueOf(valor)).setScale(2, RoundingMode.HALF_UP);
+            if (precio.signum() > 0) {
+                return precio;
+            }
+        } catch (ArithmeticException | NumberFormatException e) {
+            // Sin precio o con algo que no es un número: el mismo 400.
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El precio (" + campo + ") es obligatorio y tiene que ser mayor a 0");
     }
 
     /**
@@ -341,9 +354,11 @@ public class AdminSubscriptionController {
                 }
             }
             try {
-                String nombrePlan = planes.porId(sub.planId()).map(Planes.Plan::name).orElse("Profesional");
-                avisoSuscripcionPublisher.publicar(sub, nombrePlan, SuscripcionAvisoData.CANCELACION_CONFIRMADA,
-                        null, vencimiento, null, null, null, null);
+                if (suscripcionService.tuvoPeriodoPago(sub)) {
+                    String nombrePlan = planes.porId(sub.planId()).map(Planes.Plan::name).orElse("Profesional");
+                    avisoSuscripcionPublisher.publicar(sub, nombrePlan, SuscripcionAvisoData.CANCELACION_CONFIRMADA,
+                            null, vencimiento, null, null, null, null);
+                }
             } catch (Exception e) {
                 // ignore
             }
