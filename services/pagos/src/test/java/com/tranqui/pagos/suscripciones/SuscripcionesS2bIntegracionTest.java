@@ -7,6 +7,7 @@ import com.tranqui.eventos.EventEnvelope;
 import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.RabbitMQConstantes;
 import com.tranqui.eventos.Topicos;
+import com.tranqui.eventos.data.UsuarioEliminadoData;
 import com.tranqui.eventos.data.UsuarioRegistradoData;
 import com.tranqui.eventos.data.VerificacionResueltaData;
 import com.tranqui.eventos.jwt.ServiceJwt;
@@ -18,6 +19,7 @@ import com.tranqui.pagos.datos.Suscripciones;
 import com.tranqui.pagos.datos.Suscriptores;
 import com.tranqui.pagos.interno.CargaInicialSuscripciones;
 import com.tranqui.pagos.interno.ClienteInterno;
+import com.tranqui.pagos.mp.MercadoPagoAdminApi;
 import com.tranqui.pagos.mp.Vinculacion;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -42,6 +44,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -61,7 +64,14 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -109,6 +119,7 @@ class SuscripcionesS2bIntegracionTest {
     static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:3.13-management-alpine");
 
     @MockitoBean ClienteInterno interno;
+    @MockitoSpyBean MercadoPagoAdminApi mpAdmin;
 
     @Autowired Planes planes;
     @Autowired Suscripciones suscripciones;
@@ -137,7 +148,7 @@ class SuscripcionesS2bIntegracionTest {
         });
 
         for (String tabla : List.of("subscription_events", "subscription_payments", "invoices", "invoice_sequences",
-                "subscriptions", "plan_features", "plans", "features", "suscriptor", "reembolso", "pago", "cobro", "cuenta_mp",
+                "subscriptions", "subscription_checkouts", "plan_features", "plans", "features", "suscriptor", "reembolso", "pago", "cobro", "cuenta_mp",
                 "participante", "outbox", "eventos_procesados", "versiones_aplicadas")) {
             jdbc.update("DELETE FROM " + tabla);
         }
@@ -304,7 +315,7 @@ class SuscripcionesS2bIntegracionTest {
 
     @Test
     void checkout_creaSuscripcionYPreapprovalSimulado_cancelaAnterior() throws Exception {
-        String tokenPro = token("pro@mail.com", "PROFESIONAL");
+        String tokenPro = token("psiquiatra@mail.com", "PSIQUIATRA");
 
         Dtos.CheckoutRequestDto body = new Dtos.CheckoutRequestDto(1L, "monthly");
         ResponseEntity<String> res = pedir(HttpMethod.POST, "/api/subscriptions/checkout", tokenPro, body);
@@ -314,19 +325,20 @@ class SuscripcionesS2bIntegracionTest {
         assertThat(json.has("checkoutUrl")).isTrue();
         assertThat(json.get("checkoutUrl").asText()).isNotBlank();
 
-        Suscripciones.Suscripcion sub = suscripciones.porProfesionalId(10L).orElseThrow();
+        // El preapproval queda registrado con su plan; la suscripción lo toma recién cuando se acredita el pago.
+        Suscripciones.Suscripcion sub = suscripciones.porProfesionalId(11L).orElseThrow();
         assertThat(sub.planId()).isEqualTo(1L);
-        assertThat(sub.mpPreapprovalId()).isNotBlank();
-        String primerPreapproval = sub.mpPreapprovalId();
+        assertThat(sub.mpPreapprovalId()).isNull();
+        String primerPreapproval = jdbc.queryForObject("SELECT preapproval_id FROM subscription_checkouts", String.class);
 
-        // Segundo checkout con otro plan: actualiza y simula cancelación del anterior
+        // Segundo checkout con otro plan: registra el nuevo y cancela el anterior
         Dtos.CheckoutRequestDto body2 = new Dtos.CheckoutRequestDto(2L, "monthly");
         ResponseEntity<String> res2 = pedir(HttpMethod.POST, "/api/subscriptions/checkout", tokenPro, body2);
         assertThat(res2.getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        Suscripciones.Suscripcion sub2 = suscripciones.porProfesionalId(10L).orElseThrow();
-        assertThat(sub2.planId()).isEqualTo(2L);
-        assertThat(sub2.mpPreapprovalId()).isNotBlank();
+        assertThat(suscripciones.porProfesionalId(11L).orElseThrow().planId()).isEqualTo(1L);
+        assertThat(jdbc.queryForObject("SELECT plan_id FROM subscription_checkouts WHERE cancelado_en IS NULL", Long.class)).isEqualTo(2L);
+        verify(mpAdmin).cancelarPreapproval(primerPreapproval);
     }
 
     @Test
@@ -783,5 +795,552 @@ class SuscripcionesS2bIntegracionTest {
         String cuerpo = "{\"action\":\"updated\",\"type\":\"subscription_preapproval\",\"data\":{\"id\":\"preapp-wh-1\"}}";
         ResponseEntity<String> res = webhook(cuerpo, "preapp-wh-1", "subscription_preapproval", true);
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    // ==========================================
+    // 9. Cobros de suscripción: estados, períodos, montos y cambio de plan
+    // ==========================================
+
+    private static final LocalDateTime AHORA = LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+
+    private Long crearSub(Long profesional, String status, String preapproval, LocalDateTime fin) {
+        return suscripciones.insertarNuevo(new Suscripciones.Suscripcion(null, 1, profesional, 1L, status, 1,
+                preapproval != null ? "MERCADOPAGO" : "MANUAL_TRANSFER", preapproval, new BigDecimal("15000.00"), "monthly",
+                fin, fin != null ? fin.minusMonths(1) : null, fin, fin != null ? fin.plusDays(7) : null,
+                false, null, false, AHORA, AHORA));
+    }
+
+    private Suscripciones.Suscripcion subDe(Long profesional) {
+        return suscripciones.porProfesionalId(profesional).orElseThrow();
+    }
+
+    private String checkout(String token, Long planId) {
+        ResponseEntity<String> res = pedir(HttpMethod.POST, "/api/subscriptions/checkout", token, new Dtos.CheckoutRequestDto(planId, "monthly"));
+        assertThat(res.getStatusCode()).as(res.getBody()).isEqualTo(HttpStatus.OK);
+        return jdbc.queryForObject("SELECT preapproval_id FROM subscription_checkouts ORDER BY created_at DESC LIMIT 1", String.class);
+    }
+
+    private HttpStatus cobrar(String preapproval, String pagoId, String monto, String estado) throws Exception {
+        String cuerpo = "{\"type\":\"subscription_authorized_payment\",\"data\":{\"id\":\"" + pagoId + "\"},\"preapproval_id\":\""
+                + preapproval + "\",\"transaction_amount\":\"" + monto + "\",\"status\":\"" + estado + "\"}";
+        return HttpStatus.valueOf(webhook(cuerpo, pagoId, "subscription_authorized_payment", true).getStatusCode().value());
+    }
+
+    private String estadoPago(String mpId) {
+        return pagosSuscripcion.porMpPaymentId(mpId).orElseThrow().status();
+    }
+
+    private long alertas() {
+        return jdbc.queryForObject("SELECT count(*) FROM outbox WHERE topic = 'pagos.alerta.admin.v1'", Long.class);
+    }
+
+    private static <T> List<T> aLaVez(int n, java.util.function.IntFunction<java.util.concurrent.Callable<T>> tarea) throws Exception {
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(n);
+        var largada = new java.util.concurrent.CountDownLatch(1);
+        try {
+            List<java.util.concurrent.Future<T>> futuros = java.util.stream.IntStream.range(0, n).mapToObj(i -> pool.submit(() -> {
+                largada.await();
+                return tarea.apply(i).call();
+            })).toList();
+            largada.countDown();
+            List<T> resultados = new java.util.ArrayList<>();
+            for (var f : futuros) resultados.add(f.get());
+            return resultados;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void pago_pendienteORechazadoYLuegoAprobado_activaUnaSolaVez() throws Exception {
+        crearSub(10L, "VERIFIED", "pre-1", null);
+        for (String intermedio : List.of("pending", "in_process", "authorized")) {
+            assertThat(cobrar("pre-1", "pago-1", "15000", intermedio)).isEqualTo(HttpStatus.OK);
+            assertThat(estadoPago("pago-1")).isEqualTo("PENDING");
+            assertThat(subDe(10L).status()).isEqualTo("VERIFIED");
+        }
+        cobrar("pre-1", "pago-1", "15000", "rejected");
+        assertThat(estadoPago("pago-1")).isEqualTo("REJECTED");
+        assertThat(subDe(10L).status()).isEqualTo("VERIFIED");
+        assertThat(subDe(10L).currentPeriodEnd()).isNull();
+
+        cobrar("pre-1", "pago-1", "15000", "approved");
+        assertThat(estadoPago("pago-1")).isEqualTo("APPROVED");
+        LocalDateTime fin = subDe(10L).currentPeriodEnd();
+        assertThat(subDe(10L).status()).isEqualTo("ACTIVE");
+        assertThat(fin).isBetween(AHORA.plusMonths(1).minusMinutes(5), AHORA.plusMonths(1).plusMinutes(5));
+
+        cobrar("pre-1", "pago-1", "15000", "approved");
+        cobrar("pre-1", "pago-1", "15000", "pending");
+        cobrar("pre-1", "pago-1", "15000", "rejected");
+        assertThat(estadoPago("pago-1")).isEqualTo("APPROVED");
+        assertThat(subDe(10L).currentPeriodEnd()).isEqualTo(fin);
+        assertThat(pagosSuscripcion.cantidad()).isEqualTo(1);
+    }
+
+    @Test
+    void pago_rechazadoYCancelar_noDaAcceso() throws Exception {
+        crearSub(11L, "VERIFIED", null, null);
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        String pre = checkout(token, 1L);
+        cobrar(pre, "pago-r", "15000", "rejected");
+        pedir(HttpMethod.POST, "/api/subscriptions/cancel", token, null);
+        assertThat(subDe(11L).status()).isEqualTo("CANCELLED");
+        assertThat(subDe(11L).currentPeriodEnd()).isNull();
+        assertThat(suscripcionService.isAccessAllowed(11L)).isFalse();
+    }
+
+    /** Las tres formas de cancelar: el profesional, un aviso de Mercado Pago y el admin. */
+    private List<java.util.concurrent.Callable<?>> formasDeCancelar(Long id, String preapproval) {
+        return List.of(
+                () -> pedir(HttpMethod.POST, "/api/subscriptions/cancel", token("psiquiatra@mail.com", "PSIQUIATRA"), null),
+                () -> { avisarPreapproval(preapproval, "cancelled"); return null; },
+                () -> pedir(HttpMethod.PATCH, "/api/admin/subscriptions/" + id + "/status", token("admin@mail.com", "ADMIN"), Map.of("status", "CANCELLED")));
+    }
+
+    @Test
+    void cancelar_conVencimientoImpago_terminaElPeriodo() throws Exception {
+        Long id = crearSub(11L, "PAST_DUE", "pre-imp", AHORA.plusDays(20));
+        for (var cancelar : formasDeCancelar(id, "pre-imp")) {
+            jdbc.update("UPDATE subscriptions SET status = 'PAST_DUE', cancel_at_period_end = false, current_period_end = ? WHERE id = ?", AHORA.plusDays(20), id);
+            cancelar.call();
+            assertThat(subDe(11L).status()).isEqualTo("CANCELLED");
+            assertThat(subDe(11L).currentPeriodEnd()).isBeforeOrEqualTo(LocalDateTime.now());
+            assertThat(suscripcionService.isAccessAllowed(11L)).isFalse();
+        }
+    }
+
+    @Test
+    void cancelar_conElPeriodoPago_conservaElAccesoHastaElFin() throws Exception {
+        Long id = crearSub(11L, "VERIFIED", "pre-ok", null);
+        cobrar("pre-ok", "pago-ok", "15000", "approved");
+        LocalDateTime fin = subDe(11L).currentPeriodEnd();
+        // En PAST_DUE lo que vale es el pago registrado.
+        for (String estado : List.of("ACTIVE", "PAST_DUE")) {
+            for (var cancelar : formasDeCancelar(id, "pre-ok")) {
+                jdbc.update("UPDATE subscriptions SET status = ?, cancel_at_period_end = false WHERE id = ?", estado, id);
+                cancelar.call();
+                assertThat(subDe(11L).cancelAtPeriodEnd()).isTrue();
+                assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin);
+                assertThat(suscripcionService.isAccessAllowed(11L)).isTrue();
+            }
+        }
+    }
+
+    @Test
+    void cancelar_repetido_noAcortaUnPeriodoOtorgadoSinPago() throws Exception {
+        LocalDateTime fin = AHORA.plusDays(10);
+        Long id = crearSub(11L, "ACTIVE", "pre-rep", fin);
+        var formas = formasDeCancelar(id, "pre-rep");
+        for (int i : new int[]{2, 1, 2}) formas.get(i).call();
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin);
+        assertThat(suscripcionService.isAccessAllowed(11L)).isTrue();
+    }
+
+    @Test
+    void pago_rechazadoConPeriodoVigente_noCambiaNada() throws Exception {
+        LocalDateTime fin = AHORA.plusDays(20);
+        Long id = crearSub(11L, "ACTIVE", "pre-v", fin);
+        cobrar("pre-v", "pago-x", "15000", "rejected");
+        webhook("{\"external_reference\":\"sub-" + id + "\",\"transaction_id\":\"pago-y\",\"amount\":\"15000\",\"status\":\"rejected\"}",
+                "pago-y", null, true);
+        assertThat(estadoPago("pago-y")).isEqualTo("REJECTED");
+        assertThat(subDe(11L).status()).isEqualTo("ACTIVE");
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin);
+        assertThat(subDe(11L).graceUntil()).isEqualTo(fin.plusDays(7));
+        assertThat(suscripcionService.isAccessAllowed(11L)).isTrue();
+    }
+
+    @Test
+    void renovacionImpaga_entraEnGraciaYSeSuspendeAlVencer() throws Exception {
+        LocalDateTime fin = AHORA.minusDays(1);
+        crearSub(11L, "ACTIVE", "pre-g", fin);
+        cobrar("pre-g", "pago-g", "15000", "rejected");
+        assertThat(subDe(11L).status()).isEqualTo("PAST_DUE");
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin);
+        assertThat(subDe(11L).graceUntil()).isEqualTo(fin.plusDays(7));
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(subDe(11L).status()).isEqualTo("PAST_DUE");
+
+        // Sin aviso de Mercado Pago (o si llegó antes de que terminara el período) la pone en gracia la reconciliación.
+        crearSub(10L, "ACTIVE", "pre-g2", fin);
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(subDe(10L).status()).isEqualTo("PAST_DUE");
+
+        jdbc.update("UPDATE subscriptions SET grace_until = now() - interval '1 day'");
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(subDe(11L).status()).isEqualTo("SUSPENDED");
+        assertThat(subDe(10L).status()).isEqualTo("SUSPENDED");
+    }
+
+    @Test
+    void preapprovalAutorizadoSinCobro_noDaAcceso() throws Exception {
+        crearSub(11L, "VERIFIED", "pre-a", null);
+        webhook("{\"type\":\"subscription_preapproval\",\"data\":{\"id\":\"pre-a\"},\"status\":\"authorized\"}", "pre-a", null, true);
+        assertThat(subDe(11L).status()).isEqualTo("VERIFIED");
+        assertThat(subDe(11L).currentPeriodEnd()).isNull();
+        assertThat(suscripcionService.isAccessAllowed(11L)).isFalse();
+    }
+
+    @Test
+    void cambioDePlan_rigeAlAcreditarse() throws Exception {
+        planes.insertarFeature(new Planes.Feature("recetas_electronicas", "Recetas", "x"));
+        planes.insertarPlanFeature(new Planes.PlanFeature(2L, 2L, "recetas_electronicas", null));
+        LocalDateTime fin = AHORA.plusDays(10);
+        crearSub(11L, "ACTIVE", "pre-viejo", fin);
+
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        String abandonado = checkout(token, 1L);
+        String nuevo = checkout(token, 2L);
+        assertThat(nuevo).isNotEqualTo(abandonado);
+        assertThat(subDe(11L).planId()).isEqualTo(1L);
+        assertThat(subDe(11L).amountArs()).isEqualByComparingTo("15000");
+        assertThat(subDe(11L).mpPreapprovalId()).isEqualTo("pre-viejo");
+        assertThat(suscripcionService.hasFeature(11L, "recetas_electronicas")).isFalse();
+        verify(mpAdmin).cancelarPreapproval(abandonado);
+        verify(mpAdmin, never()).cancelarPreapproval("pre-viejo");
+
+        cobrar(nuevo, "pago-c", "25000", "rejected");
+        assertThat(subDe(11L).planId()).isEqualTo(1L);
+        cobrar(nuevo, "pago-d", "25000", "approved");
+        Suscripciones.Suscripcion sub = subDe(11L);
+        assertThat(sub.planId()).isEqualTo(2L);
+        assertThat(sub.amountArs()).isEqualByComparingTo("25000");
+        assertThat(sub.mpPreapprovalId()).isEqualTo(nuevo);
+        assertThat(sub.currentPeriodEnd()).isEqualTo(fin.plusMonths(1));
+        assertThat(suscripcionService.hasFeature(11L, "recetas_electronicas")).isTrue();
+        verify(mpAdmin).cancelarPreapproval("pre-viejo");
+
+        // Un cobro tardío del plan anterior queda registrado y avisado, pero no vuelve al plan viejo ni alarga el nuevo más barato.
+        cobrar("pre-viejo", "pago-e", "15000", "approved");
+        assertThat(subDe(11L).planId()).isEqualTo(2L);
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin.plusMonths(1));
+        assertThat(pagosSuscripcion.porMpPaymentId("pago-e")).isPresent();
+        assertThat(alertas()).isEqualTo(1);
+    }
+
+    @Test
+    void checkout_preapprovalQueNoSePudoCancelar_seReintentaEnLaReconciliacion() throws Exception {
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        String primero = checkout(token, 1L);
+        doThrow(new java.io.IOException("caído")).doCallRealMethod().when(mpAdmin).cancelarPreapproval(primero);
+        doReturn(null).when(mpAdmin).obtenerPreapproval(primero);
+        checkout(token, 1L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts WHERE cancelar AND cancelado_en IS NULL", Long.class)).isEqualTo(1);
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts WHERE cancelar AND cancelado_en IS NULL", Long.class)).isZero();
+        verify(mpAdmin, times(2)).cancelarPreapproval(primero);
+    }
+
+    @Test
+    void checkout_simultaneos_quedanTodosRegistradosYUnoSoloCobrable() throws Exception {
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        List<HttpStatus> estados = aLaVez(4, i -> () -> HttpStatus.valueOf(pedir(HttpMethod.POST, "/api/subscriptions/checkout", token,
+                new Dtos.CheckoutRequestDto(1L + i % 2, "monthly")).getStatusCode().value()));
+        assertThat(estados).containsOnly(HttpStatus.OK);
+        verify(mpAdmin, times(4)).crearPreapproval(any(), any(), any(), anyBoolean(), any());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts", Long.class)).isEqualTo(4);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts WHERE cancelado_en IS NULL", Long.class)).isEqualTo(1);
+    }
+
+    @Test
+    void checkout_planQueNoCorresponde_seRechaza() {
+        String psicologa = token("pro@mail.com", "PROFESIONAL");
+        ResponseEntity<String> receta = pedir(HttpMethod.POST, "/api/subscriptions/checkout", psicologa, new Dtos.CheckoutRequestDto(2L, "monthly"));
+        assertThat(receta.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        ResponseEntity<String> inexistente = pedir(HttpMethod.POST, "/api/subscriptions/checkout", psicologa, new Dtos.CheckoutRequestDto(999L, "monthly"));
+        assertThat(inexistente.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(inexistente.getBody()).contains("planId");
+        jdbc.update("UPDATE plans SET is_active = false WHERE id = 1");
+        assertThat(pedir(HttpMethod.POST, "/api/subscriptions/checkout", psicologa, new Dtos.CheckoutRequestDto(1L, "monthly")).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(suscripciones.porProfesionalId(10L)).isEmpty();
+    }
+
+    @Test
+    void pago_menorAlEsperado_noActivaYAvisaUnaVez() throws Exception {
+        crearSub(11L, "VERIFIED", "pre-m", null);
+        cobrar("pre-m", "pago-m", "1", "approved");
+        cobrar("pre-m", "pago-m", "1", "approved");
+        assertThat(subDe(11L).status()).isEqualTo("VERIFIED");
+        assertThat(subDe(11L).currentPeriodEnd()).isNull();
+        assertThat(estadoPago("pago-m")).isEqualTo("UNDERPAID");
+        assertThat(alertas()).isEqualTo(1);
+
+        cobrar("pre-m", "pago-n", "14999.99", "approved");
+        assertThat(subDe(11L).status()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void renovar_sumaAlPeriodoVigente_tambienElPagoManual() throws Exception {
+        LocalDateTime fin = AHORA.plusMonths(8);
+        crearSub(11L, "ACTIVE", "pre-s", fin);
+        cobrar("pre-s", "pago-s", "15000", "approved");
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin.plusMonths(1));
+        assertThat(pagosSuscripcion.porMpPaymentId("pago-s").orElseThrow().periodStart()).isEqualTo(fin);
+
+        // Con las fechas que manda el panel (desde hoy, por un mes) y sin fechas.
+        String admin = JwtTestHelper.tokenRs256("admin@mail.com", "ADMIN", 77L);
+        LocalDateTime hoy = AHORA.toLocalDate().atStartOfDay();
+        assertThat(pedir(HttpMethod.POST, "/api/admin/subscriptions/manual-payment", admin, new Dtos.ManualPaymentRequestDto(11L, 1L,
+                new BigDecimal("15000"), "MANUAL_CASH", hoy, hoy.plusMonths(1).plusHours(23), null, null, false, "k-1")).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin.plusMonths(1).plusMonths(1));
+        pedir(HttpMethod.POST, "/api/admin/subscriptions/manual-payment", admin, new Dtos.ManualPaymentRequestDto(11L, 1L,
+                new BigDecimal("15000"), "MANUAL_CASH", null, null, null, null, false, "k-2"));
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin.plusMonths(1).plusMonths(1).plusMonths(1));
+        assertThat(pedir(HttpMethod.POST, "/api/admin/subscriptions/manual-payment", admin, new Dtos.ManualPaymentRequestDto(11L, 1L,
+                new BigDecimal("15000"), "MANUAL_CASH", hoy, hoy.minusDays(1), null, null, false, "k-3")).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void pagoManual_simultaneoConLaMismaClave_registraUnoSolo() throws Exception {
+        String admin = JwtTestHelper.tokenRs256("admin@mail.com", "ADMIN", 77L);
+        List<HttpStatus> estados = aLaVez(5, i -> () -> HttpStatus.valueOf(pedir(HttpMethod.POST, "/api/admin/subscriptions/manual-payment", admin,
+                new Dtos.ManualPaymentRequestDto(11L, 1L, new BigDecimal("15000"), "MANUAL_CASH", null, null, null, null, false, "k-par"))
+                .getStatusCode().value()));
+        assertThat(estados).containsOnly(HttpStatus.OK);
+        assertThat(pagosSuscripcion.cantidad()).isEqualTo(1);
+        assertThat(subDe(11L).currentPeriodEnd()).isBefore(AHORA.plusMonths(1).plusHours(1));
+    }
+
+    @Test
+    void pagarDespuesDeCancelar_vuelveARenovarSoloConUnaSuscripcionNueva() throws Exception {
+        LocalDateTime fin = AHORA.plusDays(10);
+        crearSub(11L, "ACTIVE", "pre-k", fin);
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        pedir(HttpMethod.POST, "/api/subscriptions/cancel", token, null);
+
+        // Un débito que ya estaba en curso suma el mes pagado, pero la renovación sigue cancelada.
+        cobrar("pre-k", "pago-k1", "15000", "approved");
+        assertThat(subDe(11L).cancelAtPeriodEnd()).isTrue();
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin.plusMonths(1));
+
+        cobrar(checkout(token, 1L), "pago-k2", "15000", "approved");
+        assertThat(subDe(11L).cancelAtPeriodEnd()).isFalse();
+        assertThat(subDe(11L).cancelledAt()).isNull();
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin.plusMonths(1).plusMonths(1));
+    }
+
+    @Test
+    void mismoAvisoDiezVecesALaVez_unPagoYUnPeriodo_todosResponden200() throws Exception {
+        LocalDateTime fin = AHORA.plusDays(3);
+        crearSub(11L, "ACTIVE", "pre-p", fin);
+        List<HttpStatus> estados = aLaVez(10, i -> () -> cobrar("pre-p", "pago-p", "15000", "approved"));
+        assertThat(estados).hasSize(10).containsOnly(HttpStatus.OK);
+        assertThat(pagosSuscripcion.cantidad()).isEqualTo(1);
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin.plusMonths(1));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox WHERE topic = 'suscripciones.aviso.programado.v1'", Long.class)).isEqualTo(1);
+    }
+
+    @Test
+    void cancelacionDelAdmin_tambienCancelaLosCheckoutsPendientes() throws Exception {
+        Long id = crearSub(11L, "ACTIVE", "pre-adm", AHORA.plusDays(10));
+        String pendiente = checkout(token("psiquiatra@mail.com", "PSIQUIATRA"), 2L);
+        assertThat(pedir(HttpMethod.PATCH, "/api/admin/subscriptions/" + id + "/status", token("admin@mail.com", "ADMIN"),
+                Map.of("status", "CANCELLED")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(mpAdmin).cancelarPreapproval("pre-adm");
+        verify(mpAdmin).cancelarPreapproval(pendiente);
+        assertThat(jdbc.queryForObject("SELECT estado FROM subscription_checkouts WHERE preapproval_id = ? AND cancelado_en IS NOT NULL",
+                String.class, pendiente)).isEqualTo("REEMPLAZADO");
+    }
+
+    @Test
+    void cuentaEliminada_cortaLosDebitosYUnPagoTardioNoLaReactiva() throws Exception {
+        LocalDateTime fin = AHORA.plusDays(10);
+        crearSub(11L, "ACTIVE", "pre-baja", fin);
+        String pendiente = checkout(token("psiquiatra@mail.com", "PSIQUIATRA"), 2L);
+
+        publicar(Topicos.IDENTIDAD_USUARIO_ELIMINADO_V1, "11", new UsuarioEliminadoData(11L, "solicitud_usuario"));
+        esperar(() -> "CANCELLED".equals(subDe(11L).status()));
+        esperar(() -> jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts WHERE cancelado_en IS NOT NULL", Long.class) == 2);
+        verify(mpAdmin).cancelarPreapproval("pre-baja");
+        verify(mpAdmin).cancelarPreapproval(pendiente);
+
+        // El aviso de Mercado Pago por esa cancelación y los pagos que ya estaban en curso, del checkout y del débito.
+        webhook("{\"type\":\"subscription_preapproval\",\"data\":{\"id\":\"pre-baja\"},\"status\":\"cancelled\"}", "pre-baja", null, true);
+        assertThat(cobrar(pendiente, "pago-tarde-1", "25000", "approved")).isEqualTo(HttpStatus.OK);
+        assertThat(cobrar(pendiente, "pago-tarde-1", "25000", "approved")).isEqualTo(HttpStatus.OK);
+        assertThat(cobrar("pre-baja", "pago-tarde-2", "15000", "approved")).isEqualTo(HttpStatus.OK);
+        assertThat(subDe(11L).status()).isEqualTo("CANCELLED");
+        assertThat(subDe(11L).planId()).isEqualTo(1L);
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin);
+        assertThat(estadoPago("pago-tarde-1")).isEqualTo("UNAPPLIED");
+        assertThat(estadoPago("pago-tarde-2")).isEqualTo("UNAPPLIED");
+        assertThat(alertas()).isEqualTo(2);
+    }
+
+    // ==========================================
+    // 10. Pausa del débito, aviso de pago fallido y matrícula rechazada
+    // ==========================================
+
+    private void avisarPreapproval(String preapproval, String estado) throws Exception {
+        assertThat(webhook("{\"type\":\"subscription_preapproval\",\"data\":{\"id\":\"" + preapproval + "\"},\"status\":\"" + estado + "\"}",
+                preapproval, null, true).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private List<JsonNode> avisos(String tipo) throws Exception {
+        List<JsonNode> datos = new java.util.ArrayList<>();
+        for (String json : jdbc.queryForList("SELECT payload::text FROM outbox WHERE topic = 'suscripciones.aviso.programado.v1' ORDER BY created_at", String.class)) {
+            JsonNode data = mapper.readTree(json).path("data");
+            if (tipo.equals(data.path("tipo").asText())) datos.add(data);
+        }
+        return datos;
+    }
+
+    private void resolverMatricula(Long id, String resultado, String estadoEsperado) throws Exception {
+        jdbc.update("UPDATE suscriptor SET verificado_admin = ? WHERE id = ?", "VERIFICADO".equals(resultado), id);
+        publicar(Topicos.IDENTIDAD_PROFESIONAL_VERIFICACION_RESUELTA_V1, String.valueOf(id), new VerificacionResueltaData(id, resultado));
+        esperar(() -> estadoEsperado.equals(subDe(id).status()));
+    }
+
+    private boolean canceladoEnMp(String preapproval) {
+        return jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts WHERE preapproval_id = ? AND cancelado_en IS NOT NULL",
+                Long.class, preapproval) == 1;
+    }
+
+    @Test
+    void debitoPausado_conservaElAccesoYAlVencerSigueComoRenovacionImpaga() throws Exception {
+        crearSub(11L, "ACTIVE", "pre-pausa", AHORA.plusDays(2));
+        avisarPreapproval("pre-pausa", "paused");
+        assertThat(subDe(11L).status()).isEqualTo("ACTIVE");
+        assertThat(suscripcionService.isAccessAllowed(11L)).isTrue();
+
+        // Con el débito pausado no se anuncia un cobro automático; al reactivarlo, sí.
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(avisos("PREAVISO_RENOVACION")).isEmpty();
+        avisarPreapproval("pre-pausa", "authorized");
+        assertThat(subDe(11L).status()).isEqualTo("ACTIVE");
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(avisos("PREAVISO_RENOVACION")).hasSize(1);
+
+        avisarPreapproval("pre-pausa", "paused");
+        jdbc.update("UPDATE subscriptions SET current_period_end = now() - interval '1 day'");
+        assertThat(suscripcionService.isAccessAllowed(11L)).isFalse();
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(subDe(11L).status()).isEqualTo("PAST_DUE");
+        avisarPreapproval("pre-pausa", "authorized");
+        assertThat(subDe(11L).status()).isEqualTo("PAST_DUE");
+        jdbc.update("UPDATE subscriptions SET grace_until = now() - interval '1 day'");
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(subDe(11L).status()).isEqualTo("SUSPENDED");
+    }
+
+    @Test
+    void pagoFallido_elAvisoLlevaHastaCuandoHayAcceso() throws Exception {
+        LocalDateTime vigente = AHORA.plusDays(5);
+        LocalDateTime vencido = AHORA.minusDays(1);
+        crearSub(11L, "ACTIVE", "pre-f1", vigente);
+        crearSub(10L, "ACTIVE", "pre-f2", vencido);
+        cobrar("pre-f1", "pago-f1", "15000", "rejected");
+        cobrar("pre-f2", "pago-f2", "15000", "rejected");
+        List<JsonNode> datos = avisos("PAGO_FALLIDO");
+        assertThat(datos).extracting(d -> LocalDateTime.parse(d.path("fechaHasta").asText())).containsExactly(vigente, vencido);
+        assertThat(datos).extracting(d -> LocalDateTime.parse(d.path("fecha").asText())).containsExactly(vigente.plusDays(7), vencido.plusDays(7));
+    }
+
+    @Test
+    void matriculaRechazada_cancelaLosCheckoutsYUnPagoTardioNoActiva_alAprobarseSePuedeContratar() throws Exception {
+        crearSub(11L, "PENDING_VERIFICATION", null, null);
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        String pendiente = checkout(token, 2L);
+        doThrow(new java.io.IOException("caído")).doCallRealMethod().when(mpAdmin).cancelarPreapproval(pendiente);
+        doReturn(null).when(mpAdmin).obtenerPreapproval(pendiente);
+
+        resolverMatricula(11L, "RECHAZADO", "REJECTED");
+        esperar(() -> jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts WHERE cancelar", Long.class) == 1);
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(canceladoEnMp(pendiente)).isTrue();
+
+        cobrar(pendiente, "pago-r1", "25000", "approved");
+        cobrar(pendiente, "pago-r1", "25000", "approved");
+        assertThat(estadoPago("pago-r1")).isEqualTo("UNAPPLIED");
+        assertThat(subDe(11L).status()).isEqualTo("REJECTED");
+        assertThat(alertas()).isEqualTo(1);
+
+        // Tampoco si mientras tanto dio de baja la suscripción.
+        pedir(HttpMethod.POST, "/api/subscriptions/cancel", token, null);
+        ResponseEntity<String> bloqueado = pedir(HttpMethod.POST, "/api/subscriptions/checkout", token, new Dtos.CheckoutRequestDto(2L, "monthly"));
+        assertThat(bloqueado.getStatusCode().is4xxClientError()).isTrue();
+        assertThat(bloqueado.getBody()).contains("matrícula");
+        cobrar(pendiente, "pago-r2", "25000", "approved");
+        assertThat(estadoPago("pago-r2")).isEqualTo("UNAPPLIED");
+        assertThat(suscripcionService.isAccessAllowed(11L)).isFalse();
+
+        resolverMatricula(11L, "VERIFICADO", "VERIFIED");
+        cobrar(checkout(token, 2L), "pago-r3", "25000", "approved");
+        assertThat(subDe(11L).status()).isEqualTo("ACTIVE");
+        assertThat(subDe(11L).planId()).isEqualTo(2L);
+        assertThat(suscripcionService.isAccessAllowed(11L)).isTrue();
+    }
+
+    @Test
+    void matriculaRechazada_checkoutSinPagarGuardadoEnLaSuscripcion_tambienSeCancela() throws Exception {
+        crearSub(11L, "PENDING_VERIFICATION", "pre-viejo", null);
+        resolverMatricula(11L, "RECHAZADO", "REJECTED");
+        esperar(() -> canceladoEnMp("pre-viejo"));
+        avisarPreapproval("pre-viejo", "cancelled");
+        cobrar("pre-viejo", "pago-v1", "15000", "approved");
+        assertThat(estadoPago("pago-v1")).isEqualTo("UNAPPLIED");
+        assertThat(subDe(11L).status()).isEqualTo("REJECTED");
+    }
+
+    @Test
+    void matriculaRechazada_cortaElDebitoQueYaPagabaYNadaLaReactiva_alAprobarseHayQueVolverASuscribirse() throws Exception {
+        LocalDateTime fin = AHORA.plusDays(10);
+        crearSub(11L, "ACTIVE", "pre-paga", fin);
+        jdbc.update("INSERT INTO subscription_payments (id, subscription_id, professional_id, idempotency_key, method, status, amount_ars, paid_at, period_start, period_end, created_at) "
+                + "SELECT 9001, id, 11, 'previo', 'MERCADOPAGO', 'APPROVED', 15000, now(), now(), current_period_end, now() FROM subscriptions");
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        doThrow(new java.io.IOException("caído")).doCallRealMethod().when(mpAdmin).cancelarPreapproval("pre-paga");
+        doReturn(null).when(mpAdmin).obtenerPreapproval("pre-paga");
+
+        jdbc.update("UPDATE suscriptor SET verificado_admin = false WHERE id = 11");
+        byte[] rechazo = mapper.writeValueAsBytes(EventEnvelope.<VerificacionResueltaData>builder().eventId(UUID.randomUUID())
+                .eventType(Topicos.extraerTipoEvento(Topicos.IDENTIDAD_PROFESIONAL_VERIFICACION_RESUELTA_V1)).producer("identidad")
+                .aggregateType("usuario").aggregateId("11").aggregateVersion(1).data(new VerificacionResueltaData(11L, "RECHAZADO")).build());
+        for (int i = 0; i < 2; i++) {
+            rabbit.send(RabbitMQConstantes.EXCHANGE_EVENTOS, Topicos.IDENTIDAD_PROFESIONAL_VERIFICACION_RESUELTA_V1,
+                    MessageBuilder.withBody(rechazo).setContentType("application/json").build());
+        }
+        esperar(() -> "REJECTED".equals(subDe(11L).status()));
+        // Otro rechazo, con otro evento, tampoco cambia nada.
+        publicar(Topicos.IDENTIDAD_PROFESIONAL_VERIFICACION_RESUELTA_V1, "11", new VerificacionResueltaData(11L, "RECHAZADO"));
+        esperar(() -> jdbc.queryForObject("SELECT count(*) FROM subscription_events WHERE event_type = 'PROFESSIONAL_REJECTED'", Long.class) == 2);
+        assertThat(suscripcionService.isAccessAllowed(11L)).isFalse();
+        reconciliationScheduler.runDailyReconciliation();
+        assertThat(canceladoEnMp("pre-paga")).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts", Long.class)).isEqualTo(1);
+
+        avisarPreapproval("pre-paga", "cancelled");
+        avisarPreapproval("pre-paga", "authorized");
+        cobrar("pre-paga", "pago-d1", "15000", "approved");
+        assertThat(pedir(HttpMethod.POST, "/api/subscriptions/cancel", token, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(subDe(11L).status()).isEqualTo("REJECTED");
+        assertThat(subDe(11L).currentPeriodEnd()).isEqualTo(fin);
+        assertThat(suscripcionService.isAccessAllowed(11L)).isFalse();
+        assertThat(estadoPago("pago-d1")).isEqualTo("UNAPPLIED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM invoices", Long.class)).isZero();
+        assertThat(alertas()).isEqualTo(1);
+        assertThat(avisos("CANCELACION_CONFIRMADA")).isEmpty();
+
+        // Aprobada después: el débito viejo sigue sin activar y la suscripción nueva activa normalmente.
+        resolverMatricula(11L, "VERIFICADO", "VERIFIED");
+        cobrar("pre-paga", "pago-d2", "15000", "approved");
+        assertThat(estadoPago("pago-d2")).isEqualTo("UNAPPLIED");
+        assertThat(subDe(11L).status()).isEqualTo("VERIFIED");
+        cobrar(checkout(token, 1L), "pago-d3", "15000", "approved");
+        assertThat(estadoPago("pago-d3")).isEqualTo("APPROVED");
+        assertThat(subDe(11L).status()).isEqualTo("ACTIVE");
+        assertThat(subDe(11L).cancelAtPeriodEnd()).isFalse();
+        assertThat(suscripcionService.isAccessAllowed(11L)).isTrue();
+    }
+
+    @Test
+    void matriculaRechazada_antesDeEsteCambioConElDebitoGuardado_elAvisoDeCancelacionNoLaReactiva() throws Exception {
+        crearSub(11L, "REJECTED", "pre-previo", AHORA.plusDays(10));
+        avisarPreapproval("pre-previo", "cancelled");
+        assertThat(subDe(11L).status()).isEqualTo("REJECTED");
     }
 }

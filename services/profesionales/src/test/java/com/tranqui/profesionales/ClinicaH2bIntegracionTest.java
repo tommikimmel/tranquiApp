@@ -58,10 +58,13 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
+import org.mockito.ArgumentCaptor;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -631,5 +634,102 @@ class ClinicaH2bIntegracionTest {
         assertThat(nodoInf.has("nombreMedico")).isTrue();
         assertThat(nodoInf.has("paciente")).isFalse(); // @JsonIgnore en monolito
         assertThat(nodoInf.has("medico")).isFalse();   // @JsonIgnore en monolito
+    }
+
+    // =========================================================================================
+    // 8. Datos incompletos o fuera de rango: 400 nombrando el campo, sin guardar nada
+    // =========================================================================================
+    @Test
+    void datosClinicosInvalidos_400NombrandoElCampo() throws Exception {
+        Persona med = guardarPersona(1L, "dra.ana@tranqui.com", "PSIQUIATRA", "Ana", "Paz");
+        Persona pac = guardarPersona(10L, "paciente@mail.com", "PACIENTE", "Juan", "Perez");
+        turnosAtendidos.guardar(700L, med.id(), pac.id(), LocalDate.now(), "CONFIRMADO", 1);
+        String ana = token("dra.ana@tranqui.com", "PSIQUIATRA");
+        String juan = token("paciente@mail.com", "PACIENTE");
+        String base = "/api/pacientes/" + pac.id();
+        String largo = "x".repeat(300);
+
+        rechaza(HttpMethod.POST, base + "/seguimientos", ana, "{\"notas\":\"x\"}", "estado de ánimo");
+        rechaza(HttpMethod.POST, base + "/seguimientos", ana, "{\"estadoAnimo\":\"" + largo + "\"}", "estado de ánimo");
+        rechaza(HttpMethod.POST, base + "/seguimientos", ana, "{\"estadoAnimo\":\"Bueno\",\"fecha\":\"01/01/2090\"}", "fecha");
+        rechaza(HttpMethod.POST, base + "/seguimientos", ana, "{\"estadoAnimo\":\"Bueno\",\"fecha\":\"mañana\"}", "fecha");
+        rechaza(HttpMethod.POST, base + "/informes", ana, "{\"contenido\":\"x\"}", "tipo de informe");
+        rechaza(HttpMethod.POST, base + "/informes", ana, "{\"tipoInforme\":\"" + largo + "\"}", "tipo de informe");
+        rechaza(HttpMethod.POST, base + "/informes", ana, "{\"tipoInforme\":\"Evolutivo\",\"nombreArchivo\":\"" + largo + "\"}", "nombre del archivo");
+        rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan, "{\"tipoConcepto\":\"CERTIFICADO\",\"precio\":1}", "profesional");
+        rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan, "{\"medicoId\":1,\"precio\":1}", "tipo de documento");
+        rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan, "{\"medicoId\":1,\"tipoConcepto\":\"CERTIFICADO\",\"precio\":1e15}", "precio");
+        rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan, "{\"medicoId\":1,\"tipoConcepto\":\"CERTIFICADO\",\"precio\":-1}", "precio");
+        assertThat(seguimientos.cantidad() + informes.cantidad() + solicitudes.cantidad()).isZero();
+
+        // Una corrección incompleta deja el informe original como estaba.
+        Long id = mapper.readTree(pedir(HttpMethod.POST, base + "/informes", ana, "{\"tipoInforme\":\"Evolutivo\"}").getBody()).get("id").asLong();
+        rechaza(HttpMethod.PUT, base + "/informes/" + id, ana, "{\"contenido\":\"x\"}", "tipo de informe");
+        assertThat(informes.porId(id).orElseThrow().estado()).isEqualTo("VIGENTE");
+    }
+
+    private void rechaza(HttpMethod metodo, String ruta, String token, String cuerpo, String campo) {
+        ResponseEntity<String> r = pedir(metodo, ruta, token, cuerpo);
+        assertThat(r.getStatusCode()).as(cuerpo).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(r.getBody()).as(cuerpo).contains(campo);
+    }
+
+    // =========================================================================================
+    // 9. Ficha: un campo ausente conserva lo guardado; un null explícito lo borra
+    // =========================================================================================
+    @Test
+    void fichaPaciente_parcial_noBorraLoQueNoVino() {
+        Persona med = guardarPersona(1L, "dra.ana@tranqui.com", "PSIQUIATRA", "Ana", "Paz");
+        Persona pac = guardarPersona(10L, "paciente@mail.com", "PACIENTE", "Pedro", "Alvarez");
+        jdbc.update("UPDATE persona SET obra_social = 'OSDE Plan 210', domicilio_piso = '3' WHERE id = 10");
+        turnosAtendidos.guardar(800L, med.id(), pac.id(), LocalDate.now(), "CONFIRMADO", 1);
+        when(interno.actualizarPaciente(eq(pac.id()), any())).thenReturn(new ClienteInterno.PacienteMonolito(
+                pac.id(), 2, "PACIENTE", "paciente@mail.com", "Pedro", "Alvarez", "+54 11 5555", "30111222", "Calle 123",
+                "OSDE Plan 210", "12345", "M", LocalDate.of(1990, 1, 1), 20301112229L, "DNI", 30111222, "N", 10, "123456",
+                "Plan 210", "tok1", true, "Av. Siempre Viva", "742", "3", null, "1000", "CABA", "CABA", "Argentina"));
+
+        Dtos.PacienteDto enviado = ficha(pac.id(), "{\"telefono\":\"1144445555\"}");
+        assertThat(enviado.telefono()).isEqualTo("1144445555");
+        assertThat(enviado.nombre()).isEqualTo("Pedro");
+        assertThat(enviado.apellido()).isEqualTo("Alvarez");
+        assertThat(enviado.dni()).isEqualTo("30111222");
+        assertThat(enviado.cuil()).isEqualTo(20301112229L);
+        assertThat(enviado.fechaNacimiento()).isEqualTo("1990-01-01");
+        assertThat(enviado.numAfiliado()).isEqualTo("12345");
+        assertThat(enviado.credencial()).isEqualTo(new Dtos.CredencialInfoDto(10, "123456", "Plan 210", "tok1"));
+        // Identidad le agrega el plan a la obra social: va sin él para que no quede repetido.
+        assertThat(enviado.obraSocial()).isEqualTo("OSDE");
+        // Sin domicilio en el pedido, identidad no lo toca.
+        assertThat(enviado.domicilio()).isNull();
+
+        // Un domicilio parcial se completa con el guardado.
+        enviado = ficha(pac.id(), "{\"domicilio\":{\"numero\":\"800\"}}");
+        assertThat(enviado.domicilio()).isEqualTo(new Dtos.DomicilioDto("Av. Siempre Viva", "800", "3", null, "1000", "CABA", "CABA", "Argentina"));
+
+        // "No tiene obra social" manda null explícito: se borra.
+        enviado = ficha(pac.id(), "{\"obraSocial\":null,\"numAfiliado\":null,\"credencial\":null}");
+        assertThat(enviado.obraSocial()).isNull();
+        assertThat(enviado.numAfiliado()).isNull();
+        assertThat(enviado.credencial()).isNull();
+        assertThat(enviado.dni()).isEqualTo("30111222");
+
+        // Obra social cargada al reservar, sin credencial: tampoco se pierde.
+        jdbc.update("UPDATE persona SET obra_social = 'OSDE', credencial_cod_entidad = NULL, credencial_pan = NULL, "
+                + "credencial_plan = NULL, credencial_token = NULL WHERE id = 10");
+        enviado = ficha(pac.id(), "{\"telefono\":\"1144445555\"}");
+        assertThat(enviado.credencial()).isNull();
+        assertThat(enviado.obraSocial()).isEqualTo("OSDE");
+
+        rechaza(HttpMethod.PUT, "/api/pacientes/" + pac.id(), token("dra.ana@tranqui.com", "PSIQUIATRA"),
+                "{\"numeroDocumento\":\"abc\"}", "número de documento");
+    }
+
+    private Dtos.PacienteDto ficha(Long id, String cuerpo) {
+        clearInvocations(interno);
+        ResponseEntity<String> r = pedir(HttpMethod.PUT, "/api/pacientes/" + id, token("dra.ana@tranqui.com", "PSIQUIATRA"), cuerpo);
+        assertThat(r.getStatusCode()).as(r.getBody()).isEqualTo(HttpStatus.OK);
+        ArgumentCaptor<Object> enviado = ArgumentCaptor.forClass(Object.class);
+        verify(interno).actualizarPaciente(eq(id), enviado.capture());
+        return (Dtos.PacienteDto) enviado.getValue();
     }
 }

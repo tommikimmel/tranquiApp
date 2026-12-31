@@ -1,10 +1,12 @@
 package com.tranqui.app.controller;
 
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
+import com.tranqui.app.model.RegistroPendiente;
 import com.tranqui.app.model.Usuario;
 import com.tranqui.app.model.Rol;
 import com.tranqui.app.model.dto.GoogleLoginDto;
 import com.tranqui.app.model.dto.UserResponseDto;
+import com.tranqui.app.service.DatosPersonales;
 import com.tranqui.app.service.GoogleAuthService;
 import com.tranqui.app.service.JwtService;
 import jakarta.servlet.http.HttpServletResponse;
@@ -33,6 +35,8 @@ import jakarta.persistence.EntityNotFoundException;
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    private static final String REGISTRO_VENCIDO = "El registro venció. Volvé a registrarte para recibir un código nuevo.";
+
     @Autowired
     private OutboxPublisher outboxPublisher;
 
@@ -41,6 +45,9 @@ public class AuthController {
 
     @Autowired
     private UsuarioRepository usuarioRepository;
+
+    @Autowired
+    private com.tranqui.app.repository.RegistroPendienteRepository registrosPendientes;
 
     @Autowired
     private com.tranqui.app.repository.PlanRepository planRepository;
@@ -102,7 +109,8 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("La contraseña debe tener al menos 8 caracteres, incluir al menos una letra mayúscula, una minúscula y un número.");
         }
 
-        if (usuarioRepository.findByEmail(emailClean).isPresent()) {
+        Usuario existente = usuarioRepository.bloquearPorEmail(emailClean).orElse(null);
+        if (existente != null && !existente.sinDuenio()) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("El email ya está registrado");
         }
 
@@ -127,104 +135,148 @@ public class AuthController {
 
         // Torre/Piso/Depto/Barrio solo tienen sentido si el médico atiende de forma presencial —
         // misma regla que MedicoService.actualizarPerfil para el flujo de edición de perfil.
-        String domicilioAtencionTorre = null;
-        String domicilioAtencionPiso = null;
-        String domicilioAtencionDepto = null;
-        String domicilioAtencionBarrio = null;
-        if (Boolean.TRUE.equals(registerRequestDto.getOfrecePresencial())) {
-            try {
-                domicilioAtencionTorre = trimToNull(registerRequestDto.getDomicilioAtencionTorre(), 50);
-                domicilioAtencionPiso = trimToNull(registerRequestDto.getDomicilioAtencionPiso(), 20);
-                domicilioAtencionDepto = trimToNull(registerRequestDto.getDomicilioAtencionDepto(), 20);
-                domicilioAtencionBarrio = trimToNull(registerRequestDto.getDomicilioAtencionBarrio(), 100);
-            } catch (IllegalArgumentException ex) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ex.getMessage());
-            }
-        }
+        boolean presencial = Boolean.TRUE.equals(registerRequestDto.getOfrecePresencial());
+        registerRequestDto.setDomicilioAtencion(domicilioAtencionTrim);
+        registerRequestDto.setDomicilioAtencionTorre(presencial ? trimToNull(registerRequestDto.getDomicilioAtencionTorre(), 50) : null);
+        registerRequestDto.setDomicilioAtencionPiso(presencial ? trimToNull(registerRequestDto.getDomicilioAtencionPiso(), 20) : null);
+        registerRequestDto.setDomicilioAtencionDepto(presencial ? trimToNull(registerRequestDto.getDomicilioAtencionDepto(), 20) : null);
+        registerRequestDto.setDomicilioAtencionBarrio(presencial ? trimToNull(registerRequestDto.getDomicilioAtencionBarrio(), 100) : null);
+        registerRequestDto.setEmail(emailClean);
+        registerRequestDto.setPassword(passwordEncoder.encode(rawPass));
+
+        Usuario usuario = Usuario.builder().email(emailClean).build();
+        completar(usuario, registerRequestDto);
+        DatosPersonales.validar(usuario, null);
+        DatosPersonales.validarLargos(usuario);
 
         String codigoVerificacion = String.format("%06d", new java.util.Random().nextInt(1000000));
         java.time.LocalDateTime expiresAt = java.time.LocalDateTime.now().plusMinutes(15);
 
-        String tel = registerRequestDto.getTelefono();
+        if (existente != null) {
+            // La cuenta de la reserva no se toca hasta que se verifique el mail (ver verifyEmail).
+            RegistroPendiente enCurso = registrosPendientes.findById(existente.getId()).filter(p -> !p.vencido()).orElse(null);
+            if (enCurso != null && !passwordEncoder.matches(rawPass, enCurso.getDatos().getPassword())) {
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                        "Ya hay un registro en curso con ese mail. Revisá tu correo o, si no fuiste vos, volvé a probar en 15 minutos.");
+            }
+            RegistroPendiente pendiente = new RegistroPendiente(existente.getId(), registerRequestDto,
+                    enCurso != null ? enCurso.getCreadoEn() : java.time.LocalDateTime.now());
+            registrosPendientes.save(pendiente);
+            existente.setCodigoVerificacion(codigoVerificacion);
+            existente.setCodigoVerificacionExpiresAt(pendiente.venceEn());
+            usuario = usuarioRepository.saveAndFlush(existente);
+        } else {
+            usuario.setEmailVerificado(false);
+            usuario.setCodigoVerificacion(codigoVerificacion);
+            usuario.setCodigoVerificacionExpiresAt(expiresAt);
+            usuario.setTerminosAceptadosEn(java.time.LocalDateTime.now());
+            try {
+                usuario = usuarioRepository.save(usuario);
+            } catch (org.springframework.dao.DataIntegrityViolationException e) {
+                // Defense in depth against the race where two concurrent /register requests for the
+                // same email both pass the check above before either commits: the DB's
+                // UNIQUE constraint on usuario.email still rejects the second INSERT, so surface the
+                // same "already registered" message instead of letting it bubble up as a 500. It has to be
+                // thrown: the transaction is already rollback-only and a normal return would fail on commit.
+                throw new IllegalArgumentException("El email ya está registrado");
+            }
+            altaRegistrada(usuario);
+        }
+
+        outboxPublisher.publicar(
+                Topicos.IDENTIDAD_CODIGO_VERIFICACION_GENERADO_V1,
+                String.valueOf(usuario.getId()),
+                usuario.getAggregateVersion(),
+                new CodigoVerificacionGeneradoData(
+                        usuario.getId(),
+                        usuario.getEmail(),
+                        codigoVerificacion,
+                        "REGISTRO",
+                        registerRequestDto.getNombre()
+                )
+        );
+
+        resendEmailService.enviarCodigoVerificacion(usuario.getEmail(), registerRequestDto.getNombre(), codigoVerificacion);
+
+        java.util.Map<String, Object> response = new java.util.HashMap<>();
+        response.put("message", "Registro exitoso. Se envió un código de verificación a tu correo.");
+        response.put("email", emailClean);
+        response.put("requiresVerification", true);
+        return ResponseEntity.ok(response);
+    }
+
+    /** Los datos del registro sobre {@code u}: los personales que el registro no trae quedan como estaban. */
+    private static void completar(Usuario u, com.tranqui.app.model.dto.RegisterRequestDto dto) {
+        String tel = dto.getTelefono();
         if (tel != null && !tel.trim().isEmpty() && !tel.trim().startsWith("+54")) {
             tel = "+54 " + tel.trim();
         }
+        u.setPassword(dto.getPassword());
+        u.setRol(dto.getRol());
+        u.setNombre(dto.getNombre());
+        u.setApellido(dto.getApellido());
+        u.setSexo(o(dto.getSexo(), u.getSexo()));
+        u.setFechaNacimiento(o(dto.getFechaNacimiento(), u.getFechaNacimiento()));
+        u.setTipoDocumento(o(dto.getTipoDocumento(), u.getTipoDocumento()));
+        u.setNumeroDocumento(o(dto.getNumeroDocumento(), u.getNumeroDocumento()));
+        u.setCuil(o(dto.getCuil(), u.getCuil()));
+        u.setTelefono(o(tel, u.getTelefono()));
+        u.setObraSocial(o(dto.getObraSocial(), u.getObraSocial()));
+        u.setNumAfiliado(o(dto.getNumAfiliado(), u.getNumAfiliado()));
+        u.setFotoUrl(o(dto.getFotoUrl(), u.getFotoUrl()));
+        u.setMatricula(dto.getMatricula());
+        u.setTitulo(dto.getTitulo());
+        u.setSpecialty(dto.getSpecialty());
+        u.setCuit(dto.getCuit());
+        u.setDomicilioAtencion(dto.getDomicilioAtencion());
+        u.setDomicilioLat(dto.getDomicilioLat());
+        u.setDomicilioLng(dto.getDomicilioLng());
+        u.setDomicilioAtencionTorre(dto.getDomicilioAtencionTorre());
+        u.setDomicilioAtencionPiso(dto.getDomicilioAtencionPiso());
+        u.setDomicilioAtencionDepto(dto.getDomicilioAtencionDepto());
+        u.setDomicilioAtencionBarrio(dto.getDomicilioAtencionBarrio());
+        u.setMatriculaTipo(dto.getMatriculaTipo());
+        u.setMatriculaProvincia(dto.getMatriculaProvincia());
+        u.setMatriculaNumero(dto.getMatriculaNumero());
+        u.setOfreceOnline(dto.getOfreceOnline());
+        u.setOfrecePresencial(dto.getOfrecePresencial());
+        u.setProfession(o(dto.getProfession(), dto.getRol() == Rol.PSIQUIATRA ? "psiquiatra" : null));
+        u.setLicenseType(o(dto.getLicenseType(), dto.getMatriculaTipo()));
+        u.setLicenseNumber(o(dto.getLicenseNumber(), o(dto.getMatricula(),
+                dto.getMatriculaNumero() != null ? String.valueOf(dto.getMatriculaNumero()) : null)));
+        u.setLicenseJurisdiction(o(dto.getLicenseJurisdiction(), dto.getMatriculaProvincia()));
+        u.setLicenseDocumentUrl(dto.getLicenseDocumentUrl());
+        u.setTaxIdType(o(dto.getTaxIdType(), "CUIT"));
+        u.setTaxId(o(dto.getTaxId(), dto.getCuit()));
+        u.setLegalName(o(dto.getLegalName(), (dto.getNombre() + " " + o(dto.getApellido(), "")).trim()));
+        u.setIvaConditionId(o(dto.getIvaConditionId(), 6));
+        u.setFiscalAddress(o(dto.getFiscalAddress(), dto.getDomicilioAtencion()));
+        u.setVerificadoAdmin(dto.getRol() == Rol.PACIENTE && dto.getProfession() == null ? true : null);
+    }
 
-        Usuario usuario = Usuario.builder()
-                .email(emailClean)
-                .password(passwordEncoder.encode(registerRequestDto.getPassword()))
-                .rol(registerRequestDto.getRol())
-                .nombre(registerRequestDto.getNombre())
-                .apellido(registerRequestDto.getApellido())
-                .sexo(registerRequestDto.getSexo())
-                .fechaNacimiento(registerRequestDto.getFechaNacimiento())
-                .tipoDocumento(registerRequestDto.getTipoDocumento())
-                .numeroDocumento(registerRequestDto.getNumeroDocumento())
-                .telefono(tel)
-                .obraSocial(registerRequestDto.getObraSocial())
-                .numAfiliado(registerRequestDto.getNumAfiliado())
-                .matricula(registerRequestDto.getMatricula())
-                .titulo(registerRequestDto.getTitulo())
-                .specialty(registerRequestDto.getSpecialty())
-                .cuit(registerRequestDto.getCuit())
-                .cuil(registerRequestDto.getCuil())
-                .domicilioAtencion(domicilioAtencionTrim)
-                .domicilioLat(registerRequestDto.getDomicilioLat())
-                .domicilioLng(registerRequestDto.getDomicilioLng())
-                .domicilioAtencionTorre(domicilioAtencionTorre)
-                .domicilioAtencionPiso(domicilioAtencionPiso)
-                .domicilioAtencionDepto(domicilioAtencionDepto)
-                .domicilioAtencionBarrio(domicilioAtencionBarrio)
-                .matriculaTipo(registerRequestDto.getMatriculaTipo())
-                .matriculaProvincia(registerRequestDto.getMatriculaProvincia())
-                .matriculaNumero(registerRequestDto.getMatriculaNumero())
-                .ofreceOnline(registerRequestDto.getOfreceOnline())
-                .ofrecePresencial(registerRequestDto.getOfrecePresencial())
-                .fotoUrl(registerRequestDto.getFotoUrl())
-                .profession(registerRequestDto.getProfession() != null ? registerRequestDto.getProfession() : (registerRequestDto.getRol() == Rol.PSIQUIATRA ? "psiquiatra" : null))
-                .licenseType(registerRequestDto.getLicenseType() != null ? registerRequestDto.getLicenseType() : registerRequestDto.getMatriculaTipo())
-                .licenseNumber(registerRequestDto.getLicenseNumber() != null ? registerRequestDto.getLicenseNumber() : (registerRequestDto.getMatricula() != null ? registerRequestDto.getMatricula() : (registerRequestDto.getMatriculaNumero() != null ? String.valueOf(registerRequestDto.getMatriculaNumero()) : null)))
-                .licenseJurisdiction(registerRequestDto.getLicenseJurisdiction() != null ? registerRequestDto.getLicenseJurisdiction() : registerRequestDto.getMatriculaProvincia())
-                .licenseDocumentUrl(registerRequestDto.getLicenseDocumentUrl())
-                .taxIdType(registerRequestDto.getTaxIdType() != null ? registerRequestDto.getTaxIdType() : "CUIT")
-                .taxId(registerRequestDto.getTaxId() != null ? registerRequestDto.getTaxId() : registerRequestDto.getCuit())
-                .legalName(registerRequestDto.getLegalName() != null ? registerRequestDto.getLegalName() : (registerRequestDto.getNombre() + " " + (registerRequestDto.getApellido() != null ? registerRequestDto.getApellido() : "")).trim())
-                .ivaConditionId(registerRequestDto.getIvaConditionId() != null ? registerRequestDto.getIvaConditionId() : 6)
-                .fiscalAddress(registerRequestDto.getFiscalAddress() != null ? registerRequestDto.getFiscalAddress() : domicilioAtencionTrim)
-                .verificadoAdmin(registerRequestDto.getRol() == Rol.PACIENTE && registerRequestDto.getProfession() == null ? true : null)
-                .emailVerificado(false)
-                .codigoVerificacion(codigoVerificacion)
-                .codigoVerificacionExpiresAt(expiresAt)
-                .terminosAceptadosEn(java.time.LocalDateTime.now())
-                .build();
+    private static <T> T o(T nuevo, T actual) {
+        return nuevo != null ? nuevo : actual;
+    }
 
-        try {
-            usuario = usuarioRepository.save(usuario);
-
-            // Si es un profesional de la salud, inicializar registro de suscripción (§6)
-            if (!suscripcionesExterno && (usuario.getRol() == Rol.PSIQUIATRA || usuario.getProfession() != null)) {
-                String planCode = "psiquiatra".equalsIgnoreCase(usuario.getProfession()) ? "clinico" : "consultorio";
-                com.tranqui.app.model.Plan plan = planRepository.findByCode(planCode).orElse(null);
-                if (plan != null) {
-                    com.tranqui.app.model.Subscription initialSub = com.tranqui.app.model.Subscription.builder()
-                            .professional(usuario)
-                            .plan(plan)
-                            .status(com.tranqui.app.model.SubscriptionStatus.PENDING_VERIFICATION)
-                            .seats(1)
-                            .billingSource(com.tranqui.app.model.BillingSource.MANUAL_TRANSFER)
-                            .amountArs(plan.getPriceArs())
-                            .createdAt(java.time.LocalDateTime.now())
-                            .updatedAt(java.time.LocalDateTime.now())
-                            .build();
-                    subscriptionRepository.save(initialSub);
-                }
+    /** Crea la suscripción inicial del profesional y avisa el alta a los demás servicios. */
+    private void altaRegistrada(Usuario usuario) {
+        // Si es un profesional de la salud, inicializar registro de suscripción (§6)
+        if (!suscripcionesExterno && (usuario.getRol() == Rol.PSIQUIATRA || usuario.getProfession() != null)) {
+            String planCode = "psiquiatra".equalsIgnoreCase(usuario.getProfession()) ? "clinico" : "consultorio";
+            com.tranqui.app.model.Plan plan = planRepository.findByCode(planCode).orElse(null);
+            if (plan != null) {
+                com.tranqui.app.model.Subscription initialSub = com.tranqui.app.model.Subscription.builder()
+                        .professional(usuario)
+                        .plan(plan)
+                        .status(com.tranqui.app.model.SubscriptionStatus.PENDING_VERIFICATION)
+                        .seats(1)
+                        .billingSource(com.tranqui.app.model.BillingSource.MANUAL_TRANSFER)
+                        .amountArs(plan.getPriceArs())
+                        .createdAt(java.time.LocalDateTime.now())
+                        .updatedAt(java.time.LocalDateTime.now())
+                        .build();
+                subscriptionRepository.save(initialSub);
             }
-        } catch (org.springframework.dao.DataIntegrityViolationException e) {
-            // Defense in depth against the race where two concurrent /register requests for the
-            // same email both pass the findByEmail check above before either commits: the DB's
-            // UNIQUE constraint on usuario.email still rejects the second INSERT, so surface the
-            // same "already registered" message instead of letting it bubble up as a 500.
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("El email ya está registrado");
         }
 
         outboxPublisher.publicar(
@@ -239,32 +291,13 @@ public class AuthController {
                         usuario.getRol() != null ? usuario.getRol().name() : null
                 )
         );
-        outboxPublisher.publicar(
-                Topicos.IDENTIDAD_CODIGO_VERIFICACION_GENERADO_V1,
-                String.valueOf(usuario.getId()),
-                usuario.getAggregateVersion(),
-                new CodigoVerificacionGeneradoData(
-                        usuario.getId(),
-                        usuario.getEmail(),
-                        codigoVerificacion,
-                        "REGISTRO",
-                        usuario.getNombre()
-                )
-        );
-
-        resendEmailService.enviarCodigoVerificacion(usuario.getEmail(), usuario.getNombre(), codigoVerificacion);
-
-        java.util.Map<String, Object> response = new java.util.HashMap<>();
-        response.put("message", "Registro exitoso. Se envió un código de verificación a tu correo.");
-        response.put("email", emailClean);
-        response.put("requiresVerification", true);
-        return ResponseEntity.ok(response);
     }
 
+    @Transactional
     @PostMapping("/verify-email")
     public ResponseEntity<?> verifyEmail(@RequestBody com.tranqui.app.model.dto.VerifyEmailDto dto) {
         String cleanEmail = dto.getEmail() != null ? dto.getEmail().trim().toLowerCase() : "";
-        Usuario usuario = usuarioRepository.findByEmail(cleanEmail)
+        Usuario usuario = usuarioRepository.bloquearPorEmail(cleanEmail)
                 .orElse(null);
 
         if (usuario == null) {
@@ -283,10 +316,23 @@ public class AuthController {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("El código ha expirado. Solicitá uno nuevo.");
         }
 
+        // Si mientras tanto la cuenta consiguió contraseña (recuperación por mail), el registro pendiente ya no vale.
+        RegistroPendiente pendiente = pendienteDe(usuario);
+        if (pendiente != null && pendiente.vencido()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(REGISTRO_VENCIDO);
+        }
+        if (pendiente != null) {
+            completar(usuario, pendiente.getDatos());
+            usuario.setTerminosAceptadosEn(pendiente.getCreadoEn());
+        }
         usuario.setEmailVerificado(true);
         usuario.setCodigoVerificacion(null);
         usuario.setCodigoVerificacionExpiresAt(null);
-        usuarioRepository.save(usuario);
+        usuarioRepository.saveAndFlush(usuario);
+        registrosPendientes.deleteById(usuario.getId());
+        if (pendiente != null) {
+            altaRegistrada(usuario);
+        }
 
         return ResponseEntity.ok("Email verificado correctamente. Ya podés iniciar sesión.");
     }
@@ -295,7 +341,7 @@ public class AuthController {
     @PostMapping("/resend-code")
     public ResponseEntity<?> resendCode(@RequestBody com.tranqui.app.model.dto.VerifyEmailDto dto) {
         String cleanEmail = dto.getEmail() != null ? dto.getEmail().trim().toLowerCase() : "";
-        Usuario usuario = usuarioRepository.findByEmail(cleanEmail)
+        Usuario usuario = usuarioRepository.bloquearPorEmail(cleanEmail)
                 .orElse(null);
 
         if (usuario == null) {
@@ -306,9 +352,14 @@ public class AuthController {
             return ResponseEntity.ok("Tu email ya está verificado.");
         }
 
+        RegistroPendiente pendiente = pendienteDe(usuario);
+        if (pendiente != null && pendiente.vencido()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(REGISTRO_VENCIDO);
+        }
+
         String nuevoCodigo = String.format("%06d", new java.util.Random().nextInt(1000000));
         usuario.setCodigoVerificacion(nuevoCodigo);
-        usuario.setCodigoVerificacionExpiresAt(java.time.LocalDateTime.now().plusMinutes(15));
+        usuario.setCodigoVerificacionExpiresAt(pendiente != null ? pendiente.venceEn() : java.time.LocalDateTime.now().plusMinutes(15));
         usuarioRepository.saveAndFlush(usuario);
 
         outboxPublisher.publicar(
@@ -391,6 +442,10 @@ public class AuthController {
         return ResponseEntity.ok("Tu contraseña ha sido restablecida con éxito. Ya podés iniciar sesión.");
     }
 
+    private RegistroPendiente pendienteDe(Usuario usuario) {
+        return usuario.sinDuenio() ? registrosPendientes.findById(usuario.getId()).orElse(null) : null;
+    }
+
     private UserResponseDto toUserResponseDto(Usuario u) {
         UserResponseDto dto = new UserResponseDto(
                 u.getId(),
@@ -415,7 +470,10 @@ public class AuthController {
         Usuario usuario = usuarioRepository.findByEmail(cleanEmail)
                 .orElse(null);
 
-        if (usuario == null || usuario.getPassword() == null || !passwordEncoder.matches(loginRequestDto.getPassword(), usuario.getPassword())) {
+        // Con el registro pendiente se compara la contraseña que eligió, para poder pedirle que verifique el mail.
+        RegistroPendiente pendiente = usuario != null ? pendienteDe(usuario) : null;
+        String hash = pendiente != null ? pendiente.getDatos().getPassword() : usuario != null ? usuario.getPassword() : null;
+        if (hash == null || loginRequestDto.getPassword() == null || !passwordEncoder.matches(loginRequestDto.getPassword(), hash)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Credenciales incorrectas");
         }
 
@@ -457,6 +515,7 @@ public class AuthController {
         }
 
         Usuario usuario = googleAuthService.getOrCreateUsuario(payload);
+        registrosPendientes.deleteById(usuario.getId());
         String jwtToken = jwtService.generateToken(usuario);
 
         boolean secureCookie = true;
@@ -525,6 +584,8 @@ public class AuthController {
         usuario.setObraSocial(dto.getObraSocial());
         usuario.setNumAfiliado(dto.getNumAfiliado());
         usuario.setPerfilCompleto(true);
+        DatosPersonales.validar(usuario, null);
+        DatosPersonales.validarLargos(usuario);
         usuarioRepository.saveAndFlush(usuario);
         // Notificaciones (contactos) y, desde la Fase 5, el servicio de profesionales copian estos datos.
         outboxPublisher.publicar(

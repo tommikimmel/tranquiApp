@@ -17,6 +17,7 @@ import com.tranqui.pagos.datos.Suscriptores;
 import com.tranqui.pagos.interno.CargaInicialSuscripciones;
 import com.tranqui.pagos.interno.ClienteInterno;
 import com.tranqui.pagos.interno.Copias;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.MessageBuilder;
@@ -28,6 +29,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -141,6 +143,50 @@ class SuscripcionesIntegracionTest {
                         + "'subscription_events_id_seq', 'subscription_payments_id_seq', 'invoices_id_seq', 'invoice_sequences_id_seq')",
                 Integer.class);
         assertThat(secuencias).isEqualTo(7);
+    }
+
+    @Test
+    void migracion_siembraLosPlanesSinPisarLosExistentes() {
+        var flyway = Flyway.configure().dataSource(jdbc.getDataSource()).schemas("siembra").createSchemas(true);
+        flyway.target("3").load().migrate();
+        jdbc.update("INSERT INTO siembra.plans (id, code, name, price_ars, is_active) VALUES (1, 'clinico', 'El de antes', 1, false)"); // con la secuencia atrasada
+        jdbc.update("INSERT INTO siembra.features (feature_key, name) VALUES ('reportes', 'Reportes')");
+        jdbc.update("INSERT INTO siembra.plan_features (id, plan_id, feature_key) VALUES (1, 1, 'reportes')");
+        flyway.target("latest").load().migrate();
+
+        assertThat(jdbc.queryForList("SELECT code || ':' || name || ':' || price_ars || ':' || is_active FROM siembra.plans ORDER BY code", String.class))
+                .containsExactly("clinico:El de antes:1.00:false", "consultorio:Tranqui Consultorio:149500.00:true",
+                        "equipo:Tranqui Equipo:382500.00:false");
+        assertThat(jdbc.queryForList("SELECT p.code || ':' || count(*) FROM siembra.plan_features f JOIN siembra.plans p ON p.id = f.plan_id "
+                + "GROUP BY p.code ORDER BY p.code", String.class)).containsExactly("clinico:1", "consultorio:5", "equipo:6");
+
+        // Una base que ya tenía datos (producción) no se vuelve a cargar; una vacía sí hace su primera carga.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM siembra.carga_inicial_suscripciones", Long.class)).isEqualTo(1);
+        Flyway.configure().dataSource(jdbc.getDataSource()).schemas("nueva").createSchemas(true).load().migrate();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM nueva.carga_inicial_suscripciones", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM nueva.plans", Long.class)).isEqualTo(3);
+    }
+
+    @Test
+    void cargaInicialSuscripciones_conPlanesDelMonolito_reemplazaLosSembrados() {
+        planes.insertar(new Planes.Plan(1L, "clinico", "Sembrado", null, BigDecimal.ONE, null, null, "monthly", 1, null, true, true, null, null));
+        when(interno.planes(eq(0), anyInt())).thenReturn(List.of(new ClienteInterno.PlanMonolito(
+                10L, "clinico", "Del monolito", null, BigDecimal.TEN, null, null, "monthly", 1, null, true, true, LocalDateTime.now(), null)));
+        cargaInicialSuscripciones.cargar();
+        assertThat(planes.todos()).extracting(Planes.Plan::name).containsExactly("Del monolito");
+    }
+
+    @Test
+    void cargaInicialSuscripciones_sinSuscripciones_alReiniciarNoPisaLosPlanesEditados() {
+        jdbc.update("DELETE FROM carga_inicial_suscripciones");
+        when(interno.planes(eq(0), anyInt())).thenReturn(List.of(new ClienteInterno.PlanMonolito(
+                10L, "clinico", "Del monolito", null, BigDecimal.TEN, null, null, "monthly", 1, null, true, true, LocalDateTime.now(), null)));
+        ReflectionTestUtils.invokeMethod(cargaInicialSuscripciones, "cargarConReintentos");
+        assertThat(planes.porId(10L).orElseThrow().priceArs()).isEqualByComparingTo("10");
+
+        jdbc.update("UPDATE plans SET price_ars = 99 WHERE id = 10");
+        ReflectionTestUtils.invokeMethod(cargaInicialSuscripciones, "cargarConReintentos");
+        assertThat(planes.porId(10L).orElseThrow().priceArs()).isEqualByComparingTo("99");
     }
 
     @Test

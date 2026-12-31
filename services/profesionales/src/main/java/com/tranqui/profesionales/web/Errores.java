@@ -1,9 +1,11 @@
 package com.tranqui.profesionales.web;
 
+import com.tranqui.profesionales.config.CuerpoIlegible;
 import com.tranqui.profesionales.perfil.NoEncontradoException;
 import com.tranqui.profesionales.perfil.ServicioNoDisponibleException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -24,6 +26,11 @@ public class Errores {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<String> invalido(IllegalArgumentException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<String> ilegible(HttpMessageNotReadableException e) {
+        return ResponseEntity.badRequest().body(CuerpoIlegible.mensaje(e.getCause()));
     }
 
     @ExceptionHandler(IllegalStateException.class)

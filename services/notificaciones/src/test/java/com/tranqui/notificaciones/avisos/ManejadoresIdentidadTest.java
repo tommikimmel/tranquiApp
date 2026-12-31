@@ -4,6 +4,7 @@ import com.tranqui.eventos.EventEnvelope;
 import com.tranqui.eventos.consumo.EventoInvalidoException;
 import com.tranqui.eventos.data.PasswordTemporalGeneradaData;
 import com.tranqui.eventos.data.SolicitudDatosData;
+import com.tranqui.eventos.data.VerificacionResueltaData;
 import com.tranqui.notificaciones.contacto.Contacto;
 import com.tranqui.notificaciones.contacto.ContactoService;
 import com.tranqui.notificaciones.mail.ResendEmailService;
@@ -54,6 +55,19 @@ class ManejadoresIdentidadTest {
                 .eventType("test.evento")
                 .data(data)
                 .build();
+    }
+
+    @Test
+    void verificacionResuelta_avisaAlProfesionalSoloSiFueAprobada() {
+        Contacto medico = new Contacto(2L, "lucia@mail.com");
+        when(avisos.contacto(2L)).thenReturn(medico);
+
+        manejadores.notifCuentaVerificada(avisos).manejar(evento(new VerificacionResueltaData(2L, "RECHAZADO")));
+        verify(avisos, never()).notificar(any(), any(), any(), any());
+
+        manejadores.notifCuentaVerificada(avisos).manejar(evento(new VerificacionResueltaData(2L, "VERIFICADO")));
+        verify(avisos).notificar(medico, "Cuenta verificada",
+                "Verificamos tu matrícula. Tu cuenta ya está habilitada.", "CUENTA_VERIFICADA");
     }
 
     // ------------------------------------------------------------------ Password temporal

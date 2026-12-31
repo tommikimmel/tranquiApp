@@ -52,6 +52,7 @@ public class Programadas {
                     .filter(t -> Turno.PENDIENTE_PAGO.equals(t.estado))
                     .ifPresent(t -> {
                         t.estado = Turno.CANCELADO;
+                        t.canceladoPor = "SISTEMA";
                         turnos.guardar(t);
                         publicador.expirado(t);
                         publicador.actualizado(t);

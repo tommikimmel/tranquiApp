@@ -87,7 +87,9 @@ public class GoogleAuthService {
 
         Optional<Usuario> existente = usuarios.buscarPorEmail(email);
         if (existente.isPresent()) {
-            return existente.get();
+            Usuario u = existente.get();
+            // Google probó que el mail es suyo: la cuenta que había creado una reserva ya tiene dueño.
+            return u.sinDuenio() ? usuarios.actualizar(u.toBuilder().emailVerificado(true).build()) : u;
         }
 
         String name = (String) payload.get("name");

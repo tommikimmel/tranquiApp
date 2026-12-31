@@ -65,6 +65,8 @@ export default function ChoosePlanView({
   const [payingPlanId, setPayingPlanId] = useState<number | null>(null)
   const [errorPago, setErrorPago] = useState<string | null>(null)
   const bloqueado = variant === 'blocked'
+  // Sin período pago nunca hubo una suscripción activa: no hay nada que "reactivar".
+  const reactiva = bloqueado && !!subscription?.currentPeriodEnd
 
   // Solo para la cuenta bloqueada: ya hay sesión, así que se puede iniciar el cobro en Mercado Pago.
   const handlePay = (planId: number) => {
@@ -122,11 +124,13 @@ export default function ChoosePlanView({
             </span>
           </div>
           <h1 className="elegir-plan__titulo">
-            {bloqueado ? 'Reactivá tu cuenta' : 'Elegí tu plan profesional'}
+            {reactiva ? 'Reactivá tu cuenta' : 'Elegí tu plan profesional'}
           </h1>
           <p className="elegir-plan__bajada">
-            {bloqueado
+            {reactiva
               ? 'Tu suscripción está inactiva y tu perfil no aparece en el buscador. Elegí un plan para reactivarla; tu agenda, servicios y pacientes siguen como los dejaste.'
+              : bloqueado
+              ? 'Suscribite para activar tu panel y empezar a recibir pacientes. Elegí un plan y pagalo con Mercado Pago.'
               : 'Este es el catálogo de planes disponibles. Verificá tu email para activar tu cuenta — vas a poder pagar con Mercado Pago apenas inicies sesión por primera vez.'}
           </p>
         </div>
@@ -257,9 +261,9 @@ export default function ChoosePlanView({
                         disabled={payingPlanId !== null}
                         onClick={() => handlePay(plan.id)}
                       >
-                        {payingPlanId === plan.id ? 'Redirigiendo a Mercado Pago...' : `Reactivar por ${money(precioCiclo(plan))}`}
+                        {payingPlanId === plan.id ? 'Redirigiendo a Mercado Pago...' : `${reactiva ? 'Reactivar' : 'Suscribirme'} por ${money(precioCiclo(plan))}`}
                       </button>
-                      <p className="plan-card__nota">Tu perfil vuelve al buscador apenas Mercado Pago confirma.</p>
+                      <p className="plan-card__nota">{reactiva ? 'Tu perfil vuelve al buscador' : 'Tu panel se activa'} apenas Mercado Pago confirma.</p>
                     </>
                   ) : (
                     // Recién registrado todavía no hay sesión (se loguea después de verificar el
@@ -310,8 +314,8 @@ export default function ChoosePlanView({
           </div>
           <div className="card confianza-plan__item">
             <Icon.Clock size={18} />
-            <strong className="texto-sm-fuerte">Reactivación inmediata</strong>
-            <span className="confianza-plan__texto">Volvés al buscador apenas Mercado Pago confirma el pago.</span>
+            <strong className="texto-sm-fuerte">{reactiva ? 'Reactivación' : 'Activación'} inmediata</strong>
+            <span className="confianza-plan__texto">{reactiva ? 'Volvés al buscador' : 'Entrás a tu panel'} apenas Mercado Pago confirma el pago.</span>
           </div>
           <div className="card confianza-plan__item">
             <Icon.MercadoPago size={18} />

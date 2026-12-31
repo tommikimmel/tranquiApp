@@ -82,7 +82,15 @@ public class GoogleAuthService {
         // letting someone register a password account for an email that already has a Google
         // account (or vice versa), which is exactly the duplicate-email bug this closes.
         String email = payload.getEmail() != null ? payload.getEmail().trim().toLowerCase() : null;
-        return usuarioRepository.findByEmail(email)
+        return usuarioRepository.bloquearPorEmail(email)
+                .map(u -> {
+                    if (u.sinDuenio()) {
+                        // Google probó que el mail es suyo: la cuenta que había creado una reserva ya tiene dueño.
+                        u.setEmailVerificado(true);
+                        usuarioRepository.save(u);
+                    }
+                    return u;
+                })
                 .orElseGet(() -> {
                     String name = (String) payload.get("name");
                     if (name == null) {

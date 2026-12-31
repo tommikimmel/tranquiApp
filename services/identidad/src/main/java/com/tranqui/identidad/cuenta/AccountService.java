@@ -6,7 +6,9 @@ import com.tranqui.eventos.data.UsuarioEliminadoData;
 import com.tranqui.eventos.outbox.OutboxPublisher;
 import com.tranqui.identidad.datos.Usuario;
 import com.tranqui.identidad.datos.Usuarios;
+import com.tranqui.identidad.interno.ClienteInterno;
 import com.tranqui.identidad.web.NoEncontradoException;
+import com.tranqui.identidad.web.ServicioNoDisponibleException;
 import com.tranqui.identidad.web.dto.MiCuentaDto;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -23,11 +25,14 @@ public class AccountService {
     private final PasswordEncoder passwordEncoder;
     private final OutboxPublisher outboxPublisher;
     private final BorradorContactoNovedades borradorContactoNovedades;
+    private final ClienteInterno clienteInterno;
 
     public AccountService(Usuarios usuarios,
                           PasswordEncoder passwordEncoder,
                           OutboxPublisher outboxPublisher,
-                          BorradorContactoNovedades borradorContactoNovedades) {
+                          BorradorContactoNovedades borradorContactoNovedades,
+                          ClienteInterno clienteInterno) {
+        this.clienteInterno = clienteInterno;
         this.usuarios = usuarios;
         this.passwordEncoder = passwordEncoder;
         this.outboxPublisher = outboxPublisher;
@@ -76,6 +81,7 @@ public class AccountService {
                 .domicilioPais(dto.getDomicilioPais())
                 .fotoUrl(dto.getFotoUrl())
                 .build();
+        DatosPersonales.validar(actualizado, u);
 
         actualizado = usuarios.actualizar(actualizado);
         publicarUsuarioActualizado(actualizado);
@@ -146,6 +152,7 @@ public class AccountService {
                 throw new IllegalArgumentException("La contraseña ingresada es incorrecta.");
             }
         }
+        exigirSinTurnosVigentes(u.id());
 
         final String emailOriginal = u.email();
         if (borradorContactoNovedades != null) {
@@ -200,6 +207,20 @@ public class AccountService {
                         "solicitud_usuario"
                 )
         );
+    }
+
+    /** Si turnos no responde no se elimina: quedaría un turno pago sin nadie que lo tome o lo atienda. */
+    private void exigirSinTurnosVigentes(Long usuarioId) {
+        long vigentes;
+        try {
+            vigentes = clienteInterno.turnosActivos(usuarioId);
+        } catch (RuntimeException e) {
+            throw new ServicioNoDisponibleException(
+                    "No pudimos comprobar si tenés turnos pendientes, así que no eliminamos la cuenta. Intentá de nuevo en unos minutos.", e);
+        }
+        if (vigentes > 0) {
+            throw new IllegalStateException("Tenés turnos pendientes. Cancelalos antes de eliminar la cuenta.");
+        }
     }
 
     public MiCuentaDto construirDto(Usuario u) {

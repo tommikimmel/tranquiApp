@@ -86,8 +86,12 @@ public class WebhookController {
      * webhook llega allá, que valida la firma y le reenvía al monolito (por
      * {@code /internal/monolito/pagos/notificacion-suscripcion}) las de suscripciones, que siguen acá
      * hasta la Fase 8. Con {@code soloSuscripciones} se ignoran los pagos de turnos y documentos.
+     *
+     * <p>Si un aviso de suscripción no se puede procesar (o no se pudo conocer su estado en Mercado Pago), responde
+     * 503 para que Mercado Pago lo reintente.
      */
     public void procesarNotificacion(String body, String dataId, boolean soloSuscripciones) {
+        boolean deSuscripcion = false;
         try {
             JsonNode node = objectMapper.readTree(body);
             String externalReference = null;
@@ -102,21 +106,18 @@ public class WebhookController {
                 if (suscripcionesExterno) {
                     throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT, "Las suscripciones las administra el servicio de pagos.");
                 }
+                deSuscripcion = true;
                 String preapprovalId = node.has("data") && node.get("data").has("id") ? node.get("data").get("id").asText() : dataId;
                 String subStatus = node.has("status") ? node.get("status").asText() : null;
 
                 // Si MP no mandó el status en el body del webhook, lo consultamos directamente a la API de MP
                 if (subStatus == null && preapprovalId != null && !preapprovalId.isBlank()) {
-                    try {
-                        var mpSub = mercadoPagoService.obtenerPreapproval(preapprovalId);
-                        if (mpSub != null && mpSub.getStatus() != null) {
-                            subStatus = mpSub.getStatus();
-                        }
-                    } catch (Exception e) {
-                        log.warn("No se pudo obtener estado de preapproval {} desde MP: {}", preapprovalId, e.getMessage());
-                    }
+                    var mpSub = mercadoPagoService.obtenerPreapproval(preapprovalId);
+                    subStatus = mpSub != null ? mpSub.getStatus() : null;
                 }
-                if (subStatus == null) subStatus = "authorized";
+                if (subStatus == null) {
+                    throw new IllegalStateException("No se pudo conocer en Mercado Pago el estado del preapproval " + preapprovalId);
+                }
 
                 log.info("Procesando webhook subscription_preapproval: id={}, status={}", preapprovalId, subStatus);
                 subscriptionService.processMercadoPagoPreapprovalWebhook(preapprovalId, subStatus);
@@ -127,6 +128,7 @@ public class WebhookController {
                 if (suscripcionesExterno) {
                     throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT, "Las suscripciones las administra el servicio de pagos.");
                 }
+                deSuscripcion = true;
                 String subPaymentId = node.has("data") && node.get("data").has("id") ? node.get("data").get("id").asText() : dataId;
                 String preapprovalId = node.has("preapproval_id") ? node.get("preapproval_id").asText() : null;
                 java.math.BigDecimal amount = node.has("transaction_amount") ? new java.math.BigDecimal(node.get("transaction_amount").asText()) : null;
@@ -141,6 +143,14 @@ public class WebhookController {
                     try {
                         var detalle = mercadoPagoService.obtenerDetalleAuthorizedPayment(subPaymentId);
                         if (detalle != null) {
+                            if (payStatus == null && "scheduled".equals(detalle.path("status").asText())) {
+                                log.info("El cobro recurrente {} está programado: todavía no hay un pago.", subPaymentId);
+                                return;
+                            }
+                            // El estado del pago; el del cobro recurrente ("processed") no dice si se acreditó.
+                            if (payStatus == null && detalle.path("payment").hasNonNull("status")) {
+                                payStatus = detalle.get("payment").get("status").asText();
+                            }
                             if (detalle.has("payment") && detalle.get("payment").hasNonNull("id")) {
                                 subPaymentId = detalle.get("payment").get("id").asText();
                             }
@@ -158,7 +168,9 @@ public class WebhookController {
                         log.warn("No se pudo consultar detalle de authorized_payment {} en MP: {}", subPaymentId, e.getMessage());
                     }
                 }
-                if (payStatus == null) payStatus = "approved";
+                if (payStatus == null || amount == null) {
+                    throw new IllegalStateException("No se pudo conocer en Mercado Pago el estado o el monto del cobro recurrente " + subPaymentId);
+                }
                 if (preapprovalId == null) preapprovalId = "";
 
                 log.info("Procesando webhook subscription_authorized_payment: id={}, preapprovalId={}, status={}, amount={}", subPaymentId, preapprovalId, payStatus, amount);
@@ -189,6 +201,14 @@ public class WebhookController {
                 try {
                     pagoSuscripcion = mercadoPagoService.obtenerPagoAdmin(paymentId);
                 } catch (Exception e) {
+                    boolean noEsDeLaPlataforma = e instanceof com.mercadopago.exceptions.MPApiException mp && mp.getStatusCode() == 404;
+                    // El pago de un turno se lee más abajo con la cuenta del profesional. Si no es de ninguno, puede
+                    // ser de una suscripción: no se puede dar por ignorado.
+                    if (!suscripcionesExterno && !noEsDeLaPlataforma && (soloSuscripciones || mpUserId == null
+                            || usuarioRepository.findByMpUserId(mpUserId).isEmpty())) {
+                        deSuscripcion = true;
+                        throw e;
+                    }
                     log.debug("Payment {} no es legible con el token admin (probablemente no es de suscripción): {}", paymentId, e.getMessage());
                 }
                 if (pagoSuscripcion != null && pagoSuscripcion.getExternalReference() != null
@@ -196,13 +216,18 @@ public class WebhookController {
                     if (suscripcionesExterno) {
                         throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT, "Las suscripciones las administra el servicio de pagos.");
                     }
+                    deSuscripcion = true;
+                    if (pagoSuscripcion.getStatus() == null || pagoSuscripcion.getTransactionAmount() == null) {
+                        throw new IllegalStateException("Mercado Pago no informó el estado o el monto del pago " + paymentId);
+                    }
                     log.info("Webhook 'payment' identificado como cobro de suscripción. Ref: {}, Status: {}",
                             pagoSuscripcion.getExternalReference(), pagoSuscripcion.getStatus());
                     subscriptionService.processMercadoPagoPaymentByExternalReference(
                             pagoSuscripcion.getExternalReference(),
                             String.valueOf(pagoSuscripcion.getId()),
                             pagoSuscripcion.getTransactionAmount(),
-                            pagoSuscripcion.getStatus());
+                            pagoSuscripcion.getStatus(),
+                            mercadoPagoService.preapprovalDe(pagoSuscripcion));
                     return;
                 }
                 if (soloSuscripciones) {
@@ -265,6 +290,10 @@ public class WebhookController {
             throw e;
         } catch (Exception e) {
             log.error("Error al procesar el webhook de pago", e);
+            if (deSuscripcion) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "No se pudo procesar el aviso de suscripción.", e);
+            }
         }
     }
 

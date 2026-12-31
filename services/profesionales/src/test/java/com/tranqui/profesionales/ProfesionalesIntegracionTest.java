@@ -3,6 +3,8 @@ package com.tranqui.profesionales;
 import com.tranqui.eventos.contratos.Contratos;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tranqui.eventos.EventEnvelope;
 import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.RabbitMQConstantes;
@@ -319,6 +321,22 @@ class ProfesionalesIntegracionTest {
     }
 
     @Test
+    void actualizarPerfil_matriculaDemasiadoLargaOFechaIlegible_400NombrandoElCampo() {
+        alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
+        for (String numero : List.of("1234567890", "9999999999", "0")) {
+            ResponseEntity<String> r = pedir(HttpMethod.PUT, "/api/medicos/perfil", token("ana@mail.com", "PSIQUIATRA"),
+                    CUERPO_PERFIL.replace("\"numero\":999}", "\"numero\":" + numero + "}"));
+            assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(r.getBody()).contains("número de matrícula");
+        }
+        ResponseEntity<String> fecha = pedir(HttpMethod.PUT, "/api/medicos/perfil", token("ana@mail.com", "PSIQUIATRA"),
+                CUERPO_PERFIL.replace("1980-05-04", "ayer"));
+        assertThat(fecha.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(fecha.getBody()).contains("fecha de nacimiento");
+        verify(interno, never()).guardarIdentidad(anyLong(), any());
+    }
+
+    @Test
     void actualizarPerfil_conElMonolitoCaido_503YNoGuardaNada() {
         alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
         when(interno.guardarIdentidad(eq(1L), any())).thenThrow(new ResourceAccessException("caído"));
@@ -351,6 +369,7 @@ class ProfesionalesIntegracionTest {
     @Test
     void disponibilidad_porDefectoEnLaModalidadPrioritaria_yGuardarReemplazaYAvisaTodo() throws Exception {
         alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
+        existenteAntesDeV4(1L);
         String t = token("ana@mail.com", "PSIQUIATRA");
 
         assertThat(mapper.readTree(pedir(HttpMethod.GET, "/api/medicos/disponibilidad?modalidad=PRESENCIAL", t, null).getBody())).isEmpty();
@@ -368,6 +387,82 @@ class ProfesionalesIntegracionTest {
         assertThat(v2.get("data").get("franjas")).hasSize(11);
         assertThat(pedir(HttpMethod.GET, "/api/medicos/disponibilidad?modalidad=OTRA", t, null).getStatusCode())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void disponibilidad_invalida_400YNoTocaLaGuardada() {
+        alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
+        String t = token("ana@mail.com", "PSIQUIATRA");
+        String ruta = "/api/medicos/disponibilidad?modalidad=ONLINE";
+        // Sábado, domingo y franjas pegadas valen.
+        assertThat(pedir(HttpMethod.PUT, ruta, t, "[" + franja(6, "09:00", "12:00") + "," + franja(6, "12:00", "13:00") + ","
+                + franja(7, "09:15", "11:30") + "]").getStatusCode()).isEqualTo(HttpStatus.OK);
+        // La misma franja en la otra modalidad no choca con esta.
+        assertThat(pedir(HttpMethod.PUT, "/api/medicos/disponibilidad?modalidad=PRESENCIAL", t,
+                "[" + franja(6, "09:00", "12:00") + "]").getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        for (String[] caso : new String[][]{
+                {"[" + franja(1, "18:00", "09:00") + "]", "inicio"},
+                {"[" + franja(1, "09:00", "09:00") + "]", "inicio"},
+                {"[" + franja(9, "09:00", "10:00") + "]", "día"},
+                {"[" + franja(0, "09:00", "10:00") + "]", "día"},
+                {"[{\"horaInicio\":\"09:00\",\"horaFin\":\"10:00\"}]", "día"},
+                {"[" + franja(1, "9", "10:00") + "]", "hora"},
+                {"[{\"diaSemana\":1,\"horaInicio\":\"09:00\"}]", "hora"},
+                {"[null]", "franja"},
+                {"[" + franja(1, "09:00", "12:00") + "," + franja(1, "11:00", "13:00") + "]", "superponen"}}) {
+            ResponseEntity<String> r = pedir(HttpMethod.PUT, ruta, t, caso[0]);
+            assertThat(r.getStatusCode()).as(caso[0]).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(r.getBody()).as(caso[0]).contains(caso[1]);
+        }
+        assertThat(agendas.franjas(1L)).hasSize(4);
+    }
+
+    private static String franja(int dia, String desde, String hasta) {
+        return "{\"diaSemana\":" + dia + ",\"horaInicio\":\"" + desde + "\",\"horaFin\":\"" + hasta + "\"}";
+    }
+
+    // ------------------------------------------------------------------ profesional nuevo
+
+    /** Como las filas que ya estaban en la base cuando corrió la migración V4. */
+    private void existenteAntesDeV4(long id) {
+        jdbc.update("UPDATE profesional SET sugeridos_ocultos = false WHERE id = ?", id);
+    }
+
+    @Test
+    void profesionalNuevo_sinHorariosNiServiciosVisibles_yElQueEligeLlegaATurnos() throws Exception {
+        alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
+        String t = token("ana@mail.com", "PSIQUIATRA");
+
+        assertThat(pedir(HttpMethod.GET, "/api/medicos/disponibilidad?modalidad=ONLINE", t, null).getBody()).isEqualTo("[]");
+        assertThat(agendas.franjas(1L)).isEmpty();
+        ObjectNode perfil = (ObjectNode) mapper.readTree(pedir(HttpMethod.GET, "/api/medicos/perfil", t, null).getBody());
+        assertThat(perfil.get("tariffs")).hasSize(6).allMatch(x -> !x.get("enabled").asBoolean());
+
+        // Lo que manda la configuración inicial: el perfil entero más la consulta que cargó.
+        when(interno.guardarIdentidad(eq(1L), any())).thenReturn(monolito(1L, "ana@mail.com", 25, "ACTIVE",
+                LocalDateTime.now().plusDays(1), true, null));
+        ((ArrayNode) perfil.get("tariffs")).add(mapper.readTree("{\"id\":\"consulta-particular\","
+                + "\"label\":\"Consulta particular\",\"price\":35000,\"enabled\":true,\"requiereAgenda\":true}"));
+        ResponseEntity<String> r = pedir(HttpMethod.PUT, "/api/medicos/perfil", t, perfil.toString());
+
+        assertThat(r.getStatusCode()).as(r.getBody()).isEqualTo(HttpStatus.OK);
+        // El "Desde $X" es el de la consulta que eligió, no el del servicio sugerido y oculto.
+        assertThat(mapper.readTree(r.getBody()).get("price").decimalValue()).isEqualByComparingTo("35000");
+        JsonNode avisadas = evento(Topicos.PROFESIONALES_TARIFA_ACTUALIZADA_V2).get("data").get("tarifas");
+        assertThat(avisadas).hasSize(7);
+        assertThat(avisadas).filteredOn(x -> x.get("habilitado").asBoolean()).singleElement()
+                .satisfies(x -> assertThat(x.get("servicioId").asText()).isEqualTo("consulta-particular"));
+    }
+
+    @Test
+    void profesionalExistente_sinTarifas_sigueArrancandoConLasDeSiempreVisibles() throws Exception {
+        alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
+        existenteAntesDeV4(1L);
+
+        JsonNode perfil = mapper.readTree(pedir(HttpMethod.GET, "/api/medicos/perfil", token("ana@mail.com", "PSIQUIATRA"), null).getBody());
+
+        assertThat(perfil.get("tariffs")).filteredOn(x -> x.get("enabled").asBoolean()).hasSize(5);
     }
 
     // ------------------------------------------------------------------ monolito

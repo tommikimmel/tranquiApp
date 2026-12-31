@@ -77,7 +77,7 @@ export function useDatosFaltantesPaciente(haySesion = true) {
 
   /** Guarda lo que faltaba en la cuenta. Tira error si el servidor lo rechaza. */
   const guardar = async (telefono: string) => {
-    if (!cuenta || faltan.length === 0) return
+    if (!cuenta || (faltan.length === 0 && !vacio(cuenta.telefono))) return
     const cambios: Cuenta = {}
     if (faltan.includes('apellido')) cambios.apellido = datos.apellido.trim()
     if (faltan.includes('sexo')) cambios.sexo = datos.sexo

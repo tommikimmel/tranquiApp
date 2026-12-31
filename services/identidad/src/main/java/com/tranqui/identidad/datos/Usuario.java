@@ -70,6 +70,15 @@ public record Usuario(
         return (version != null ? version : 0) + 1;
     }
 
+    /**
+     * Cuenta que creó una reserva y que nadie usó: sin contraseña, sin verificar y sin aceptar los términos. Las de
+     * Google tampoco tienen contraseña, pero están verificadas.
+     */
+    public boolean sinDuenio() {
+        return password == null && Boolean.FALSE.equals(emailVerificado) && terminosAceptadosEn == null
+                && "PACIENTE".equals(rol) && !isCuentaEliminada();
+    }
+
     public boolean isPerfilCompleto() {
         return perfilCompleto == null || perfilCompleto;
     }

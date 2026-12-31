@@ -1,9 +1,14 @@
 package com.tranqui.app.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tranqui.app.config.CuerpoIlegible;
 import com.tranqui.app.model.*;
 import com.tranqui.app.model.dto.PacienteDto;
 import com.tranqui.app.repository.*;
 import com.tranqui.app.eventos.OutboxPublisher;
+import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.HistoriaClinicaActualizadaData;
 import jakarta.persistence.EntityNotFoundException;
@@ -11,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -27,6 +33,8 @@ public class ClinicalService {
     private static final String ESTADO_VIGENTE_CORREGIDO = "VIGENTE_CORREGIDO";
     private static final String ESTADO_ANULADO = "ANULADO";
     private static final String ESTADO_ANEXO_CORRECCION = "ANEXO_CORRECCION";
+
+    private static final ObjectMapper JSON = EventObjectMapperFactory.create();
 
     @Autowired
     private UsuarioRepository usuarioRepository;
@@ -84,6 +92,12 @@ public class ClinicalService {
             return sb.toString();
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 no disponible", e);
+        }
+    }
+
+    private static void exigirTexto(String valor, int maximo, String campo) {
+        if (valor == null || valor.isBlank() || valor.length() > maximo) {
+            throw new IllegalArgumentException(campo + " es obligatorio y puede tener hasta " + maximo + " caracteres.");
         }
     }
 
@@ -207,10 +221,14 @@ public class ClinicalService {
                 .orElseThrow(() -> new EntityNotFoundException("Paciente no encontrado"));
         accesoPacientes.exigirAtendido(medico.getId(), paciente.getId());
 
+        exigirTexto(entry.getEstadoAnimo(), 50, "El estado de ánimo");
         entry.setMedico(medico);
         entry.setPaciente(paciente);
         if (entry.getFecha() == null) {
             entry.setFecha(LocalDate.now());
+        }
+        if (entry.getFecha().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha del seguimiento no puede ser futura.");
         }
         LocalDateTime ahora = LocalDateTime.now();
         entry.setFechaCreacion(ahora);
@@ -246,6 +264,11 @@ public class ClinicalService {
         Usuario paciente = usuarioRepository.findById(pacienteId)
                 .orElseThrow(() -> new EntityNotFoundException("Paciente no encontrado"));
         accesoPacientes.exigirAtendido(medico.getId(), paciente.getId());
+
+        exigirTexto(tipoInforme, 50, "El tipo de informe");
+        if (nombreArchivo != null && nombreArchivo.length() > 255) {
+            throw new IllegalArgumentException("El nombre del archivo puede tener hasta 255 caracteres.");
+        }
 
         LocalDateTime ahora = LocalDateTime.now();
         InformeClinico informe = InformeClinico.builder()
@@ -331,9 +354,34 @@ public class ClinicalService {
         return informeClinicoRepository.findByPacienteIdOrderByFechaDesc(paciente.getId());
     }
 
+    /**
+     * {@link FichaPaciente} reemplaza la ficha entera: lo que no vino en el pedido se completa con lo guardado para no
+     * borrarlo. Un null explícito sí borra.
+     */
+    private PacienteDto completarFicha(Usuario guardado, ObjectNode cambios) {
+        PacienteDto ficha;
+        try {
+            JsonNode actual = JSON.valueToTree(construirPacienteDto(guardado, null, false, false, 0));
+            ficha = JSON.treeToValue(JSON.readerForUpdating(actual).<JsonNode>readValue(cambios), PacienteDto.class);
+        } catch (IOException e) {
+            throw new IllegalArgumentException(CuerpoIlegible.mensaje(e), e);
+        }
+        // La obra social se guarda con el plan: va sin él para que no se agregue dos veces.
+        String obraSocial = ficha.getObraSocial();
+        String plan = guardado.getCredencialPlan();
+        if (!cambios.has("obraSocial") && ficha.getCredencial() != null && obraSocial != null && plan != null && !plan.isBlank()
+                && obraSocial.endsWith(" " + plan)) {
+            ficha.setObraSocial(obraSocial.substring(0, obraSocial.length() - plan.length() - 1));
+        }
+        // Sin domicilio no se toca; uno viejo a medio cargar haría rechazar todo el pedido.
+        if (!cambios.has("domicilio")) {
+            ficha.setDomicilio(null);
+        }
+        return ficha;
+    }
 
     @Transactional
-    public PacienteDto actualizarPaciente(Long pacienteId, String medicoEmail, PacienteDto dto) {
+    public PacienteDto actualizarPaciente(Long pacienteId, String medicoEmail, ObjectNode cambios) {
         Usuario medico = usuarioRepository.findByEmail(medicoEmail)
                 .orElseThrow(() -> new EntityNotFoundException("Médico no encontrado"));
 
@@ -341,7 +389,7 @@ public class ClinicalService {
                 .orElseThrow(() -> new EntityNotFoundException("Paciente no encontrado"));
         accesoPacientes.exigirAtendido(medico.getId(), paciente.getId());
 
-        Usuario saved = fichaPaciente.aplicarCambiosYGuardar(paciente, dto);
+        Usuario saved = fichaPaciente.aplicarCambiosYGuardar(paciente, completarFicha(paciente, cambios));
         int unreadMessagesCount = resumenChatCliente.resumen(medico.getId()).noLeidosPorPaciente().getOrDefault(saved.getId(), 0);
 
         return construirPacienteDto(saved, "Hoy", false, false, unreadMessagesCount);
@@ -376,6 +424,8 @@ public class ClinicalService {
         if (ESTADO_ANULADO.equals(original.getEstado())) {
             throw new IllegalStateException("No se puede corregir un informe anulado");
         }
+
+        exigirTexto(tipoInforme, 50, "El tipo de informe");
 
         original.setEstado(ESTADO_VIGENTE_CORREGIDO);
         informeClinicoRepository.save(original);

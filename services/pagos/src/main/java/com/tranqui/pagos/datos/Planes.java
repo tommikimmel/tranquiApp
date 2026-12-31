@@ -130,6 +130,13 @@ public class Planes {
                 p.effectiveTo() != null ? Timestamp.valueOf(p.effectiveTo()) : null);
     }
 
+    /** Saca los planes sembrados por la migración: la carga inicial trae los del monolito, con sus ids. */
+    @Transactional
+    public void vaciar() {
+        jdbc.update("DELETE FROM plan_features");
+        jdbc.update("DELETE FROM plans");
+    }
+
     @Transactional
     public Long insertarNuevo(Plan p) {
         Long id = jdbc.queryForObject("SELECT nextval('plans_id_seq')", Long.class);
@@ -198,11 +205,6 @@ public class Planes {
                 f.key(), f.name(), f.description());
     }
 
-    public long cantidadFeatures() {
-        Long n = jdbc.queryForObject("SELECT count(*) FROM features", Long.class);
-        return n != null ? n : 0;
-    }
-
     // ------------------------------------------------------------------ PlanFeatures
 
     public List<PlanFeature> featuresPorPlanId(Long planId) {
@@ -233,11 +235,6 @@ public class Planes {
         Long id = jdbc.queryForObject("SELECT nextval('plan_features_id_seq')", Long.class);
         insertarPlanFeature(new PlanFeature(id, pf.planId(), pf.featureKey(), pf.limitValue()));
         return id;
-    }
-
-    public long cantidadPlanFeatures() {
-        Long n = jdbc.queryForObject("SELECT count(*) FROM plan_features", Long.class);
-        return n != null ? n : 0;
     }
 
     @Transactional

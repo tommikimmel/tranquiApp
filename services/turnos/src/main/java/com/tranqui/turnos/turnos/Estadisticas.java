@@ -91,6 +91,10 @@ public class Estadisticas {
         List<Turno> canceladosSinReembolso = cancelados.stream()
                 .filter(Turno::tienePagoAprobado)
                 .toList();
+        // Una reserva que se canceló o venció sin pagarse nunca fue un turno: no cuenta como inasistencia.
+        List<Turno> canceladosPagados = cancelados.stream()
+                .filter(t -> t.tienePagoAprobado() || Turno.PAGO_REEMBOLSADO.equals(t.pagoEstado))
+                .toList();
 
         // 1. Sesiones del período vs período anterior
         int sessionsCurrent = (int) noCancelados.stream()
@@ -158,13 +162,13 @@ public class Estadisticas {
 
         String activePatientsChange = "+" + newPatientsInPeriod + " en el período";
 
-        // 4. Inasistencias: turnos AUSENTE más todos los turnos cancelados
+        // 4. Inasistencias: turnos AUSENTE más los cancelados que estaban pagos
         int noShowsCurrent = (int) noCancelados.stream()
                 .filter(t -> "AUSENTE".equals(t.asistencia)
                         && !t.fecha.isBefore(currentStart)
                         && !t.fecha.isAfter(currentEnd))
                 .count()
-                + (int) cancelados.stream()
+                + (int) canceladosPagados.stream()
                 .filter(t -> !t.fecha.isBefore(currentStart) && !t.fecha.isAfter(currentEnd))
                 .count();
 
@@ -173,7 +177,7 @@ public class Estadisticas {
                         && !t.fecha.isBefore(previousStart)
                         && !t.fecha.isAfter(previousEnd))
                 .count()
-                + (int) cancelados.stream()
+                + (int) canceladosPagados.stream()
                 .filter(t -> !t.fecha.isBefore(previousStart) && !t.fecha.isAfter(previousEnd))
                 .count();
 

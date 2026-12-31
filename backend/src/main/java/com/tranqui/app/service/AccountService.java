@@ -34,6 +34,12 @@ public class AccountService {
     @Autowired
     private OutboxPublisher outboxPublisher;
 
+    @Autowired
+    private SubscriptionService subscriptionService;
+
+    @Autowired
+    private TurnosVigentesCliente turnosVigentes;
+
     @Transactional(readOnly = true)
     public MiCuentaDto obtenerMiCuenta(String email) {
         Usuario u = usuarioRepository.findByEmail(email)
@@ -45,6 +51,8 @@ public class AccountService {
     public MiCuentaDto actualizarDatosPersonales(String email, MiCuentaDto dto) {
         Usuario u = usuarioRepository.findByEmail(email)
                 .orElseThrow(() -> new EntityNotFoundException("Usuario no encontrado"));
+
+        DatosPersonales.Datos antes = DatosPersonales.Datos.de(u);
 
         u.setNombre(dto.getNombre());
         u.setApellido(dto.getApellido());
@@ -77,6 +85,8 @@ public class AccountService {
             throw new IllegalArgumentException("La foto de perfil es demasiado grande (máx. 3MB). Elegí una imagen más liviana.");
         }
         u.setFotoUrl(dto.getFotoUrl());
+        DatosPersonales.validar(u, antes);
+        DatosPersonales.validarLargos(u);
 
         usuarioRepository.saveAndFlush(u);
         publicarUsuarioActualizado(u);
@@ -162,6 +172,8 @@ public class AccountService {
             }
         }
 
+        exigirSinTurnosVigentes(u.getId());
+
         // El contacto de novedades en Resend se borra recién cuando la eliminación quedó confirmada.
         final String emailOriginal = u.getEmail();
         if (novedadesService != null) {
@@ -176,6 +188,10 @@ public class AccountService {
             } else {
                 novedadesService.eliminarContacto(emailOriginal);
             }
+        }
+
+        if (subscriptionService != null) {
+            subscriptionService.cancelarPorCuentaEliminada(u.getId());
         }
 
         u.setNombre("Usuario eliminado");
@@ -217,6 +233,20 @@ public class AccountService {
                         "solicitud_usuario"
                 )
         );
+    }
+
+    /** Si turnos no responde no se elimina: quedaría un turno pago sin nadie que lo tome o lo atienda. */
+    private void exigirSinTurnosVigentes(Long usuarioId) {
+        long vigentes;
+        try {
+            vigentes = turnosVigentes.cantidad(usuarioId);
+        } catch (RuntimeException e) {
+            throw new ServicioNoDisponibleException(
+                    "No pudimos comprobar si tenés turnos pendientes, así que no eliminamos la cuenta. Intentá de nuevo en unos minutos.", e);
+        }
+        if (vigentes > 0) {
+            throw new IllegalStateException("Tenés turnos pendientes. Cancelalos antes de eliminar la cuenta.");
+        }
     }
 
     private MiCuentaDto construirDto(Usuario u) {

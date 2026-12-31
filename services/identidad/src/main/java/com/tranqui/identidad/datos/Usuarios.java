@@ -124,6 +124,12 @@ public class Usuarios {
         return r.isEmpty() ? Optional.empty() : Optional.of(r.get(0));
     }
 
+    /** Como {@link #buscarPorEmail}, pero toma la fila: otro pedido sobre la misma cuenta espera a esta transacción. */
+    public Optional<Usuario> bloquearPorEmail(String email) {
+        return jdbc.query("SELECT " + COLUMNAS + " FROM usuario WHERE LOWER(email) = LOWER(TRIM(?)) FOR UPDATE",
+                mapeo, email).stream().findFirst();
+    }
+
     public List<Usuario> todos() {
         return jdbc.query("SELECT " + COLUMNAS + " FROM usuario ORDER BY id ASC", mapeo);
     }
@@ -310,8 +316,53 @@ public class Usuarios {
         );
     }
 
+    /** Los textos no pueden superar el largo de su columna: se avisa cuál, en vez de fallar en la base. */
+    public static void validarLargos(Usuario u) {
+        List<String> errores = new ArrayList<>();
+        largo(errores, "el mail", u.email(), 150);
+        largo(errores, "el nombre", u.nombre(), 100);
+        largo(errores, "el apellido", u.apellido(), 100);
+        largo(errores, "el teléfono", u.telefono(), 30);
+        largo(errores, "el sexo", u.sexo(), 10);
+        largo(errores, "el tipo de documento", u.tipoDocumento(), 20);
+        largo(errores, "el DNI", u.dni(), 20);
+        largo(errores, "la dirección", u.direccion(), 255);
+        largo(errores, "la calle", u.domicilioCalle(), 50);
+        largo(errores, "el número del domicilio", u.domicilioNumero(), 6);
+        largo(errores, "el piso", u.domicilioPiso(), 2);
+        largo(errores, "el departamento", u.domicilioDpto(), 3);
+        largo(errores, "el código postal", u.domicilioCodigoPostal(), 8);
+        largo(errores, "la localidad", u.domicilioLocalidad(), 200);
+        largo(errores, "la provincia", u.domicilioProvincia(), 200);
+        largo(errores, "el país", u.domicilioPais(), 45);
+        largo(errores, "la obra social", u.obraSocial(), 100);
+        largo(errores, "el número de afiliado", u.numAfiliado(), 50);
+        largo(errores, "el dato ofuscado", u.datosOfuscado(), 10);
+        largo(errores, "el número de la credencial", u.credencialPan(), 50);
+        largo(errores, "el plan de la credencial", u.credencialPlan(), 50);
+        largo(errores, "el token de la credencial", u.credencialToken(), 50);
+        largo(errores, "la profesión", u.profession(), 30);
+        largo(errores, "el tipo de matrícula", u.licenseType(), 20);
+        largo(errores, "el número de matrícula", u.licenseNumber(), 50);
+        largo(errores, "la jurisdicción de la matrícula", u.licenseJurisdiction(), 100);
+        largo(errores, "el tipo de identificación fiscal", u.taxIdType(), 20);
+        largo(errores, "la identificación fiscal", u.taxId(), 30);
+        largo(errores, "la razón social", u.legalName(), 200);
+        largo(errores, "el domicilio fiscal", u.fiscalAddress(), 255);
+        if (!errores.isEmpty()) {
+            throw new IllegalArgumentException("Datos inválidos: " + String.join("; ", errores) + ".");
+        }
+    }
+
+    private static void largo(List<String> errores, String campo, String valor, int maximo) {
+        if (valor != null && valor.codePointCount(0, valor.length()) > maximo) {
+            errores.add(campo + " no puede superar los " + maximo + " caracteres");
+        }
+    }
+
     @Transactional
     public Long insertarNuevo(Usuario u) {
+        validarLargos(u);
         Long id = jdbc.queryForObject("SELECT nextval('usuario_id_seq')", Long.class);
         Usuario nuevo = new Usuario(
                 id,
@@ -382,6 +433,7 @@ public class Usuarios {
      */
     @Transactional
     public Usuario actualizar(Usuario u) {
+        validarLargos(u);
         int filas = jdbc.update("""
                 UPDATE usuario SET
                     version = version + 1,

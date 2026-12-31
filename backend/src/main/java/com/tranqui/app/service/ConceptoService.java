@@ -16,12 +16,16 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Service
 public class ConceptoService {
 
     private static final Logger log = LoggerFactory.getLogger(ConceptoService.class);
+
+    // Lo que entra en la columna (12 dígitos, 2 decimales).
+    private static final BigDecimal PRECIO_MAXIMO = new BigDecimal("9999999999.99");
 
     @Autowired
     private SolicitudDocumentoRepository solicitudRepository;
@@ -43,6 +47,16 @@ public class ConceptoService {
     public SolicitudDocumento crearSolicitud(SolicitarConceptoDto dto, String pacienteEmail) {
         Usuario paciente = usuarioRepository.findByEmail(pacienteEmail)
                 .orElseThrow(() -> new EntityNotFoundException("Paciente no encontrado"));
+
+        if (dto.getMedicoId() == null) {
+            throw new IllegalArgumentException("Falta el profesional al que le pedís el documento.");
+        }
+        if (dto.getTipoConcepto() == null) {
+            throw new IllegalArgumentException("El tipo de documento es obligatorio.");
+        }
+        if (dto.getPrecio() == null || dto.getPrecio().signum() < 0 || dto.getPrecio().compareTo(PRECIO_MAXIMO) > 0) {
+            throw new IllegalArgumentException("El precio del documento no es válido.");
+        }
 
         Usuario medico = usuarioRepository.findById(dto.getMedicoId())
                 .orElseThrow(() -> new EntityNotFoundException("Médico no encontrado"));

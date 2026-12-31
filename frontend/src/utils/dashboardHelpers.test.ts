@@ -8,6 +8,7 @@ import {
   formatDetalleDomicilio,
   formatDateDDMMYYYY,
 } from './dashboardHelpers'
+import { Icon } from '../components/Icon'
 
 describe('getDoctorSlug', () => {
   it('returns an empty string for falsy input', () => {
@@ -56,6 +57,12 @@ describe('getNotificationVisual', () => {
 
   it('maps TURNO_CANCELADO to the danger visual', () => {
     expect(getNotificationVisual('TURNO_CANCELADO').color).toBe('var(--color-danger)')
+  })
+
+  it('maps the live notices of rescheduled, verified and self-cancelled to their own visuals', () => {
+    expect(getNotificationVisual('TURNO_REPROGRAMADO')).toEqual({ Icon: Icon.CalendarSmall, color: 'var(--color-warning)' })
+    expect(getNotificationVisual('CUENTA_VERIFICADA')).toEqual({ Icon: Icon.Check, color: 'var(--color-success)' })
+    expect(getNotificationVisual('TURNO_CANCELADO_PROPIO')).toEqual(getNotificationVisual('TURNO_CANCELADO'))
   })
 
   it('maps SEGUIMIENTO, INFORME, DOCUMENTO_PENDIENTE and DOCUMENTO_ENVIADO to distinct visuals', () => {

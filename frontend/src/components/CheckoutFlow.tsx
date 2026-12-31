@@ -123,7 +123,22 @@ interface Financiador {
 // Services the médico configures in Honorarios y Servicios beyond the 5 defaults (particular,
 // obra_social, receta-fuera, certificado, sobreturno) — these are selected by their real
 // servicioId rather than the fixed TipoTurno-shaped ids below.
-const DEFAULT_SERVICE_IDS = new Set(['particular', 'sobreturno', 'obra_social', 'osde', 'receta-fuera', 'certificado'])
+// servicioIds: la tarifa que usa cada uno, en el mismo orden de preferencia que el servidor (Reservas.reservar).
+const SERVICIOS_CONOCIDOS = [
+  { id: 'PARTICULAR', servicioIds: ['particular'], label: 'Consulta Particular', desc: 'Consulta estándar de 50 minutos' },
+  { id: 'OBRA_SOCIAL', servicioIds: ['obra_social', 'osde'], label: 'Obra Social OSDE', desc: 'Requiere Obra Social y número de afiliado' },
+  { id: 'RECETA', servicioIds: ['receta-fuera'], label: 'Receta fuera de turno', desc: 'Solicitud de recetas o órdenes médicas' },
+  { id: 'CERTIFICADO', servicioIds: ['certificado'], label: 'Certificado', desc: 'Emisión de certificados aptos y licencias' },
+  { id: 'SOBRETUNO', servicioIds: ['sobreturno'], label: 'Sobre turno', desc: 'Horario personalizado fuera de agenda' },
+]
+const DEFAULT_SERVICE_IDS = new Set(SERVICIOS_CONOCIDOS.flatMap(s => s.servicioIds))
+
+// El teléfono guardado puede venir como "+54 351...", "+54351..." o sin prefijo; el campo muestra solo el número local.
+const telefonoLocal = (telefono: unknown) => String(telefono ?? '').trim().replace(/^\+54/, '').replace(/\D/g, '').slice(0, 11)
+
+// Cada cuánto y hasta cuándo se consulta si ya está el link de la videollamada en la confirmación.
+const MEET_CADA_MS = 5000
+const MEET_CONSULTAS = 60
 
 interface TimeSlot {
   time: string
@@ -254,8 +269,9 @@ function StepSelect({
   // Form states
   const [name, setName] = useState(cachedUser?.nombre || '')
   const [email, setEmail] = useState(cachedUser?.email || '')
-  const [phone, setPhone] = useState((cachedUser?.telefono || '').replace(/^\+54\s*/, ''))
-  const [tipo, setTipo] = useState<string>('PARTICULAR')
+  // null: todavía no lo tocó, se usa el guardado en la cuenta.
+  const [telefonoEditado, setTelefonoEditado] = useState<string | null>(null)
+  const [tipoElegido, setTipo] = useState<string>('PARTICULAR')
   const [obraSocial, setObraSocial] = useState(cachedUser?.obraSocial || 'OSDE')
   const [customObraSocial, setCustomObraSocial] = useState('')
   const [afiliado, setAfiliado] = useState(cachedUser?.numAfiliado || '')
@@ -271,6 +287,7 @@ function StepSelect({
   // La reserva queda a nombre del email que viaja en el pedido: con la cuenta cargada, es el suyo.
   const emailCuenta = typeof datosPaciente.cuenta?.email === 'string' ? datosPaciente.cuenta.email : null
   const emailReserva = emailCuenta ?? email
+  const phone = telefonoEditado ?? telefonoLocal(datosPaciente.cuenta?.telefono || cachedUser?.telefono)
 
   // Same detection the backend uses (Usuario.isOfrecePresencial/isOfreceOnline): ofrecePresencial
   // defaults to false, ofreceOnline defaults to true, when the profesional never set them
@@ -290,7 +307,24 @@ function StepSelect({
   // Custom services the médico configured in Honorarios y Servicios (beyond the 5 defaults
   // below), selected by their real servicioId. Some of them may require Obra Social + n° de
   // afiliado, in which case the financiador combo is populated from QBI2's real catalog.
-  const customTariffs = (professional.tariffs || []).filter(t => t.enabled && !DEFAULT_SERVICE_IDS.has(t.id))
+  const tarifasHabilitadas = (professional.tariffs || []).filter(t => t.enabled)
+  const customTariffs = tarifasHabilitadas.filter(t => !DEFAULT_SERVICE_IDS.has(t.id))
+  // Solo lo que el profesional cargó y tiene habilitado: el servidor rechaza cualquier otro servicio.
+  const servicios = [
+    ...SERVICIOS_CONOCIDOS.flatMap(({ servicioIds, ...s }) => {
+      const tarifa = servicioIds.map(id => tarifasHabilitadas.find(t => t.id === id)).find(Boolean)
+      return tarifa ? [{ ...s, tarifa }] : []
+    }),
+    ...customTariffs.map(t => ({
+      id: t.id,
+      label: t.label,
+      desc: t.requiereObraSocial ? 'Requiere Obra Social y número de afiliado' : 'Servicio configurado por el profesional',
+      tarifa: t,
+    })),
+  ]
+  const servicioElegido = servicios.find(s => s.id === tipoElegido) ?? servicios[0]
+  const sinServicios = !servicioElegido
+  const tipo = servicioElegido?.id ?? ''
   const selectedCustomTariff = customTariffs.find(t => t.id === tipo)
   const isCustomObraSocialType = !!selectedCustomTariff?.requiereObraSocial
   // When the médico assigned this service a specific obra social (Honorarios y Servicios), skip
@@ -303,12 +337,7 @@ function StepSelect({
   // skip modalidad selection and the day/horario calendar entirely — see TurnoService.
   // reservarTurno on the backend, which ignores fecha/hora/modalidad for these regardless of
   // what's sent and stamps the booking timestamp itself.
-  const defaultServicioIdPorTipo: Record<string, string> = {
-    OBRA_SOCIAL: 'osde', OSDE: 'osde', RECETA: 'receta-fuera', CERTIFICADO: 'certificado', SOBRETUNO: 'sobreturno'
-  }
-  const selectedTariffForAgenda = selectedCustomTariff
-    || (professional.tariffs || []).find(t => t.id === (defaultServicioIdPorTipo[tipo] || 'particular'))
-  const isDocumentOnly = selectedTariffForAgenda?.requiereAgenda === false
+  const isDocumentOnly = servicioElegido?.tarifa.requiereAgenda === false
 
   const [financiadores, setFinanciadores] = useState<Financiador[]>([])
   const [idFinanciadorSel, setIdFinanciadorSel] = useState('')
@@ -533,46 +562,16 @@ function StepSelect({
   // A tariff's precioOnline/precioPresencial only override the base price when the médico
   // explicitly set one for the currently selected modalidad — mirrors the backend's
   // resolverPrecioPorModalidad in TurnoService so the price shown here matches what gets charged.
-  const findTariff = (id: string) => (professional.tariffs || []).find(t => t.id === id)
-  const resolvePrecio = (base: number, tariff?: { precioOnline?: number | null; precioPresencial?: number | null; requiereAgenda?: boolean }) => {
-    if (!tariff) return base
+  const resolvePrecio = (tariff: { price: number; precioOnline?: number | null; precioPresencial?: number | null; requiereAgenda?: boolean }) => {
     // Document-only services never resolve a modalidad server-side (see TurnoService.
     // reservarTurno), so precioOnline/precioPresencial never apply to them either — always base.
-    if (tariff.requiereAgenda === false) return base
+    if (tariff.requiereAgenda === false) return tariff.price
     if (modalidad === 'ONLINE' && tariff.precioOnline != null) return tariff.precioOnline
     if (modalidad === 'PRESENCIAL' && tariff.precioPresencial != null) return tariff.precioPresencial
-    return base
+    return tariff.price
   }
 
-  const tariffOsde = findTariff('osde')
-  const tariffReceta = findTariff('receta-fuera')
-  const tariffCertificado = findTariff('certificado')
-  const tariffSobreturno = findTariff('sobreturno')
-
-  const services = [
-    { id: 'PARTICULAR', label: 'Consulta Particular', price: resolvePrecio(professional.price, findTariff('particular')), desc: 'Consulta estándar de 50 minutos' },
-    { id: 'OBRA_SOCIAL', label: 'Obra Social OSDE', price: resolvePrecio(tariffOsde?.enabled ? tariffOsde.price : 10500, tariffOsde), desc: 'Requiere Obra Social y número de afiliado' },
-    { id: 'RECETA', label: 'Receta fuera de turno', price: resolvePrecio(tariffReceta?.enabled ? tariffReceta.price : 45000, tariffReceta), desc: 'Solicitud de recetas o órdenes médicas' },
-    { id: 'CERTIFICADO', label: 'Certificado', price: resolvePrecio(tariffCertificado?.enabled ? tariffCertificado.price : 55000, tariffCertificado), desc: 'Emisión de certificados aptos y licencias' },
-    { id: 'SOBRETUNO', label: 'Sobre turno', price: resolvePrecio(tariffSobreturno?.enabled ? tariffSobreturno.price : 90000, tariffSobreturno), desc: 'Horario personalizado fuera de agenda' }
-  ] as const;
-
-  // Custom tariffs render as additional selectable pills alongside the 5 defaults above.
-  const allServices = [
-    ...services,
-    ...customTariffs.map(t => ({
-      id: t.id,
-      label: t.label,
-      price: resolvePrecio(t.price, t),
-      desc: t.requiereObraSocial ? 'Requiere Obra Social y número de afiliado' : 'Servicio configurado por el profesional'
-    }))
-  ]
-
-  const currentPrice = useMemo(() => {
-    const s = allServices.find(x => x.id === tipo)
-    return s ? s.price : professional.price
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tipo, professional.price, professional.tariffs, customTariffs, modalidad])
+  const currentPrice = servicioElegido ? resolvePrecio(servicioElegido.tarifa) : 0
 
   const isObraSocialType = tipo === 'OBRA_SOCIAL' || tipo === 'OSDE';
   const effectiveObraSocial = obraSocial === 'Otra' ? customObraSocial : obraSocial;
@@ -580,11 +579,11 @@ function StepSelect({
   // Servicios (TarifaMedico.obraSocial) — don't ask the patient to pick one again, just show
   // it fixed and collect número de afiliado. Falls back to the old "let the patient choose"
   // behavior only for médicos who never set one (legacy tariff, obraSocial still blank).
-  const obraSocialTariff = (professional.tariffs || []).find(t => (t.id === 'obra_social' || t.id === 'osde') && t.enabled)
-  const fixedGenericObraSocial = obraSocialTariff?.obraSocial || ''
+  const fixedGenericObraSocial = (isObraSocialType && servicioElegido?.tarifa.obraSocial) || ''
   const isFixedGenericObraSocialType = isObraSocialType && !!fixedGenericObraSocial
 
-  const canPay = name.trim().length > 2 &&
+  const canPay = !sinServicios &&
+                  name.trim().length > 2 &&
                   emailReserva.includes('@') &&
                   phone.length >= 8 &&
                   (isDocumentOnly || (selectedDayIdx !== null && (selectedSlot !== null || tipo === 'SOBRETUNO'))) &&
@@ -619,17 +618,15 @@ function StepSelect({
   const handlePayClick = async () => {
     if (canPay) {
       const formattedPhone = `+54 ${phone.trim().replace(/^\+54\s*/, '')}`;
-      if (faltanDatos) {
-        setGuardandoDatos(true)
-        setErrorDatos(null)
-        try {
-          await datosPaciente.guardar(phone.trim())
-        } catch (e) {
-          setErrorDatos(e instanceof Error && e.message ? e.message : 'No pudimos guardar tus datos. Probá de nuevo.')
-          return
-        } finally {
-          setGuardandoDatos(false)
-        }
+      setGuardandoDatos(true)
+      setErrorDatos(null)
+      try {
+        await datosPaciente.guardar(phone.trim())
+      } catch (e) {
+        setErrorDatos(e instanceof Error && e.message ? e.message : 'No pudimos guardar tus datos. Probá de nuevo.')
+        return
+      } finally {
+        setGuardandoDatos(false)
       }
       const financiadorElegido = isCustomObraSocialType && !isFixedObraSocialType
         ? financiadores.find(f => String(f.idfinanciador) === idFinanciadorSel)
@@ -774,7 +771,7 @@ function StepSelect({
       <div className="grid-2">
         {/* Izquierda: tipo + día + horario + pagar */}
         <div className="panel panel--reserva">
-          {!isDocumentOnly && ofreceAmbasModalidades && (
+          {!sinServicios && !isDocumentOnly && ofreceAmbasModalidades && (
             <div>
               <div className="book-title sora"><span className="dot"></span>Modalidad de la consulta</div>
               <div className="types">
@@ -806,8 +803,13 @@ function StepSelect({
 
           <div>
             <div className="book-title sora"><span className="dot"></span>Tipo de turno</div>
+            {sinServicios && (
+              <div className="checkout-alert checkout-alert--info">
+                Este profesional todavía no tiene servicios disponibles para reservar. Probá más adelante o elegí otro profesional.
+              </div>
+            )}
             <div className="types">
-              {allServices.map((s) => (
+              {servicios.map((s) => (
                 <button
                   key={s.id}
                   type="button"
@@ -819,7 +821,7 @@ function StepSelect({
                     <span className="t-name">{s.label}</span>
                     <div className="t-desc">{s.desc}</div>
                   </span>
-                  <span className="t-price">${s.price.toLocaleString('es-AR')}</span>
+                  <span className="t-price">${resolvePrecio(s.tarifa).toLocaleString('es-AR')}</span>
                 </button>
               ))}
             </div>
@@ -850,7 +852,7 @@ function StepSelect({
             </div>
           )}
 
-          {!isDocumentOnly && (
+          {!sinServicios && !isDocumentOnly && (
           <div>
             <div className="book-title sora"><span className="dot"></span>{onIniciarSesion ? 'Días y horarios disponibles' : 'Elegí día y horario'}</div>
             {errorHorarios && (
@@ -1009,7 +1011,7 @@ function StepSelect({
               also accept isDocumentOnly on its own, same as `canPay` already does, or the whole
               "datos personales" + "Confirmar y pagar" section (and the Mercado Pago flow it
               triggers) never renders for them at all. */}
-          {onIniciarSesion && (
+          {onIniciarSesion && !sinServicios && (
             <div className="confirm">
               <div className="checkout-alert checkout-alert--info checkout-sin-sesion__aviso">
                 Podés ver la disponibilidad sin cuenta. Para reservar, iniciá sesión.
@@ -1062,7 +1064,7 @@ function StepSelect({
                     maxLength={11}
                     className="form-input checkout-form__input campo-telefono__input"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, '').slice(0, 11))}
+                    onChange={(e) => setTelefonoEditado(e.target.value.replace(/[^\d]/g, '').slice(0, 11))}
                   />
                 </div>
               </div>
@@ -1123,9 +1125,9 @@ function StepSelect({
                       </div>
                     </div>
                   )}
-                  {errorDatos && <p className="form-error" role="alert">{errorDatos}</p>}
                 </fieldset>
               )}
+              {errorDatos && <p className="form-error" role="alert">{errorDatos}</p>}
 
               {isObraSocialType && (
                 <>
@@ -1805,6 +1807,36 @@ export default function CheckoutFlow({
     })
   }
 
+  // El link lo crea Google un rato después de confirmar: se consulta hasta tenerlo o llegar al tope.
+  const esperaMeet = step === 'confirmed' && modality === 'online' && !isDocumentOnlyBooking && !createdTurn?.meetLink
+  const turnoId = createdTurn?.turnoId
+  useEffect(() => {
+    if (!esperaMeet || !turnoId) return
+    let vigente = true
+    let consultas = 0
+    let reloj: ReturnType<typeof setTimeout> | undefined
+    const consultar = async () => {
+      consultas++
+      try {
+        const turnos: any[] | null = await api.getMisTurnos()
+        const meetLink = turnos?.find((t) => t.id === turnoId)?.meetLink
+        if (!vigente) return
+        if (meetLink) {
+          setCreatedTurn((prev: any) => ({ ...prev, meetLink }))
+          return
+        }
+      } catch (err) {
+        console.error('Error al consultar el link de la videollamada:', err)
+      }
+      if (vigente && consultas < MEET_CONSULTAS) reloj = setTimeout(consultar, MEET_CADA_MS)
+    }
+    consultar()
+    return () => {
+      vigente = false
+      clearTimeout(reloj)
+    }
+  }, [esperaMeet, turnoId])
+
   const handleBack = () => {
     onBack()
   }
@@ -1890,20 +1922,6 @@ export default function CheckoutFlow({
                     });
 
                     if (response.ok) {
-                      // Fetch updated details so we get the meetLink if generated
-                      try {
-                        const updatedTurn = await api.getMisTurnos();
-                        const matching = updatedTurn.find((t: any) => t.id === createdTurn.turnoId);
-                        if (matching) {
-                          setCreatedTurn((prev: any) => ({
-                            ...prev,
-                            meetLink: matching.meetLink || prev.meetLink
-                          }));
-                        }
-                      } catch (e) {
-                        console.error("Error fetching updated turn:", e);
-                      }
-                      
                       showAlert("Pago acreditado. Webhook simulado con éxito.", "success");
                       setShowMockPaymentGateway(false);
                       setStep('confirmed');

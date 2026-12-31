@@ -120,12 +120,21 @@ class FichaPacienteTest {
     }
 
     @Test
-    void actualizar_sinCredencial_borraLaObraSocial() {
+    void actualizar_sinCredencialNiObraSocial_borraLasDos() {
+        existePaciente();
+        ficha.actualizar(5L, ficha("Lara", null, null, null, null, null, null, null));
+        Usuario u = guardado();
+        assertThat(u.credencialPan()).isNull();
+        assertThat(u.obraSocial()).isNull();
+    }
+
+    @Test
+    void actualizar_conObraSocialYSinCredencial_conservaLaObraSocial() {
         existePaciente();
         ficha.actualizar(5L, ficha("Lara", null, null, null, null, null, null, "OSDE"));
         Usuario u = guardado();
         assertThat(u.credencialPan()).isNull();
-        assertThat(u.obraSocial()).isNull();
+        assertThat(u.obraSocial()).isEqualTo("OSDE");
     }
 
     @Test

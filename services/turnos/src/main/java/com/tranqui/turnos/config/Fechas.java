@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.SerializerProvider;
 import org.springframework.boot.jackson.JsonComponent;
@@ -54,7 +55,7 @@ public final class Fechas {
             try {
                 return leer(p.getText());
             } catch (Exception e) {
-                throw new IOException(e.getMessage());
+                throw JsonMappingException.from(p, e.getMessage(), e);
             }
         }
     }

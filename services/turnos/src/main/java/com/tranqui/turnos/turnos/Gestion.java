@@ -1,5 +1,6 @@
 package com.tranqui.turnos.turnos;
 
+import com.tranqui.turnos.agenda.Horarios;
 import com.tranqui.turnos.config.Fechas;
 import com.tranqui.turnos.datos.Personas;
 import com.tranqui.turnos.datos.Profesionales;
@@ -16,6 +17,7 @@ import org.springframework.web.client.RestClientException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.Set;
 
 /**
@@ -35,15 +37,17 @@ public class Gestion {
     private final Turnos turnos;
     private final Personas personas;
     private final Profesionales profesionales;
+    private final Horarios horarios;
     private final Publicador publicador;
     private final ClienteInterno interno;
     private final String publicUrl;
 
-    public Gestion(Turnos turnos, Personas personas, Profesionales profesionales, Publicador publicador, ClienteInterno interno,
-                   @Value("${app.public-url:http://localhost:8081}") String publicUrl) {
+    public Gestion(Turnos turnos, Personas personas, Profesionales profesionales, Horarios horarios, Publicador publicador,
+                   ClienteInterno interno, @Value("${app.public-url:http://localhost:8081}") String publicUrl) {
         this.turnos = turnos;
         this.personas = personas;
         this.profesionales = profesionales;
+        this.horarios = horarios;
         this.publicador = publicador;
         this.interno = interno;
         this.publicUrl = publicUrl;
@@ -82,13 +86,22 @@ public class Gestion {
         exigirDuenio(t, emailQuienCancela, false);
         String emailMedico = personas.porId(t.medicoId).map(Personas.Persona::email).orElse(null);
         boolean cancelaProfesional = emailQuienCancela != null && emailMedico != null && emailMedico.equalsIgnoreCase(emailQuienCancela);
+        String canceladoPor = cancelaProfesional ? "PROFESIONAL" : "PACIENTE";
+        if (Turno.CANCELADO.equals(t.estado)) {
+            if ("SISTEMA".equals(t.canceladoPor)) { // había vencido: un pago tardío ya no lo revive
+                t.canceladoPor = canceladoPor;
+                turnos.guardar(t);
+            }
+            return; // ya se avisó
+        }
         String resultado = "SIN_PAGO";
         if (t.tienePagoAprobado()) {
             resultado = correspondeReembolso(t, cancelaProfesional) ? "EN_PROCESO" : "SIN_REEMBOLSO";
         }
         t.estado = Turno.CANCELADO;
+        t.canceladoPor = canceladoPor;
         turnos.guardar(t);
-        publicador.cancelado(t, cancelaProfesional ? "PROFESIONAL" : "PACIENTE", "Cancelado por usuario", resultado);
+        publicador.cancelado(t, canceladoPor, "Cancelado por usuario", resultado);
         publicador.actualizado(t);
     }
 
@@ -103,6 +116,7 @@ public class Gestion {
             return;
         }
         t.estado = Turno.CANCELADO;
+        t.canceladoPor = "SISTEMA";
         turnos.guardar(t);
         publicador.actualizado(t);
     }
@@ -139,6 +153,9 @@ public class Gestion {
         }
         if (t.esDeReceta()) {
             throw new IllegalStateException("Las recetas se marcan como enviadas automáticamente al generarlas en Recetas Electrónicas.");
+        }
+        if (t.documentoEnviado) {
+            throw new IllegalStateException("Este documento ya fue enviado al paciente.");
         }
         if (archivo == null || archivo.isBlank()) {
             throw new IllegalArgumentException("Adjuntá el archivo del documento para poder enviarlo por mail.");
@@ -184,12 +201,29 @@ public class Gestion {
         LocalDate fechaAnterior = t.fecha;
         LocalTime horaAnterior = t.horaInicio;
         LocalDate nuevaFecha = Fechas.leer(fechaTexto);
-        LocalTime nuevaHora = LocalTime.parse(horaTexto);
-        Profesionales.Agenda agenda = profesionales.porId(t.medicoId).orElse(null);
-        int duracion = agenda != null && agenda.duracionTurnoMinutos() != null ? agenda.duracionTurnoMinutos() : 45;
-        LocalTime nuevaHoraFin = nuevaHora.plusMinutes(duracion);
+        if (nuevaFecha == null) {
+            throw new IllegalArgumentException("Falta la fecha del turno.");
+        }
+        LocalTime nuevaHora = hora(horaTexto);
+        Horarios.exigirFuturo(nuevaFecha, nuevaHora);
+        boolean vigente = Turno.CONFIRMADO.equals(t.estado) || Turno.PENDIENTE_PAGO.equals(t.estado);
+        if (!vigente || !t.ocupaAgenda || t.fecha.isBefore(LocalDate.now())) {
+            throw new IllegalStateException("Solo se puede reprogramar un turno vigente.");
+        }
+        LocalTime nuevaHoraFin = nuevaHora.plusMinutes(horarios.duracion(t.medicoId));
         if (!nuevaHoraFin.isAfter(nuevaHora)) {
             throw new IllegalStateException("El turno terminaría a la medianoche o después. Elegí un horario más temprano.");
+        }
+        // El sobreturno es fuera de la agenda por definición y puede encimarse: solo se le exige no empezar a la misma hora que otro.
+        boolean sobreturno = "SOBRETUNO".equals(t.tipo);
+        boolean entra = sobreturno || horarios.enDisponibilidad(t.medicoId, nuevaFecha, nuevaHora, nuevaHoraFin, t.modalidad);
+        if (!entra) {
+            throw new IllegalStateException("Ese horario está fuera de tu disponibilidad.");
+        }
+        turnos.bloquearReservas(t.medicoId, t.pacienteId);
+        if (sobreturno ? horarios.choca(t, nuevaFecha, nuevaHora, nuevaHoraFin)
+                : horarios.ocupado(t.medicoId, nuevaFecha, nuevaHora, nuevaHoraFin, t.id)) {
+            throw new IllegalStateException("Ya tenés otro turno en ese horario.");
         }
         t.fecha = nuevaFecha;
         t.horaInicio = nuevaHora;
@@ -201,6 +235,14 @@ public class Gestion {
         turnos.guardar(t);
         publicador.reprogramado(t, fechaAnterior, horaAnterior, "ONLINE".equals(t.modalidad) ? null : direccion(t));
         publicador.actualizado(t);
+    }
+
+    private static LocalTime hora(String texto) {
+        try {
+            return LocalTime.parse(texto);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("La hora del turno no es válida: tiene que ser HH:MM.");
+        }
     }
 
     /** El botón "Confirmar asistencia" del recordatorio (sin sesión, con el token del mail). */

@@ -17,7 +17,8 @@ import java.time.LocalDateTime;
  * <ul>
  *   <li>{@code PREAVISO_RENOVACION}: monto, {@code fecha} (cobro) y {@code ciclo}.</li>
  *   <li>{@code PAGO_CONFIRMADO}: monto, {@code fecha} y {@code fechaHasta} (período) y {@code comprobante}.</li>
- *   <li>{@code PAGO_FALLIDO}: monto y {@code fecha} (fin del período de gracia).</li>
+ *   <li>{@code PAGO_FALLIDO}: monto y {@code fecha} (fin del período de gracia) y {@code fechaHasta} (hasta cuándo hay
+ *   acceso, que puede haber pasado; falta en los mensajes viejos o si no se sabe).</li>
  *   <li>{@code CANCELACION_CONFIRMADA}: {@code fecha} (acceso hasta).</li>
  *   <li>{@code SUSPENSION}: solo el plan.</li>
  *   <li>{@code VENCIMIENTO_MANUAL}: {@code fecha} (vencimiento) y {@code diasRestantes}.</li>

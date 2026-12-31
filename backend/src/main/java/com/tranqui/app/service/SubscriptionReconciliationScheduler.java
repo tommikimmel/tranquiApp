@@ -54,7 +54,8 @@ public class SubscriptionReconciliationScheduler {
 
     // Las alertas que requieren acción humana no pueden quedar solo en el log (nadie lo mira
     // todos los días): se mandan por mail a todos los administradores.
-    private void notificarAdmins(String titulo, String mensaje) {
+    static void notificarAdmins(com.tranqui.app.repository.UsuarioRepository usuarioRepository, ResendEmailService resendEmailService,
+                                String titulo, String mensaje) {
         List<com.tranqui.app.model.Usuario> admins;
         try {
             admins = usuarioRepository.findByRol(com.tranqui.app.model.Rol.ADMIN);
@@ -84,10 +85,13 @@ public class SubscriptionReconciliationScheduler {
         }
         log.info("Iniciando job diario de reconciliación de suscripciones y facturación...");
 
+        // Primero: habla con Mercado Pago, y todavía no hay ninguna suscripción tomada.
+        subscriptionService.cancelarCheckoutsReemplazados();
         checkUpcomingRenewals();
         checkCancelledSubscriptionsPeriodEnd();
         checkPaymentsWithoutInvoice();
         checkFailedInvoices();
+        checkUnpaidRenewals();
         checkExpiredActiveSubscriptions();
         checkExpiringManualSubscriptions();
         checkMonotributoThreshold();
@@ -129,7 +133,9 @@ public class SubscriptionReconciliationScheduler {
 
         for (Subscription sub : upcoming) {
             try {
-                if (sub.getProfessional() != null && sub.getProfessional().getEmail() != null) {
+                if (cambioMientrasTanto(sub)) continue;
+                // Con el débito pausado no va a haber cobro automático que anunciar.
+                if (sub.getProfessional() != null && sub.getProfessional().getEmail() != null && !subscriptionService.debitoPausado(sub)) {
                     avisoSuscripcionPublisher.publicar(sub, SuscripcionAvisoData.PREAVISO_RENOVACION, sub.getAmountArs(),
                             sub.getNextBillingDate() != null ? sub.getNextBillingDate() : sub.getCurrentPeriodEnd(),
                             null, sub.getBillingCycle(), null, null);
@@ -164,6 +170,7 @@ public class SubscriptionReconciliationScheduler {
         List<Subscription> expiredCancelled = subscriptionRepository.findExpiredCancelledSubscriptions(now);
         for (Subscription sub : expiredCancelled) {
             try {
+                if (cambioMientrasTanto(sub)) continue;
                 String profEmail = (sub.getProfessional() != null) ? sub.getProfessional().getEmail() : "sin-email";
                 String profNombre = (sub.getProfessional() != null) ? sub.getProfessional().getNombre() : "Profesional";
                 log.info("Finalizando período de gracia de suscripción cancelada #{} (profesional {})",
@@ -218,9 +225,30 @@ public class SubscriptionReconciliationScheduler {
         List<Invoice> failed = invoiceRepository.findFailedInvoices();
         if (!failed.isEmpty()) {
             log.warn("ALERTA: Existen {} facturas en estado FAILED que requieren atención administrativa.", failed.size());
-            notificarAdmins("Hay " + failed.size() + " facturas con error",
+            notificarAdmins(usuarioRepository, resendEmailService, "Hay " + failed.size() + " facturas con error",
                     "Existen " + failed.size() + " facturas en estado FAILED que requieren atención administrativa.");
         }
+    }
+
+    /**
+     * Terminó el período sin que entrara el pago de la renovación: pasan a PAST_DUE mientras corre la gracia.
+     */
+    public void checkUnpaidRenewals() {
+        for (Subscription sub : subscriptionRepository.findUnpaidRenewals(LocalDateTime.now())) {
+            try {
+                if (cambioMientrasTanto(sub)) continue;
+                subscriptionService.entrarEnGracia(sub, "SYSTEM", "CRON", "Terminó el período sin el pago de la renovación.");
+            } catch (Exception e) {
+                log.error("Error al pasar a gracia la suscripción #{}: {}", sub.getId(), e.getMessage());
+            }
+        }
+    }
+
+    /** Toma la suscripción. Si otro proceso (un cobro, por ejemplo) la cambió después de listarla, no se la toca. */
+    private boolean cambioMientrasTanto(Subscription sub) {
+        Integer version = sub.getVersion();
+        subscriptionService.bloquear(sub);
+        return !java.util.Objects.equals(version, sub.getVersion());
     }
 
     /**
@@ -232,6 +260,7 @@ public class SubscriptionReconciliationScheduler {
         List<Subscription> expired = subscriptionRepository.findExpiredActiveSubscriptions(now);
         for (Subscription sub : expired) {
             try {
+                if (cambioMientrasTanto(sub)) continue;
                 String profEmail = (sub.getProfessional() != null) ? sub.getProfessional().getEmail() : "sin-email";
                 String profNombre = (sub.getProfessional() != null) ? sub.getProfessional().getNombre() : "Profesional";
                 log.warn("Suspendiendo suscripción #{} de {} por vencimiento de gracia", sub.getId(), profEmail);
@@ -306,7 +335,7 @@ public class SubscriptionReconciliationScheduler {
         if (sum12m.compareTo(umbral80) >= 0) {
             log.warn("ALERTA MONOTRIBUTO: La facturación rodante de los últimos 12 meses ($ {}) superó el 80% del tope de Categoría A ($ {})",
                     sum12m, topeCatA);
-            notificarAdmins("Facturación cerca del tope de monotributo",
+            notificarAdmins(usuarioRepository, resendEmailService, "Facturación cerca del tope de monotributo",
                     "La facturación de los últimos 12 meses ($ " + sum12m + ") superó el 80% del tope de la Categoría A ($ " + topeCatA + ").");
         }
     }

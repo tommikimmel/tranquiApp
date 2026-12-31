@@ -114,8 +114,24 @@ public class MercadoPagoAdminApiSdk implements MercadoPagoAdminApi {
         MPRequestOptions options = opcionesAdmin();
         Payment payment = new PaymentClient().get(paymentId, options);
         return payment != null
-                ? new PagoAdminMp(payment.getId(), payment.getStatus(), payment.getExternalReference(), payment.getTransactionAmount())
+                ? new PagoAdminMp(payment.getId(), payment.getStatus(), payment.getExternalReference(), payment.getTransactionAmount(),
+                        preapprovalDe(payment))
                 : null;
+    }
+
+    /** El SDK 2.1.0 no modela el dato: se lee del JSON de la respuesta. */
+    private String preapprovalDe(Payment payment) {
+        try {
+            JsonNode json = mapper.readTree(payment.getResponse().getContent());
+            String id = json.path("metadata").path("preapproval_id").asText("");
+            if (id.isBlank()) {
+                id = json.path("point_of_interaction").path("transaction_data").path("subscription_id").asText("");
+            }
+            return id.isBlank() ? null : id;
+        } catch (Exception e) {
+            log.warn("No se pudo leer la suscripción del pago {}: {}", payment.getId(), e.getMessage());
+            return null;
+        }
     }
 
     @Override

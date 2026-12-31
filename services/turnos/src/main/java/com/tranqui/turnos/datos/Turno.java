@@ -52,6 +52,8 @@ public class Turno {
     public String pagoEstado;
     public BigDecimal pagoMonto;
     public LocalDateTime pagoFecha;
+    /** Quién lo canceló: PACIENTE, PROFESIONAL o SISTEMA (venció o se abandonó el pago). Null si no se sabe (los viejos). */
+    public String canceladoPor;
 
     public boolean tienePagoAprobado() {
         return PAGO_APROBADO.equals(pagoEstado);

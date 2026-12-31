@@ -7,8 +7,12 @@ import com.tranqui.profesionales.datos.Profesionales.Profesional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** La grilla de "Agenda", con las mismas reglas que {@code DisponibilidadService} del monolito. */
 @Service
@@ -40,6 +44,10 @@ public class Disponibilidades {
         if (!agendas.franjas(p.id()).isEmpty()) {
             return List.of();
         }
+        // Un profesional nuevo elige sus horarios: no se le ofrece a nadie una grilla que no cargó.
+        if (profesionales.sugeridosOcultos(p.id())) {
+            return List.of();
+        }
         String prioritaria = p.perfil().ofrecePresencial() ? "PRESENCIAL" : "ONLINE";
         if (!prioritaria.equals(modalidad)) {
             return List.of();
@@ -55,11 +63,42 @@ public class Disponibilidades {
 
     public List<MedicoDto.DisponibilidadDto> guardar(String email, String modalidad, List<MedicoDto.DisponibilidadDto> dtos) {
         Profesional p = perfiles.buscar(email);
+        validar(dtos);
         List<Franja> franjas = dtos.stream()
                 .map(d -> new Franja(d.diaSemana(), d.horaInicio(), d.horaFin(), modalidad))
                 .toList();
         guardarYAvisar(p.id(), modalidad, franjas);
         return dtos;
+    }
+
+    private static void validar(List<MedicoDto.DisponibilidadDto> franjas) {
+        Map<Integer, List<LocalTime[]>> porDia = new HashMap<>();
+        for (MedicoDto.DisponibilidadDto f : franjas) {
+            if (f == null) {
+                throw new IllegalArgumentException("Hay una franja vacía en la agenda.");
+            }
+            if (f.diaSemana() == null || f.diaSemana() < 1 || f.diaSemana() > 7) {
+                throw new IllegalArgumentException("El día de la franja tiene que ser de 1 (lunes) a 7 (domingo).");
+            }
+            LocalTime inicio = hora(f.horaInicio());
+            LocalTime fin = hora(f.horaFin());
+            if (!inicio.isBefore(fin)) {
+                throw new IllegalArgumentException("La hora de inicio de cada franja tiene que ser anterior a la de fin.");
+            }
+            List<LocalTime[]> delDia = porDia.computeIfAbsent(f.diaSemana(), d -> new ArrayList<>());
+            if (delDia.stream().anyMatch(o -> inicio.isBefore(o[1]) && o[0].isBefore(fin))) {
+                throw new IllegalArgumentException("Hay franjas del mismo día que se superponen.");
+            }
+            delDia.add(new LocalTime[]{inicio, fin});
+        }
+    }
+
+    private static LocalTime hora(String valor) {
+        try {
+            return LocalTime.parse(valor != null ? valor : "");
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Cada franja necesita una hora de inicio y una de fin válidas (HH:mm).");
+        }
     }
 
     private void guardarYAvisar(Long id, String modalidad, List<Franja> franjas) {

@@ -266,6 +266,7 @@ public class AdminSubscriptionController {
      * Modificación manual del estado de una suscripción por el administrador
      */
     @PatchMapping("/{id}/status")
+    @org.springframework.transaction.annotation.Transactional
     public ResponseEntity<?> updateSubscriptionStatus(
             @PathVariable Long id,
             @AuthenticationPrincipal UserDetails userDetails,
@@ -278,14 +279,19 @@ public class AdminSubscriptionController {
         SubscriptionStatus newStatus = SubscriptionStatus.valueOf(newStatusStr);
         Subscription sub = subscriptionRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException("Suscripción no encontrada"));
+        subscriptionService.bloquear(sub);
 
         SubscriptionStatus oldStatus = sub.getStatus();
+        if (newStatus == SubscriptionStatus.CANCELLED) {
+            subscriptionService.cerrarPeriodoImpago(sub);
+        }
         sub.setStatus(newStatus);
         sub.setUpdatedAt(java.time.LocalDateTime.now());
 
         if (newStatus == SubscriptionStatus.CANCELLED) {
             sub.setCancelAtPeriodEnd(true);
             sub.setCancelledAt(java.time.LocalDateTime.now());
+            subscriptionService.reemplazarPendientes(sub);
             if (sub.getMpPreapprovalId() != null && !sub.getMpPreapprovalId().isBlank()) {
                 try {
                     mercadoPagoService.cancelarSuscripcionPreapproval(sub.getMpPreapprovalId());

@@ -132,12 +132,13 @@ public class AdminController {
     @Autowired
     private com.tranqui.app.repository.SubscriptionRepository subscriptionRepository;
 
+    // La transacción va acá: la llamada interna al otro método no pasa por el proxy de Spring.
+    @Transactional
     @PostMapping("/users/{id}/verify")
     public ResponseEntity<?> verifyProfessional(@PathVariable Long id) {
         return verifyProfessional(id, null);
     }
 
-    @Transactional
     public ResponseEntity<?> verifyProfessional(Long id, org.springframework.security.core.Authentication auth) {
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado"));
@@ -165,7 +166,11 @@ public class AdminController {
         // Actualizar estado en la m�quina de estados de suscripci�n (�6)
         if (!suscripcionesExterno && subscriptionRepository != null) {
             subscriptionRepository.findByProfessionalId(usuario.getId()).ifPresent(sub -> {
-                if (sub.getStatus() == com.tranqui.app.model.SubscriptionStatus.PENDING_VERIFICATION || sub.getStatus() == com.tranqui.app.model.SubscriptionStatus.REGISTERED) {
+                if (subscriptionService != null) {
+                    subscriptionService.bloquear(sub);
+                }
+                if (sub.getStatus() == com.tranqui.app.model.SubscriptionStatus.PENDING_VERIFICATION || sub.getStatus() == com.tranqui.app.model.SubscriptionStatus.REGISTERED
+                        || sub.getStatus() == com.tranqui.app.model.SubscriptionStatus.REJECTED) {
                     com.tranqui.app.model.SubscriptionStatus oldStatus = sub.getStatus();
                     sub.setStatus(com.tranqui.app.model.SubscriptionStatus.VERIFIED);
                     subscriptionRepository.save(sub);
@@ -179,12 +184,13 @@ public class AdminController {
         return ResponseEntity.ok(UsuarioAdminDto.desde(usuario));
     }
 
+    // La transacción va acá: la llamada interna al otro método no pasa por el proxy de Spring.
+    @Transactional
     @PostMapping("/users/{id}/reject")
     public ResponseEntity<?> rejectProfessional(@PathVariable Long id) {
         return rejectProfessional(id, null);
     }
 
-    @Transactional
     public ResponseEntity<?> rejectProfessional(Long id, org.springframework.security.core.Authentication auth) {
         Usuario usuario = usuarioRepository.findById(id)
                 .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Usuario no encontrado"));
@@ -206,6 +212,10 @@ public class AdminController {
 
         if (!suscripcionesExterno && subscriptionRepository != null) {
             subscriptionRepository.findByProfessionalId(usuario.getId()).ifPresent(sub -> {
+                if (subscriptionService != null) {
+                    subscriptionService.bloquear(sub);
+                    subscriptionService.cortarDebitos(sub);
+                }
                 com.tranqui.app.model.SubscriptionStatus oldStatus = sub.getStatus();
                 sub.setStatus(com.tranqui.app.model.SubscriptionStatus.REJECTED);
                 subscriptionRepository.save(sub);

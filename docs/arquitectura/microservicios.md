@@ -261,6 +261,7 @@ Reglas:
 | `turnos.turno.cancelado.v1` | turnos | pagos, notificaciones, calendario | Reembolso según la política de 48 hs; avisos; borrar el evento |
 | `turnos.turno.reprogramado.v1` | turnos | notificaciones, calendario | Avisos; mover el evento |
 | `turnos.turno.expirado.v1` | turnos | pagos | Invalidar el checkout pendiente |
+| `turnos.pago.sobrante.v1` | turnos | pagos | Devolver un pago que no es el del turno; el turno no cambia |
 | `turnos.recordatorio.programado.v1` | turnos | notificaciones | Mail de confirmar asistencia (1-2 días antes) |
 | `turnos.documento.solicitado.v1` | turnos | notificaciones | Aviso al profesional |
 | `pagos.pago.aprobado.v1` | pagos | turnos, notificaciones | Confirmar el turno |

@@ -4,6 +4,7 @@ import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.AsistenciaConfirmadaData;
 import com.tranqui.eventos.data.DocumentoEnviadoData;
 import com.tranqui.eventos.data.DocumentoSolicitadoData;
+import com.tranqui.eventos.data.PagoSobranteData;
 import com.tranqui.eventos.data.TurnoActualizadoData;
 import com.tranqui.eventos.data.TurnoCanceladoData;
 import com.tranqui.eventos.data.TurnoConfirmadoData;
@@ -65,6 +66,12 @@ public class Publicador {
         boolean corresponde = "REEMBOLSADO".equals(resultadoReembolso) || "EN_PROCESO".equals(resultadoReembolso);
         outbox.publicar(Topicos.TURNOS_TURNO_CANCELADO_V1, id(t), t.version, new TurnoCanceladoData(t.id, t.pacienteId, t.medicoId,
                 canceladoPor, motivo, corresponde, t.fecha, hora(t.horaInicio, null), t.ocupaAgenda, resultadoReembolso));
+    }
+
+    /** Un pago aprobado que no es el del turno: pagos lo devuelve y el turno queda como está. */
+    public void pagoSobrante(Turno t, String mpPaymentId, String motivo) {
+        outbox.publicar(Topicos.TURNOS_PAGO_SOBRANTE_V1, "turno", id(t), t.version, new PagoSobranteData(t.id, t.pacienteId,
+                t.medicoId, mpPaymentId, motivo, t.fecha, hora(t.horaInicio, null)));
     }
 
     public void expirado(Turno t) {

@@ -6,8 +6,11 @@ import com.tranqui.eventos.EventEnvelope;
 import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.RabbitMQConstantes;
 import com.tranqui.eventos.Topicos;
+import com.tranqui.eventos.data.PagoSobranteData;
 import com.tranqui.eventos.data.TurnoCanceladoData;
 import com.tranqui.eventos.data.TurnoReservadoData;
+import com.tranqui.pagos.cobros.Aprobaciones;
+import com.tranqui.pagos.cobros.ReembolsosTurnos;
 import com.tranqui.pagos.datos.CuentasMp;
 import com.tranqui.pagos.datos.Participantes;
 import com.tranqui.pagos.interno.ClienteInterno;
@@ -55,6 +58,10 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -119,6 +126,9 @@ class PagosIntegracionTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired TestRestTemplate http;
     @Autowired RabbitTemplate rabbit;
+    @Autowired ReembolsosTurnos reembolsos;
+    @Autowired Aprobaciones aprobaciones;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
     @LocalServerPort int puerto;
 
     private final ObjectMapper mapper = EventObjectMapperFactory.create();
@@ -331,6 +341,119 @@ class PagosIntegracionTest {
 
         assertThat(contar("SELECT count(*) FROM reembolso WHERE turno_id = 85 AND estado = 'FALLIDO'")).isEqualTo(1);
         assertThat(contar("SELECT count(*) FROM pago WHERE transaction_id = '6003' AND estado = 'APROBADO'")).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------ un reembolso por pago
+
+    private void pagoAprobado(long turnoId, long mpPaymentId) {
+        jdbc.update("INSERT INTO pago (referencia, turno_id, profesional_id, paciente_id, transaction_id, estado, monto, fecha_pago) "
+                + "VALUES (?, ?, 2, 1, ?, 'APROBADO', 60000, now())", String.valueOf(turnoId), turnoId, String.valueOf(mpPaymentId));
+    }
+
+    private static PagoSobranteData sobrante(long turnoId, long mpPaymentId) {
+        return new PagoSobranteData(turnoId, 1L, 2L, String.valueOf(mpPaymentId), "El turno ya tenía un pago",
+                LocalDate.now().plusDays(5), "10:00");
+    }
+
+    private static TurnoCanceladoData cancelado(long turnoId) {
+        return new TurnoCanceladoData(turnoId, 1L, 2L, "PACIENTE", "x", true, LocalDate.now().plusDays(5), "10:00", true, "EN_PROCESO");
+    }
+
+    private void aLaVez(List<Runnable> tareas) throws Exception {
+        ExecutorService hilos = Executors.newFixedThreadPool(tareas.size());
+        try {
+            List<Callable<Object>> todas = tareas.stream().map(Executors::callable).toList();
+            for (Future<Object> f : hilos.invokeAll(todas)) {
+                f.get();
+            }
+        } finally {
+            hilos.shutdownNow();
+        }
+    }
+
+    @Test
+    void pagosDeMas_seDevuelvenEsosYNoElDelTurno_aunqueElEventoSeRepita() throws Exception {
+        pagoAprobado(90, 7001);
+        pagoAprobado(90, 7002);
+        pagoAprobado(90, 7003);
+
+        for (long pago : new long[]{7002, 7003, 7002}) {
+            publicar(Topicos.TURNOS_PAGO_SOBRANTE_V1, "90", sobrante(90, pago));
+        }
+        esperar(() -> contar("SELECT count(*) FROM eventos_procesados WHERE consumidor = 'reembolso-sobrante'") == 3);
+
+        verify(mercadoPago, times(1)).reembolsar("APP_USR-lucia", 7002L);
+        verify(mercadoPago, times(1)).reembolsar("APP_USR-lucia", 7003L);
+        verify(mercadoPago, never()).reembolsar(anyString(), eq(7001L));
+        assertThat(contar("SELECT count(*) FROM pago WHERE transaction_id = '7001' AND estado = 'APROBADO'")).isEqualTo(1);
+        assertThat(contar("SELECT count(*) FROM outbox WHERE topic = ?", Topicos.PAGOS_REEMBOLSO_REALIZADO_V1)).isEqualTo(2);
+        JsonNode aviso = evento(Topicos.PAGOS_REEMBOLSO_REALIZADO_V1);
+        assertThat(aviso.get("mpPaymentId").asText()).isEqualTo("7003");
+        assertThat(aviso.get("pagoSobrante").asBoolean()).isTrue();
+
+        // Después se cancela el turno: se devuelve el que quedaba.
+        reembolsos.alCancelar(cancelado(90));
+        verify(mercadoPago, times(1)).reembolsar("APP_USR-lucia", 7001L);
+        assertThat(evento(Topicos.PAGOS_REEMBOLSO_REALIZADO_V1).get("pagoSobrante").isNull()).isTrue();
+        assertThat(contar("SELECT count(*) FROM pago WHERE estado = 'APROBADO'")).isZero();
+    }
+
+    @Test
+    void cancelacionYPagoDeMasALaVez_cadaPagoSeDevuelveUnaVez() throws Exception {
+        pagoAprobado(91, 7101);
+        pagoAprobado(91, 7102);
+        // Lento a propósito: los demás llegan mientras el primero espera a Mercado Pago.
+        org.mockito.Mockito.doAnswer(i -> { Thread.sleep(300); return null; }).when(mercadoPago).reembolsar(anyString(), anyLong());
+
+        aLaVez(List.of(() -> reembolsos.alCancelar(cancelado(91)), () -> reembolsos.alSobrar(sobrante(91, 7102)),
+                () -> reembolsos.alCancelar(cancelado(91)), () -> reembolsos.alSobrar(sobrante(91, 7102))));
+
+        verify(mercadoPago, times(1)).reembolsar("APP_USR-lucia", 7101L);
+        verify(mercadoPago, times(1)).reembolsar("APP_USR-lucia", 7102L);
+        assertThat(contar("SELECT count(*) FROM reembolso WHERE estado = 'REALIZADO'")).isEqualTo(2);
+        assertThat(contar("SELECT count(*) FROM outbox WHERE topic = ?", Topicos.PAGOS_REEMBOLSO_REALIZADO_V1)).isEqualTo(2);
+        assertThat(contar("SELECT count(*) FROM outbox WHERE topic = ?", Topicos.PAGOS_REEMBOLSO_FALLIDO_V1)).isZero();
+    }
+
+    @Test
+    void reembolsoAceptadoQueNoSeGuardo_alReintentarSeTomaComoHecho() throws Exception {
+        pagoAprobado(92, 7201);
+        tx.executeWithoutResult(estado -> {
+            reembolsos.alSobrar(sobrante(92, 7201));
+            estado.setRollbackOnly();
+        });
+        assertThat(contar("SELECT count(*) FROM reembolso")).isZero();
+        doThrow(new IllegalStateException("ya devuelto")).when(mercadoPago).reembolsar(anyString(), eq(7201L));
+        when(mercadoPago.obtenerPago("APP_USR-lucia", 7201L))
+                .thenReturn(new MercadoPagoApi.PagoMp(7201L, "refunded", "92", new BigDecimal("60000")));
+
+        reembolsos.alSobrar(sobrante(92, 7201));
+
+        assertThat(contar("SELECT count(*) FROM reembolso WHERE estado = 'REALIZADO'")).isEqualTo(1);
+        assertThat(contar("SELECT count(*) FROM pago WHERE transaction_id = '7201' AND estado = 'REEMBOLSADO'")).isEqualTo(1);
+    }
+
+    @Test
+    void pagoDeMasDeOtroTurno_noSeDevuelve() throws Exception {
+        pagoAprobado(93, 7301);
+        reembolsos.alSobrar(sobrante(94, 7301));
+        verify(mercadoPago, never()).reembolsar(anyString(), anyLong());
+        assertThat(contar("SELECT count(*) FROM pago WHERE transaction_id = '7301' AND estado = 'APROBADO'")).isEqualTo(1);
+    }
+
+    @Test
+    void documentoDeConceptos_pagadoDosVecesALaVez_devuelveUno() throws Exception {
+        jdbc.update("INSERT INTO cobro (referencia, solicitud_id, profesional_id, paciente_id, monto, tipo_concepto, estado) "
+                + "VALUES ('doc-5', 5, 2, 1, 60000, 'CERTIFICADO', 'LISTO')");
+
+        aLaVez(List.of(() -> aprobaciones.aplicar("doc-5", "7401", "approved", new BigDecimal("60000")),
+                () -> aprobaciones.aplicar("doc-5", "7402", "approved", new BigDecimal("60000")),
+                () -> aprobaciones.aplicar("doc-5", "7401", "approved", new BigDecimal("60000"))));
+
+        verify(mercadoPago, times(1)).reembolsar(eq("APP_USR-lucia"), anyLong());
+        assertThat(contar("SELECT count(*) FROM pago WHERE referencia = 'doc-5' AND estado = 'APROBADO'")).isEqualTo(1);
+        assertThat(contar("SELECT count(*) FROM pago WHERE referencia = 'doc-5' AND estado = 'REEMBOLSADO'")).isEqualTo(1);
+        assertThat(contar("SELECT count(*) FROM outbox WHERE topic = ?", Topicos.PAGOS_CONCEPTO_APROBADO_V1)).isEqualTo(1);
     }
 
     @Test

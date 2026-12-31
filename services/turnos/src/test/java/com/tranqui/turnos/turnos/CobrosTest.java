@@ -5,8 +5,11 @@ import com.tranqui.eventos.data.MeetCreadoData;
 import com.tranqui.eventos.data.PagoAprobadoData;
 import com.tranqui.eventos.data.PagoRechazadoData;
 import com.tranqui.eventos.data.ReembolsoRealizadoData;
+import com.tranqui.turnos.agenda.Horarios;
+import com.tranqui.turnos.datos.Profesionales;
 import com.tranqui.turnos.datos.Turno;
 import com.tranqui.turnos.datos.Turnos;
+import com.tranqui.turnos.interno.ClienteInterno;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +39,8 @@ class CobrosTest {
     private final Turnos turnos = mock(Turnos.class);
     private final Publicador publicador = mock(Publicador.class);
     private final Gestion gestion = mock(Gestion.class);
-    private final Cobros cobros = new Cobros(turnos, publicador, gestion);
+    private final Cobros cobros = new Cobros(turnos, publicador, gestion,
+            new Horarios(turnos, mock(Profesionales.class), mock(ClienteInterno.class)));
 
     @BeforeEach
     void setUp() {
@@ -92,9 +96,21 @@ class CobrosTest {
 
     @Test
     void pagoAprobado_yaConfirmado_noRepite() {
-        turno(10L, Turno.CONFIRMADO);
+        Turno t = turno(10L, Turno.CONFIRMADO);
+        t.pagoEstado = Turno.PAGO_APROBADO;
+        t.pagoTransactionId = "mp-1";
         cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", BigDecimal.ONE, "x"));
         verifyNoInteractions(publicador);
+    }
+
+    @Test
+    void pagoAprobado_confirmadoSinPagoRegistrado_loTomaSinVolverAAvisar() {
+        Turno t = turno(10L, Turno.CONFIRMADO);
+        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", BigDecimal.ONE, "x"));
+        assertThat(t.pagoTransactionId).isEqualTo("mp-1");
+        verify(publicador).actualizado(t);
+        verify(publicador, never()).confirmado(any(), any(), any(), any());
+        verify(publicador, never()).pagoSobrante(any(), any(), any());
     }
 
     @Test
@@ -115,6 +131,7 @@ class CobrosTest {
     @Test
     void pagoAprobado_turnoCanceladoConElHorarioLibre_seConfirma() {
         Turno cancelado = turno(10L, Turno.CANCELADO);
+        cancelado.canceladoPor = "SISTEMA";
         Turno pendienteViejo = new Turno();
         pendienteViejo.id = 12L;
         pendienteViejo.estado = Turno.PENDIENTE_PAGO;
@@ -137,6 +154,7 @@ class CobrosTest {
     @Test
     void pagoAprobado_documentoCancelado_noMiraElHorario() {
         Turno t = turno(10L, Turno.CANCELADO);
+        t.canceladoPor = "SISTEMA";
         t.ocupaAgenda = false;
         cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", BigDecimal.ONE, "x"));
         assertThat(t.estado).isEqualTo(Turno.CONFIRMADO);

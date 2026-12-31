@@ -386,8 +386,21 @@ public class ResendEmailService {
      */
     public void enviarReembolsoRealizadoPaciente(String toEmail, String nombrePaciente, String nombreProfesional,
                                                  LocalDate fecha, LocalTime hora, BigDecimal monto) {
-        String asunto = "Reembolso realizado" + (fecha != null ? " — turno del " + fecha.format(FECHA_FMT) : "");
-        String cuerpo = "<p>Mercado Pago ya procesó el reembolso de tu turno cancelado. Se devuelve al mismo medio "
+        enviarReembolso(toEmail, nombrePaciente, nombreProfesional, fecha, hora, monto,
+                "Reembolso realizado" + (fecha != null ? " — turno del " + fecha.format(FECHA_FMT) : ""),
+                "Mercado Pago ya procesó el reembolso de tu turno cancelado.");
+    }
+
+    /** Se devolvió un pago que no era el del turno: el turno sigue como estaba. */
+    public void enviarPagoDeMasDevueltoPaciente(String toEmail, String nombrePaciente, String nombreProfesional,
+                                                LocalDate fecha, LocalTime hora, BigDecimal monto) {
+        enviarReembolso(toEmail, nombrePaciente, nombreProfesional, fecha, hora, monto, "Te devolvimos un pago de más",
+                "Recibimos un pago que no correspondía cobrarte y ya lo devolvimos. Esta devolución no cambia el estado de tu turno.");
+    }
+
+    private void enviarReembolso(String toEmail, String nombrePaciente, String nombreProfesional, LocalDate fecha, LocalTime hora,
+                                 BigDecimal monto, String asunto, String explicacion) {
+        String cuerpo = "<p>" + explicacion + " Se devuelve al mismo medio "
                 + "de pago y la acreditación depende de los plazos de Mercado Pago.</p>" +
                 panelInfo(
                         "Profesional", nombreProfesional,
@@ -566,9 +579,23 @@ public class ResendEmailService {
         enviarCorreo(toEmail, asunto, htmlContent);
     }
 
-    public void enviarAvisoPagoFallidoSuscripcion(String toEmail, String nombre, String nombrePlan, BigDecimal monto, LocalDateTime fechaVencimientoGracia) {
-        String asunto = "Problema con el cobro de tu suscripción - Período de gracia activado";
-        String graciaStr = fechaVencimientoGracia != null ? fechaVencimientoGracia.format(DATE_FORMATTER) : "en 7 días";
+    public void enviarAvisoPagoFallidoSuscripcion(String toEmail, String nombre, String nombrePlan, BigDecimal monto, LocalDateTime fechaVencimientoGracia, LocalDateTime accesoHasta) {
+        String asunto = "Problema con el cobro de tu suscripción - Tranqui App";
+        LocalDateTime ahora = LocalDateTime.now();
+        String tituloAcceso;
+        String detalleAcceso;
+        if (accesoHasta == null) {
+            tituloAcceso = "Tu acceso llega hasta el final del período que ya pagaste";
+            detalleAcceso = "Después, y hasta que se acredite un pago, no vas a poder usar las funciones profesionales y tu perfil no va a aparecer en el buscador.";
+        } else if (accesoHasta.isAfter(ahora)) {
+            tituloAcceso = "Tenés acceso hasta el " + accesoHasta.format(DATE_FORMATTER);
+            detalleAcceso = "Es el final del período que ya pagaste. Si para entonces no se acreditó el pago, no vas a poder usar las funciones profesionales y tu perfil va a dejar de aparecer en el buscador.";
+        } else {
+            tituloAcceso = "Tu acceso terminó el " + accesoHasta.format(DATE_FORMATTER);
+            detalleAcceso = "Ese día terminó el período que habías pagado. Hasta que se acredite un pago no podés usar las funciones profesionales y tu perfil no aparece en el buscador.";
+        }
+        String plazo = fechaVencimientoGracia != null && fechaVencimientoGracia.isAfter(ahora)
+                ? " antes del " + fechaVencimientoGracia.format(DATE_FORMATTER) : "";
         String montoStr = monto != null ? String.format(Locale.GERMANY, "%,.2f", monto) : "0,00";
 
         String htmlContent = String.format(
@@ -576,10 +603,10 @@ public class ResendEmailService {
                         "<h2 style=\"color: #ef4444; margin-top: 0;\">No pudimos procesar tu pago</h2>" +
                         "<p style=\"font-size: 15px; line-height: 1.5;\">Hola <strong>%s</strong>, te informamos que Mercado Pago no pudo debitar el cobro automático correspondiente a tu <strong>Plan %s</strong> ($%s ARS).</p>" +
                         "<div style=\"background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 16px; margin: 20px 0;\">" +
-                        "  <p style=\"margin: 0 0 8px 0; font-size: 14px; color: #92400e;\"><strong>Período de gracia de 7 días activo</strong></p>" +
-                        "  <p style=\"margin: 0; font-size: 13px; color: #78350f; line-height: 1.4;\">Para que tus pacientes no sufran interrupciones en su atención médica, tu acceso a Tranqui App y la visibilidad de tu agenda continuarán habilitados hasta el <strong>%s</strong>.</p>" +
+                        "  <p style=\"margin: 0 0 8px 0; font-size: 14px; color: #92400e;\"><strong>%s</strong></p>" +
+                        "  <p style=\"margin: 0; font-size: 13px; color: #78350f; line-height: 1.4;\">%s</p>" +
                         "</div>" +
-                        "<p style=\"font-size: 14px; line-height: 1.5;\">Por favor ingresá a tu panel para actualizar tu medio de pago o reintentar la suscripción. Si el pago no se acredita antes del %s, el acceso a las funciones profesionales quedará temporalmente suspendido.</p>" +
+                        "<p style=\"font-size: 14px; line-height: 1.5;\">Para regularizarlo, ingresá a tu panel y actualizá tu medio de pago o volvé a contratar el plan: cuando se acredite el pago vas a tener acceso por un nuevo período. Si no se acredita%s, tu suscripción va a quedar suspendida.</p>" +
                         "<div style=\"text-align: center; margin: 25px 0;\">" +
                         "  <a href=\"%s/panel\" style=\"background-color: #ef4444; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block;\">Regularizar medio de pago</a>" +
                         "</div>" +
@@ -588,8 +615,9 @@ public class ResendEmailService {
                 nombre != null ? nombre : "Profesional",
                 nombrePlan != null ? nombrePlan : "Profesional",
                 montoStr,
-                graciaStr,
-                graciaStr,
+                tituloAcceso,
+                detalleAcceso,
+                plazo,
                 frontendUrl
         );
 

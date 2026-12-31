@@ -106,7 +106,7 @@ public class MercadoPagoService {
             log.info("Mercado Pago Preapproval en modo desarrollo/simulación (sin cobro real). Devolviendo Preapproval simulado para sub {}", subscriptionId);
             com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
             String mockUrl = (frontendUrl != null ? frontendUrl : "http://localhost:3000") + "/panel?sub_mock=success&sub_id=" + subscriptionId;
-            return mapper.readValue("{\"id\":\"MOCK-PRE-" + subscriptionId + "\",\"initPoint\":\"" + mockUrl + "\",\"sandboxInitPoint\":\"" + mockUrl + "\"}", Preapproval.class);
+            return mapper.readValue("{\"id\":\"MOCK-PRE-" + subscriptionId + "-" + java.util.UUID.randomUUID() + "\",\"initPoint\":\"" + mockUrl + "\",\"sandboxInitPoint\":\"" + mockUrl + "\"}", Preapproval.class);
         }
 
         if (adminAccessToken == null || adminAccessToken.isBlank()) {
@@ -169,6 +169,21 @@ public class MercadoPagoService {
     public Payment obtenerPagoAdmin(Long paymentId) throws Exception {
         MPRequestOptions options = MPRequestOptions.builder().accessToken(adminAccessToken).build();
         return new PaymentClient().get(paymentId, options);
+    }
+
+    /** A qué preapproval corresponde un cobro (null si no se sabe). El SDK 2.1.0 no modela el dato: se lee del JSON. */
+    public String preapprovalDe(Payment payment) {
+        try {
+            JsonNode json = new ObjectMapper().readTree(payment.getResponse().getContent());
+            String id = json.path("metadata").path("preapproval_id").asText("");
+            if (id.isBlank()) {
+                id = json.path("point_of_interaction").path("transaction_data").path("subscription_id").asText("");
+            }
+            return id.isBlank() ? null : id;
+        } catch (Exception e) {
+            log.warn("No se pudo leer la suscripción del pago {}: {}", payment.getId(), e.getMessage());
+            return null;
+        }
     }
 
     /**

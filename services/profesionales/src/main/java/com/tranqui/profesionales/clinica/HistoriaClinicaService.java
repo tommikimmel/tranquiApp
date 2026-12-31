@@ -1,8 +1,13 @@
 package com.tranqui.profesionales.clinica;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.HistoriaClinicaActualizadaData;
 import com.tranqui.eventos.outbox.OutboxPublisher;
+import com.tranqui.profesionales.config.CuerpoIlegible;
 import com.tranqui.profesionales.datos.Informes;
 import com.tranqui.profesionales.datos.Personas;
 import com.tranqui.profesionales.datos.Personas.Persona;
@@ -18,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -43,6 +49,8 @@ public class HistoriaClinicaService {
     private static final String ESTADO_VIGENTE_CORREGIDO = "VIGENTE_CORREGIDO";
     private static final String ESTADO_ANULADO = "ANULADO";
     private static final String ESTADO_ANEXO_CORRECCION = "ANEXO_CORRECCION";
+
+    private static final ObjectMapper JSON = EventObjectMapperFactory.create();
 
     private final Personas personas;
     private final TurnosAtendidos turnosAtendidos;
@@ -94,6 +102,19 @@ public class HistoriaClinicaService {
             return sb.toString();
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 no disponible", e);
+        }
+    }
+
+    static void exigirTexto(String valor, int maximo, String campo) {
+        if (valor == null || valor.isBlank() || valor.length() > maximo) {
+            throw new IllegalArgumentException(campo + " es obligatorio y puede tener hasta " + maximo + " caracteres.");
+        }
+    }
+
+    private static void validarInforme(Dtos.InformeClinicoRequest dto) {
+        exigirTexto(dto.tipoInforme(), 50, "El tipo de informe");
+        if (dto.nombreArchivo() != null && dto.nombreArchivo().length() > 255) {
+            throw new IllegalArgumentException("El nombre del archivo puede tener hasta 255 caracteres.");
         }
     }
 
@@ -229,7 +250,11 @@ public class HistoriaClinicaService {
                 .orElseThrow(() -> new NoEncontradoException("Paciente no encontrado"));
         accesoPacientes.exigirAtendido(medico.id(), paciente.id());
 
+        exigirTexto(entry.estadoAnimo(), 50, "El estado de ánimo");
         LocalDate fecha = entry.fecha() != null ? entry.fecha() : LocalDate.now();
+        if (fecha.isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha del seguimiento no puede ser futura.");
+        }
         LocalDateTime ahora = LocalDateTime.now();
         String estado = ESTADO_VIGENTE;
         String hash = calcularHash(medico.email(), String.valueOf(paciente.id()),
@@ -263,6 +288,7 @@ public class HistoriaClinicaService {
         Persona paciente = personas.porId(pacienteId)
                 .orElseThrow(() -> new NoEncontradoException("Paciente no encontrado"));
         accesoPacientes.exigirAtendido(medico.id(), paciente.id());
+        validarInforme(dto);
 
         LocalDate fecha = LocalDate.now();
         LocalDateTime ahora = LocalDateTime.now();
@@ -315,14 +341,41 @@ public class HistoriaClinicaService {
                 .toList();
     }
 
+    /**
+     * Identidad reemplaza la ficha entera: lo que no vino en el pedido se completa con lo guardado para no borrarlo. Un
+     * null explícito sí borra.
+     */
+    private Dtos.PacienteDto completarFicha(Persona guardada, ObjectNode cambios) {
+        Dtos.PacienteDto actual = construirPacienteDto(guardada, null, false, false, 0);
+        try {
+            Dtos.PacienteDto f = JSON.treeToValue(
+                    JSON.readerForUpdating(JSON.valueToTree(actual)).<JsonNode>readValue(cambios), Dtos.PacienteDto.class);
+            String obraSocial = f.obraSocial();
+            // Identidad guarda "obra social + plan": se la devolvemos sin el plan para que no lo agregue dos veces.
+            String plan = guardada.credencialPlan();
+            if (!cambios.has("obraSocial") && f.credencial() != null && obraSocial != null && plan != null && !plan.isBlank()
+                    && obraSocial.endsWith(" " + plan)) {
+                obraSocial = obraSocial.substring(0, obraSocial.length() - plan.length() - 1);
+            }
+            return new Dtos.PacienteDto(f.id(), f.nombre(), f.email(), f.telefono(), f.dni(), f.direccion(), obraSocial,
+                    f.numAfiliado(), f.ultimaVisita(), f.prioridadClinica(), f.sinTurno(), f.unreadMessagesCount(), f.apellido(),
+                    f.sexo(), f.fechaNacimiento(), f.cuil(), f.mail(), f.tipoDocumento(), f.numeroDocumento(), f.datosOfuscado(),
+                    // Sin domicilio identidad no lo toca; uno viejo a medio cargar haría rechazar todo el pedido.
+                    f.credencial(), cambios.has("domicilio") ? f.domicilio() : null);
+        } catch (IOException e) {
+            throw new IllegalArgumentException(CuerpoIlegible.mensaje(e), e);
+        }
+    }
+
     @Transactional
-    public Dtos.PacienteDto actualizarPaciente(Long pacienteId, String medicoEmail, Dtos.PacienteDto dto) {
+    public Dtos.PacienteDto actualizarPaciente(Long pacienteId, String medicoEmail, ObjectNode cambios) {
         Persona medico = personas.porEmail(medicoEmail)
                 .orElseThrow(() -> new NoEncontradoException("Médico no encontrado"));
         Persona paciente = personas.porId(pacienteId)
                 .orElseThrow(() -> new NoEncontradoException("Paciente no encontrado"));
         accesoPacientes.exigirAtendido(medico.id(), paciente.id());
 
+        Dtos.PacienteDto dto = completarFicha(paciente, cambios);
         ClienteInterno.PacienteMonolito monolito;
         try {
             monolito = clienteInterno.actualizarPaciente(pacienteId, dto);
@@ -367,6 +420,7 @@ public class HistoriaClinicaService {
         if (ESTADO_ANULADO.equals(original.estado())) {
             throw new IllegalStateException("No se puede corregir un informe anulado");
         }
+        validarInforme(dto);
 
         informes.actualizarEstadoYMotivo(id, ESTADO_VIGENTE_CORREGIDO, original.motivo(), original.hashIntegridad());
 

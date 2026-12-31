@@ -35,12 +35,19 @@ describe('ChoosePlanView recién registrado', () => {
 })
 
 describe('ChoosePlanView con la cuenta bloqueada', () => {
+  const vencida = { status: 'PAST_DUE', currentPeriodEnd: '2026-01-31T00:00:00' }
   beforeEach(() => {
     vi.mocked(api.getSubscriptionPlans).mockResolvedValue([plan('clinico', 'Clínico', true)])
   })
 
+  it('a quien nunca se suscribió le habla de suscribirse, no de reactivar', async () => {
+    render(<ChoosePlanView variant="blocked" profession="psiquiatra" subscription={{ status: 'SUBSCRIPTION_PENDING', currentPeriodEnd: null }} />)
+    expect(await screen.findByRole('button', { name: /Suscribirme por/ })).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/reactiv|vuelve al buscador|volvés al buscador|como los dejaste/i)
+  })
+
   it('muestra el texto de cuenta pausada y un botón para reactivar cada plan', async () => {
-    render(<ChoosePlanView variant="blocked" profession="psiquiatra" onLogout={() => {}} />)
+    render(<ChoosePlanView variant="blocked" profession="psiquiatra" subscription={vencida} onLogout={() => {}} />)
     expect(await screen.findByRole('button', { name: /Reactivar por/ })).toBeInTheDocument()
     expect(screen.getByText(/Tu suscripción está inactiva/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument()
@@ -51,7 +58,7 @@ describe('ChoosePlanView con la cuenta bloqueada', () => {
     vi.stubGlobal('location', destino)
     vi.mocked(api.iniciarCheckoutSuscripcion).mockRejectedValueOnce(new Error('Mercado Pago no responde'))
       .mockResolvedValueOnce({}).mockResolvedValueOnce({ checkoutUrl: 'https://mp.test/pagar' })
-    render(<ChoosePlanView variant="blocked" profession="psiquiatra" onLogout={() => {}} />)
+    render(<ChoosePlanView variant="blocked" profession="psiquiatra" subscription={vencida} onLogout={() => {}} />)
     const boton = () => screen.getByRole('button', { name: /Reactivar por/ })
     await screen.findByRole('button', { name: /Reactivar por/ })
 

@@ -1,5 +1,6 @@
 package com.tranqui.profesionales.clinica;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tranqui.profesionales.seguridad.FiltroAutenticacionUsuario;
 import com.tranqui.profesionales.seguridad.UsuarioJwt;
 import jakarta.servlet.http.HttpServletRequest;
@@ -132,13 +133,13 @@ public class HistoriaClinicaController {
     @PutMapping("/pacientes/{pacienteId}")
     public ResponseEntity<Dtos.PacienteDto> actualizarPaciente(
             @PathVariable("pacienteId") Long pacienteId,
-            @RequestBody Dtos.PacienteDto dto,
+            @RequestBody ObjectNode cambios,
             HttpServletRequest request) {
         String email = profesional(request);
         if (email == null) {
             return prohibido();
         }
-        return ResponseEntity.ok(clinicalService.actualizarPaciente(pacienteId, email, dto));
+        return ResponseEntity.ok(clinicalService.actualizarPaciente(pacienteId, email, cambios));
     }
 
     // --- Anulación y Corrección por Anexo ---

@@ -148,7 +148,7 @@ class WebhookControllerTest {
                 .andExpect(status().isOk());
 
         verify(subscriptionService).processMercadoPagoPaymentWebhook(
-                eq("777"), eq("preap-3"), eq(new BigDecimal("9000")), eq("processed"));
+                eq("777"), eq("preap-3"), eq(new BigDecimal("9000")), eq("approved"));
     }
 
     @Test
@@ -315,6 +315,49 @@ class WebhookControllerTest {
                 .andExpect(status().isConflict());
 
         verifyNoInteractions(pagoWebhookHandler);
+    }
+
+    // ── Suscripciones: sin poder consultar Mercado Pago no se supone nada, se pide el reintento ──
+
+    private void esperar503(String body) {
+        for (boolean solo : new boolean[]{true, false}) {
+            var e = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                    () -> webhookController.procesarNotificacion(body, null, solo));
+            org.junit.jupiter.api.Assertions.assertEquals(503, e.getStatusCode().value());
+        }
+        verifyNoInteractions(subscriptionService);
+    }
+
+    @Test
+    void preapprovalSinEstadoConocido_respondeError() {
+        esperar503("{\"type\":\"subscription_preapproval\",\"data\":{\"id\":\"preap-x\"}}");
+    }
+
+    @Test
+    void cobroRecurrenteSinEstadoConocido_respondeError() {
+        esperar503("{\"type\":\"subscription_authorized_payment\",\"data\":{\"id\":\"ap-x\"},\"preapproval_id\":\"preap-x\"}");
+    }
+
+    @Test
+    void pagoQueNoSePuedeLeerConLaCuentaDeLaPlataforma_respondeError() throws Exception {
+        when(mercadoPagoService.obtenerPagoAdmin(55L)).thenThrow(new RuntimeException("sin conexión"));
+        esperar503("{\"type\":\"payment\",\"data\":{\"id\":\"55\"}}");
+    }
+
+    @Test
+    void cobroRecurrenteProgramado_noEsUnPago() throws Exception {
+        when(mercadoPagoService.obtenerDetalleAuthorizedPayment("ap-p")).thenReturn(new com.fasterxml.jackson.databind.ObjectMapper()
+                .readTree("{\"preapproval_id\":\"preap-3\",\"transaction_amount\":9000,\"status\":\"scheduled\"}"));
+        webhookController.procesarNotificacion("{\"type\":\"subscription_authorized_payment\",\"data\":{\"id\":\"ap-p\"}}", null, true);
+        verifyNoInteractions(subscriptionService);
+    }
+
+    @Test
+    void siFallaElProcesamientoDeUnaSuscripcion_respondeError() {
+        doThrow(new RuntimeException("base caída")).when(subscriptionService).processMercadoPagoPreapprovalWebhook("preap-y", "cancelled");
+        var e = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> webhookController.procesarNotificacion("{\"type\":\"subscription_preapproval\",\"data\":{\"id\":\"preap-y\"},\"status\":\"cancelled\"}", null, true));
+        org.junit.jupiter.api.Assertions.assertEquals(503, e.getStatusCode().value());
     }
 
     // ── Fase 4: notificaciones de suscripciones reenviadas por el servicio de pagos ──

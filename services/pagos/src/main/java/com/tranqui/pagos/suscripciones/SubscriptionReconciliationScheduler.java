@@ -79,8 +79,10 @@ public class SubscriptionReconciliationScheduler {
 
         checkUpcomingRenewals();
         checkCancelledSubscriptionsPeriodEnd();
+        suscripcionService.cancelarCheckoutsReemplazados();
         facturacionSuscripciones.reconciliarPagosSinFactura();
         facturacionSuscripciones.verificarFacturasFallidas();
+        checkUnpaidRenewals();
         checkExpiredActiveSubscriptions();
         checkExpiringManualSubscriptions();
         checkMonotributoThreshold();
@@ -119,7 +121,8 @@ public class SubscriptionReconciliationScheduler {
         for (Suscripciones.Suscripcion sub : upcoming) {
             try {
                 Suscriptores.Suscriptor prof = suscriptores.porId(sub.professionalId()).orElse(null);
-                if (prof != null && prof.email() != null) {
+                // Con el débito pausado no va a haber cobro automático que anunciar.
+                if (prof != null && prof.email() != null && !suscripcionService.debitoPausado(sub)) {
                     Planes.Plan plan = planes.porId(sub.planId()).orElse(null);
                     String planName = plan != null ? plan.name() : "Profesional";
                     LocalDateTime fechaAviso = sub.nextBillingDate() != null ? sub.nextBillingDate() : sub.currentPeriodEnd();
@@ -181,7 +184,20 @@ public class SubscriptionReconciliationScheduler {
     }
 
     /**
-     * Suscripciones activas vencidas pasada la ventana de gracia: pasan a SUSPENDED.
+     * Terminó el período sin que entrara el pago de la renovación: pasan a PAST_DUE mientras corre la gracia.
+     */
+    public void checkUnpaidRenewals() {
+        for (Suscripciones.Suscripcion sub : suscripciones.activasSinRenovar(LocalDateTime.now())) {
+            try {
+                suscripcionService.entrarEnGracia(sub, "SYSTEM", "CRON", "Terminó el período sin el pago de la renovación.");
+            } catch (Exception e) {
+                log.error("Error al pasar a gracia la suscripción #{}: {}", sub.id(), e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Suscripciones vencidas pasada la ventana de gracia: pasan a SUSPENDED.
      */
     @Transactional
     public void checkExpiredActiveSubscriptions() {
