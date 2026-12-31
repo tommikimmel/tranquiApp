@@ -277,7 +277,9 @@ Podés reordenarlos (así los ve el paciente), archivarlos y **aumentar todos lo
     id: 'R09',
     audience: 'profesional',
     question: '¿Dónde veo mis turnos del día y cómo inicio una sesión?',
-    answer: `En **Inicio** están las **sesiones de hoy** y los **próximos eventos**. Cada turno online tiene el botón de **Google Meet**. Desde el turno también podés **marcar la asistencia** del paciente.`,
+    answer: `En **Inicio** están las **sesiones de hoy** y los **próximos eventos**. Cada turno online tiene el botón de **Google Meet**.
+
+Para **marcar la asistencia**, abrí la ficha del turno desde **Próximo turno**, el **calendario semanal** o el **detalle del día** y, debajo de los datos del paciente, tocá **Llegó**, **Ausente** o **Terminado**. Ausente y Terminado se pueden usar desde la hora de inicio. Si te equivocaste, tocá otra opción, o la misma para desmarcarla.`,
   },
   {
     id: 'R10',

@@ -27,6 +27,13 @@ describe('DiaAgendaModal', () => {
     expect(screen.getByText('Supervisión')).toBeInTheDocument()
   })
 
+  it('un turno pasado marcado ausente dice "Ausente", no "Atendido"', () => {
+    const pasado = { ...turnos[1], status: 'completed' }
+    abrir({ turnos: [{ ...pasado, attendanceStatus: 'AUSENTE' }, { ...pasado, id: 3, patientName: 'Eva Ruiz', attendanceStatus: 'COMPLETADA' }] })
+    expect(screen.getByRole('button', { name: /Luis Pérez/ })).toHaveTextContent('Presencial · Ausente')
+    expect(screen.getByRole('button', { name: /Eva Ruiz/ })).toHaveTextContent('Presencial · Atendido')
+  })
+
   it('tocar un turno lo abre', async () => {
     const user = userEvent.setup()
     const fns = abrir()

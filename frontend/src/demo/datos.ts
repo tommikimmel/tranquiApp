@@ -143,7 +143,7 @@ export function crearTurnos(pacientes: PacienteDemo[], ahora = new Date()) {
       lista.push(turno(id++, p, fecha(d, ahora), hora, {
         estado: yaPaso ? 'completed' : (id % 9 === 0 ? 'pending' : 'confirmed'),
         modalidad: (id % 3 === 0) ? 'PRESENCIAL' : 'ONLINE',
-        asistencia: yaPaso ? (ausente ? 'AUSENTE' : 'PRESENTE') : 'ESPERANDO',
+        asistencia: yaPaso ? (ausente ? 'AUSENTE' : 'COMPLETADA') : 'ESPERANDO',
         primera: d > 0 && k === 0 && d % 4 === 0,
       }))
     }

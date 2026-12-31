@@ -8,6 +8,8 @@ import MPConnectBanner from './MPConnectBanner'
 import GoogleCalendarConnectBanner from './GoogleCalendarConnectBanner'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import DiaAgendaModal from './DiaAgendaModal'
+import AsistenciaTurno from './AsistenciaTurno'
+import { textoAsistencia } from '../constants/asistencia'
 import type { Appointment, ExternalEvent, NavSection } from '../types/dashboard'
 
 export default function DashboardHome({
@@ -47,7 +49,7 @@ export default function DashboardHome({
   statsPeriod: 'DIARIO' | 'SEMANAL' | 'MENSUAL';
   onStatsPeriodChange: (periodo: 'DIARIO' | 'SEMANAL' | 'MENSUAL') => void;
   onCancelAppointment: (id: number) => void;
-  onUpdateAttendance: (id: number, status: string) => void;
+  onUpdateAttendance: (id: number, status: string) => Promise<void>;
   onRescheduleAppointment: (id: number, date: string, hour: string) => void;
   onMarcarDocumentoEnviado?: (id: string, archivo: { data: string; nombre: string }) => void;
   medicoInfo?: any;
@@ -454,7 +456,7 @@ export default function DashboardHome({
               <div className="proximo-turno__asistencia">
                 <span>Asistencia:</span>
                 <span className={`pildora ${nextAppt.attendanceStatus === 'LLEGO' ? 'pildora--verde' : nextAppt.attendanceStatus === 'AUSENTE' ? 'pildora--rojo' : ''}`}>
-                  {nextAppt.attendanceStatus || 'SIN CONFIRMAR'}
+                  {textoAsistencia(nextAppt.attendanceStatus)}
                 </span>
               </div>
             </div>
@@ -649,7 +651,7 @@ export default function DashboardHome({
                               {appt.attendanceStatus && appt.attendanceStatus !== 'ESPERANDO' && (
                                 <div className={`semana__asistencia${appt.attendanceStatus === 'AUSENTE' ? ' semana__asistencia--ausente' : ''}`}>
                                   <span className="semana__asistencia-icono">{appt.attendanceStatus === 'LLEGO' ? <Icon.User size={12} /> : appt.attendanceStatus === 'AUSENTE' ? <Icon.X size={12} /> : <Icon.Check size={12} />}</span>
-                                  {appt.attendanceStatus}
+                                  {textoAsistencia(appt.attendanceStatus)}
                                 </div>
                               )}
                             </div>
@@ -895,6 +897,19 @@ export default function DashboardHome({
                   </div>
                 </div>
               </div>
+
+              {selectedAppt.ocupaAgenda !== false && (selectedAppt.status === 'confirmed' || selectedAppt.status === 'completed') && (
+                <AsistenciaTurno
+                  key={selectedAppt.id}
+                  turno={selectedAppt}
+                  ahora={currentTime}
+                  onMarcar={async (asistencia) => {
+                    await onUpdateAttendance(selectedAppt.id, asistencia);
+                    // La ficha muestra una copia del turno. Si mientras guardaba se abrió otra, no se toca.
+                    setSelectedAppt((actual: typeof selectedAppt) => actual?.id === selectedAppt.id ? { ...actual, attendanceStatus: asistencia } : actual);
+                  }}
+                />
+              )}
 
               {/* Same document actions as the "Documentos solicitados" card (DocumentActions) —
                   the médico needs to be able to act from here too, not just from the list. */}

@@ -237,6 +237,7 @@ public class Gestion {
         t.confirmacionAsistenciaEmailEnviado = false;
         t.asistenciaConfirmadaPaciente = false;
         t.tokenConfirmacionAsistencia = null;
+        t.asistencia = "ESPERANDO";
         turnos.guardar(t);
         publicador.reprogramado(t, fechaAnterior, horaAnterior, "ONLINE".equals(t.modalidad) ? null : direccion(t));
         publicador.actualizado(t);

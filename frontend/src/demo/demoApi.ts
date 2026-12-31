@@ -178,7 +178,7 @@ const RUTAS: Array<[string, RegExp, Manejador]> = [
   }],
   ['PUT', /^\/turnos\/(\d+)\/reprogramar$/, (m, _b, q) => {
     const t = turnoPorId(m[1])
-    if (t) { t.fecha = q.get('fecha') || t.fecha; const h = (q.get('hora') || t.horaInicio).slice(0, 5); t.horaInicio = h; t.hour = h.slice(0, 2) }
+    if (t) { t.fecha = q.get('fecha') || t.fecha; const h = (q.get('hora') || t.horaInicio).slice(0, 5); t.horaInicio = h; t.hour = h.slice(0, 2); t.attendanceStatus = 'ESPERANDO' }
     avisarDemo('Turno reprogramado en la demo. En tu cuenta real, el paciente recibe el aviso.')
     return t ?? null
   }],
