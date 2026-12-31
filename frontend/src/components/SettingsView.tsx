@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useAutoguardado } from '../hooks/useAutoguardado'
 import EstadoGuardado from './EstadoGuardado'
+import HorasAdmin from './HorasAdmin'
 import ConfirmDialog from './ConfirmDialog'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
@@ -1369,6 +1370,8 @@ export default function SettingsView({
           )}
         </div>
       )}
+
+      {activeTab === 'avisos' && <HorasAdmin />}
 
       {/* Privacidad y Datos personales — derechos ARCO (Ley 25.326) */}
       {activeTab === 'avisos' && (

@@ -459,7 +459,7 @@ spring:
         - id: profesionales
           uri: ${tranqui.services.profesionales.uri:${tranqui.services.monolito.uri}}
           predicates:
-            - Path=/api/medicos,/api/medicos/perfil,/api/medicos/disponibilidad,/api/medicos/disponibilidad-config
+            - Path=/api/medicos,/api/medicos/perfil,/api/medicos/disponibilidad,/api/medicos/disponibilidad-config,/api/medicos/horas-admin
           filters:
             - name: CircuitBreaker
               args:

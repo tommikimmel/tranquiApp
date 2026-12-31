@@ -180,6 +180,8 @@ describe('demo · escenario cuenta nueva', () => {
     expect(await responderDemo('/medicos/disponibilidad?modalidad=ONLINE', {})).toEqual([])
     expect(await responderDemo('/medicos/mercadopago/status', {})).toMatchObject({ connected: false })
     expect(await responderDemo('/medicos/google-calendar/status', {})).toMatchObject({ connected: false })
+    expect(await responderDemo('/medicos/horas-admin', {})).toEqual({ horasSemana: null })
+    expect(await responderDemo('/medicos/horas-admin', { method: 'PUT', body: { horasSemana: 5 } as unknown as BodyInit })).toEqual({ horasSemana: 5 })
     expect(await responderDemo('/medicos/perfil', {})).toMatchObject({ verificado: false, matricula: null, tariffs: [] })
     expect(await responderDemo('/subscriptions/my-subscription', {})).toMatchObject({ status: 'ACTIVE' })
     expect(await responderDemo('/medicos/stats?periodo=MENSUAL', {})).toMatchObject({ activePatients: 0, earningsThisWeek: 0 })
