@@ -61,8 +61,7 @@ const carga = [
   '  ON CONFLICT (id) DO UPDATE SET leido = EXCLUDED.leido;',
   "SELECT setval(pg_get_serial_sequence('mensaje', 'id'), GREATEST((SELECT COALESCE(max(id), 0) FROM mensaje), 1));",
   'COMMIT;',
-  '',
-].join('\n');
+].filter((linea) => linea !== '').join('\n') + '\n'; // una tabla vacía no puede dejar una línea en blanco en el COPY
 psql(base, ['-q', '-f', '-'], carga);
 
 const despues = numero(base, 'SELECT count(*) FROM mensaje');

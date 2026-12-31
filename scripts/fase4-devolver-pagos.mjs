@@ -99,8 +99,7 @@ const carga = [
   "UPDATE solicitud_documento s SET estado = 'APROBADO', transaction_id = d.transaction_id "
     + "FROM documento_devuelto d WHERE s.id = d.solicitud_id AND s.estado <> 'APROBADO';",
   'COMMIT;',
-  '',
-].join('\n');
+].filter((linea) => linea !== '').join('\n') + '\n'; // una tabla vacía no puede dejar una línea en blanco en el COPY
 psql(base, ['-q', '-f', '-'], carga);
 
 const despues = numero(base, 'SELECT count(*) FROM usuario WHERE mp_access_token_encrypted IS NOT NULL');
