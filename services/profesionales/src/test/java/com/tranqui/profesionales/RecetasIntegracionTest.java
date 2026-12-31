@@ -622,4 +622,19 @@ class RecetasIntegracionTest {
         assertThat(medReq.getCantidad()).isEqualTo(1);
         assertThat(medReq.getPermiteSustitucion()).isEqualTo("N"); // noSustituible=true -> "N"
     }
+
+    @Test
+    @DisplayName("Los catálogos de diagnósticos y medicamentos responden con y sin parámetros")
+    void catalogos_respondenConYSinParametros() {
+        String t = token("dra.ana@tranqui.com", "PSIQUIATRA");
+
+        for (String ruta : List.of("/api/recetas/diagnosticos", "/api/recetas/diagnosticos?texto=ansiedad",
+                "/api/recetas/medicamentos", "/api/recetas/medicamentos?texto=clona&pagina=2")) {
+            assertThat(pedir(HttpMethod.GET, ruta, t, null).getStatusCode()).as(ruta).isEqualTo(HttpStatus.OK);
+        }
+        verify(qbi2).buscarDiagnosticos("");
+        verify(qbi2).buscarDiagnosticos("ansiedad");
+        verify(qbi2).buscarMedicamentos("", 1);
+        verify(qbi2).buscarMedicamentos("clona", 2);
+    }
 }

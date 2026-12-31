@@ -7,12 +7,15 @@ import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.RabbitMQConstantes;
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.ConceptoAprobadoData;
+import com.tranqui.eventos.data.TarifasProfesionalData.Tarifa;
 import com.tranqui.profesionales.clinica.Dtos;
 import com.tranqui.profesionales.datos.Informes;
 import com.tranqui.profesionales.datos.Personas;
 import com.tranqui.profesionales.datos.Personas.Persona;
+import com.tranqui.profesionales.datos.Profesionales;
 import com.tranqui.profesionales.datos.Seguimientos;
 import com.tranqui.profesionales.datos.Solicitudes;
+import com.tranqui.profesionales.datos.Tarifas;
 import com.tranqui.profesionales.datos.TurnosAtendidos;
 import com.tranqui.profesionales.interno.ClienteChat;
 import com.tranqui.profesionales.interno.ClienteInterno;
@@ -112,6 +115,8 @@ class ClinicaH2bIntegracionTest {
     @Autowired Seguimientos seguimientos;
     @Autowired Informes informes;
     @Autowired Solicitudes solicitudes;
+    @Autowired Profesionales profesionales;
+    @Autowired Tarifas tarifas;
     @Autowired TestRestTemplate http;
     @Autowired JdbcTemplate jdbc;
     @Autowired RabbitTemplate rabbit;
@@ -127,7 +132,7 @@ class ClinicaH2bIntegracionTest {
         });
 
         for (String tabla : List.of("seguimiento_diario", "informe_clinico", "receta", "solicitud_documento",
-                "turno_atendido", "persona", "outbox", "eventos_procesados", "versiones_aplicadas")) {
+                "turno_atendido", "persona", "profesional", "outbox", "eventos_procesados", "versiones_aplicadas")) {
             jdbc.update("DELETE FROM " + tabla);
         }
         reset(interno);
@@ -483,11 +488,64 @@ class ClinicaH2bIntegracionTest {
     // =========================================================================================
     // 6. Conceptos (solicitar publica evento, pago aprobado pasa a APROBADO, pendientes, emitir)
     // =========================================================================================
+    private void guardarTarifa(Long profesionalId, String servicioId, String precio, boolean habilitada, boolean requiereAgenda) {
+        profesionales.alta(new Profesionales.DatosMonolito(profesionalId, 1, "dra.ana@tranqui.com", "PSIQUIATRA", "psiquiatra",
+                "Ana", "Paz", null, "F", LocalDate.of(1980, 5, 4), 27123456780L, "DNI", 12345678, null, null, true, true,
+                "ACTIVE", LocalDateTime.now().plusDays(1), true), null);
+        tarifas.guardar(profesionalId, new Tarifa(servicioId, servicioId, new BigDecimal(precio), habilitada, false, null,
+                null, null, requiereAgenda, false));
+    }
+
+    @Test
+    void conceptos_elPrecioSaleDeLaTarifaDelProfesional() throws Exception {
+        guardarPersona(1L, "dra.ana@tranqui.com", "PSIQUIATRA", "Ana", "Paz");
+        guardarPersona(10L, "paciente@mail.com", "PACIENTE", "Juan", "Perez");
+        String juan = token("paciente@mail.com", "PACIENTE");
+        guardarTarifa(1L, "receta-fuera", "45000", true, false);
+        guardarTarifa(1L, "certificado", "55000", true, false);
+        guardarTarifa(1L, "informe-apto", "165000", true, false);
+
+        for (String[] caso : new String[][]{{"RECETA", "45000"}, {"RECETA_CONTROL", "45000"}, {"CERTIFICADO", "55000"},
+                {"CERTIFICADO_SALUD_MENTAL", "55000"}, {"informe-apto", "165000"}}) {
+            for (String precio : List.of("", ",\"precio\":1", ",\"precio\":-1", ",\"precio\":999999")) {
+                ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/conceptos/solicitar", juan,
+                        "{\"medicoId\":1,\"tipoConcepto\":\"" + caso[0] + "\"" + precio + "}");
+                assertThat(r.getStatusCode()).as(caso[0] + precio).isEqualTo(HttpStatus.OK);
+                Long id = mapper.readTree(r.getBody()).get("id").asLong();
+                assertThat(solicitudes.porId(id).orElseThrow().precio()).as(caso[0] + precio).isEqualByComparingTo(caso[1]);
+                JsonNode evento = mapper.readTree(jdbc.queryForObject(
+                        "SELECT payload::text FROM outbox WHERE topic = ? ORDER BY id DESC LIMIT 1", String.class,
+                        Topicos.PROFESIONALES_CONCEPTO_SOLICITADO_V1));
+                assertThat(evento.get("data").get("precio").decimalValue()).isEqualByComparingTo(caso[1]);
+            }
+        }
+    }
+
+    @Test
+    void conceptos_sinUnaTarifaDeDocumentoHabilitada_400SinGuardarNada() {
+        guardarPersona(1L, "dra.ana@tranqui.com", "PSIQUIATRA", "Ana", "Paz");
+        guardarPersona(10L, "paciente@mail.com", "PACIENTE", "Juan", "Perez");
+        String juan = token("paciente@mail.com", "PACIENTE");
+        guardarTarifa(1L, "receta-fuera", "45000", false, false);
+        guardarTarifa(1L, "certificado", "0", true, false);
+        guardarTarifa(1L, "particular", "60000", true, true);
+
+        // Oculta, sin precio, que ocupa agenda e inexistente.
+        for (String tipo : List.of("RECETA", "CERTIFICADO", "particular", "informe-apto")) {
+            rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan,
+                    "{\"medicoId\":1,\"tipoConcepto\":\"" + tipo + "\",\"precio\":1}", "no ofrece ese documento");
+        }
+        assertThat(solicitudes.cantidad()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox", Long.class)).isZero();
+    }
+
     @Test
     void conceptos_solicitar_pagoAprobado_pendientes_emitir() throws Exception {
         Persona med = guardarPersona(1L, "dra.ana@tranqui.com", "PSIQUIATRA", "Ana", "Paz");
         Persona med2 = guardarPersona(2L, "dr.otro@tranqui.com", "PSIQUIATRA", "Otro", "Medico");
         Persona pac = guardarPersona(10L, "paciente@mail.com", "PACIENTE", "Juan", "Perez");
+
+        guardarTarifa(med.id(), "receta-fuera", "25000", true, false);
 
         String tokenPac = token("paciente@mail.com", "PACIENTE");
         String tokenAna = token("dra.ana@tranqui.com", "PSIQUIATRA");
@@ -497,8 +555,7 @@ class ClinicaH2bIntegracionTest {
         String jsonSol = """
                 {
                     "medicoId": 1,
-                    "tipoConcepto": "RECETA_CONTROL",
-                    "precio": 25000.00
+                    "tipoConcepto": "RECETA_CONTROL"
                 }
                 """;
         ResponseEntity<String> rSol = pedir(HttpMethod.POST, "/api/conceptos/solicitar", tokenPac, jsonSol);
@@ -658,8 +715,6 @@ class ClinicaH2bIntegracionTest {
         rechaza(HttpMethod.POST, base + "/informes", ana, "{\"tipoInforme\":\"Evolutivo\",\"nombreArchivo\":\"" + largo + "\"}", "nombre del archivo");
         rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan, "{\"tipoConcepto\":\"CERTIFICADO\",\"precio\":1}", "profesional");
         rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan, "{\"medicoId\":1,\"precio\":1}", "tipo de documento");
-        rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan, "{\"medicoId\":1,\"tipoConcepto\":\"CERTIFICADO\",\"precio\":1e15}", "precio");
-        rechaza(HttpMethod.POST, "/api/conceptos/solicitar", juan, "{\"medicoId\":1,\"tipoConcepto\":\"CERTIFICADO\",\"precio\":-1}", "precio");
         assertThat(seguimientos.cantidad() + informes.cantidad() + solicitudes.cantidad()).isZero();
 
         // Una corrección incompleta deja el informe original como estaba.
