@@ -6,6 +6,12 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Corregido
+
+- **Eventos de Google Calendar con títulos muy largos:** un título de más de 500 caracteres cortaba la sincronización de toda la
+  agenda del profesional. Ahora se recorta y el resto se sincroniza. Hace falta un deploy (ver
+  `docs/specs/2026-12-30-titulo-evento-google.md`).
+
 ## [v2.3.3] - 2026-12-30
 
 ### Corregido
