@@ -6,16 +6,17 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Historia de la agenda:** cada cambio de horarios, duración, intervalo o modalidades de un profesional queda registrado, para saber
+  qué se ofrecía en cada fecha.
+
 ## [v2.4.4] - 2026-12-31
 
 ### Agregado
 
 - **Asistencia:** el profesional marca si el paciente llegó, faltó o terminó la sesión desde la ficha del turno. Los ausentes suman
   en las inasistencias y se ven así en el detalle del día. Al reprogramar un turno, la asistencia vuelve a "Sin marcar".
-- **Historia de la agenda:** cada cambio de horarios, duración, intervalo o modalidades de un profesional queda registrado, para saber
-  qué se ofrecía en cada fecha.
-- **Horas administrativas:** en Configuración, el profesional puede informar cuántas horas por semana les dedica. Es opcional y no se
-  muestra en el perfil.
 
 ## [v2.4.3] - 2026-12-31
 
