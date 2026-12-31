@@ -57,7 +57,7 @@ public class Disponibilidades {
             porDefecto.add(new Franja(dia, "09:00", "12:00", prioritaria));
             porDefecto.add(new Franja(dia, "14:00", "17:00", prioritaria));
         }
-        guardarYAvisar(p.id(), prioritaria, porDefecto);
+        guardarYAvisar(p.id(), prioritaria, porDefecto, "POR_DEFECTO");
         return dtos(porDefecto);
     }
 
@@ -67,7 +67,7 @@ public class Disponibilidades {
         List<Franja> franjas = dtos.stream()
                 .map(d -> new Franja(d.diaSemana(), d.horaInicio(), d.horaFin(), modalidad))
                 .toList();
-        guardarYAvisar(p.id(), modalidad, franjas);
+        guardarYAvisar(p.id(), modalidad, franjas, "PROFESIONAL");
         return dtos;
     }
 
@@ -101,10 +101,12 @@ public class Disponibilidades {
         }
     }
 
-    private void guardarYAvisar(Long id, String modalidad, List<Franja> franjas) {
+    private void guardarYAvisar(Long id, String modalidad, List<Franja> franjas, String origen) {
         tx.executeWithoutResult(estado -> {
             agendas.reemplazar(id, modalidad, franjas);
-            publicador.disponibilidad(id, profesionales.subirVersionDisponibilidad(id), agendas.franjas(id));
+            int version = profesionales.subirVersionDisponibilidad(id); // toma la fila: dos guardados a la vez van de a uno
+            profesionales.registrarAgenda(id, origen);
+            publicador.disponibilidad(id, version, agendas.franjas(id));
         });
     }
 

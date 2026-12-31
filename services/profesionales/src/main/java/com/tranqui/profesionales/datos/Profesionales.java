@@ -193,11 +193,43 @@ public class Profesionales {
                 estado, momento(periodoHasta), puedeRecetar, version) > 0;
     }
 
-    /** Guarda el perfil y devuelve la versión nueva para {@code profesional.actualizado}. */
+    /**
+     * Guarda en la historia la agenda semanal como quedó, si cambió desde la última foto. Va después del cambio y en su
+     * misma transacción.
+     *
+     * @param origen INICIAL, POR_DEFECTO o PROFESIONAL
+     */
+    @Transactional
+    public void registrarAgenda(Long id, String origen) {
+        jdbc.update("""
+                INSERT INTO agenda_historial (profesional_id, origen, duracion_minutos, intervalo_minutos, ofrece_online,
+                                              ofrece_presencial, franjas)
+                SELECT f.id, ?, f.duracion, f.intervalo, f.online, f.presencial, f.franjas
+                FROM (SELECT p.id, (p.perfil->>'duracionTurnoMinutos')::int, (p.perfil->>'intervaloEntreTurnosMinutos')::int,
+                             COALESCE((p.perfil->>'ofreceOnline')::boolean, false), COALESCE((p.perfil->>'ofrecePresencial')::boolean, false),
+                             COALESCE((SELECT jsonb_agg(jsonb_build_object('diaSemana', d.dia_semana, 'horaInicio', to_char(d.hora_inicio, 'HH24:MI'),
+                                             'horaFin', to_char(d.hora_fin, 'HH24:MI'), 'modalidad', d.modalidad)
+                                         ORDER BY d.dia_semana, d.hora_inicio, d.modalidad)
+                                       FROM disponibilidad d WHERE d.profesional_id = p.id), '[]')
+                      FROM profesional p WHERE p.id = ?) AS f (id, duracion, intervalo, online, presencial, franjas)
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM agenda_historial h
+                    WHERE h.id = (SELECT max(id) FROM agenda_historial WHERE profesional_id = f.id)
+                      AND (h.duracion_minutos, h.intervalo_minutos, h.ofrece_online, h.ofrece_presencial, h.franjas)
+                          IS NOT DISTINCT FROM (f.duracion, f.intervalo, f.online, f.presencial, f.franjas))
+                """, origen, id);
+    }
+
+    /**
+     * Guarda el perfil y devuelve la versión nueva para {@code profesional.actualizado}. La duración, el intervalo y las
+     * modalidades son parte de la agenda ofrecida: quedan en su historia.
+     */
     @Transactional
     public int guardarPerfil(Long id, PerfilProfesionalData perfil) {
-        return jdbc.queryForObject("UPDATE profesional SET perfil = ?::jsonb, version = version + 1, actualizado_en = now() "
+        int version = jdbc.queryForObject("UPDATE profesional SET perfil = ?::jsonb, version = version + 1, actualizado_en = now() "
                 + "WHERE id = ? RETURNING version", Integer.class, escribirPerfil(perfil), id);
+        registrarAgenda(id, "PROFESIONAL");
+        return version;
     }
 
     @Transactional

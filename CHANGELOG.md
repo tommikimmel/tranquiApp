@@ -6,6 +6,11 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Agregado
+
+- **Historia de la agenda:** cada cambio de horarios, duración, intervalo o modalidades de un profesional queda registrado, para saber
+  qué se ofrecía en cada fecha.
+
 ## [v2.4.4] - 2026-12-31
 
 ### Agregado

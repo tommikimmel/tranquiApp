@@ -386,6 +386,60 @@ class ProfesionalesIntegracionTest {
                 "{\"duracionTurnoMinutos\":0}").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    // ------------------------------------------------------------------ historia de la agenda
+
+    private List<String> historia(long id) {
+        return jdbc.queryForList("SELECT concat_ws(' ', origen, COALESCE(duracion_minutos::text, '-'), COALESCE(intervalo_minutos::text, '-'), "
+                + "ofrece_online, ofrece_presencial, jsonb_array_length(franjas)) FROM agenda_historial WHERE profesional_id = ? ORDER BY id",
+                String.class, id);
+    }
+
+    @Test
+    void historiaDeLaAgenda_unaFotoPorCambio_yNingunaSiNoCambioNada() throws Exception {
+        when(interno.profesional(1L)).thenReturn(monolito(1L, "ana@mail.com", 1, "ACTIVE", LocalDateTime.now().plusDays(1), true, null));
+        sincronizacion.refrescar(1L);
+        sincronizacion.refrescar(1L); // ya estaba: no agrega
+        String t = token("ana@mail.com", "PSIQUIATRA");
+        String franjas = "[{\"diaSemana\":2,\"horaInicio\":\"14:00\",\"horaFin\":\"18:00\"},{\"diaSemana\":1,\"horaInicio\":\"09:00\",\"horaFin\":\"12:00\"}]";
+        for (String cuerpo : List.of(franjas, franjas, "[]")) {
+            assertThat(pedir(HttpMethod.PUT, "/api/medicos/disponibilidad?modalidad=ONLINE", t, cuerpo).getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+        for (int i = 0; i < 2; i++) {
+            pedir(HttpMethod.PUT, "/api/medicos/disponibilidad-config", t, "{\"duracionTurnoMinutos\":50,\"intervaloEntreTurnosMinutos\":10}");
+        }
+        profesionales.guardarPerfil(1L, perfil(true, true));
+
+        assertThat(historia(1L)).containsExactly("INICIAL - - t f 0", "PROFESIONAL - - t f 2", "PROFESIONAL - - t f 0",
+                "PROFESIONAL 50 10 t f 0", "PROFESIONAL - - t t 0");
+        JsonNode primera = mapper.readTree(jdbc.queryForObject("SELECT franjas->0 FROM agenda_historial WHERE jsonb_array_length(franjas) = 2",
+                String.class));
+        assertThat(primera).isEqualTo(mapper.readTree("{\"diaSemana\":1,\"horaInicio\":\"09:00\",\"horaFin\":\"12:00\",\"modalidad\":\"ONLINE\"}"));
+    }
+
+    @Test
+    void historiaDeLaAgenda_distingueLaGrillaQueCargoElSistema() {
+        alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
+        jdbc.update("UPDATE profesional SET sugeridos_ocultos = false");
+        pedir(HttpMethod.GET, "/api/medicos/disponibilidad?modalidad=ONLINE", token("ana@mail.com", "PSIQUIATRA"), null);
+        assertThat(historia(1L)).containsExactly("POR_DEFECTO - - t f 10");
+    }
+
+    @Test
+    void historiaDeLaAgenda_laMigracionDejaLaFotoInicialDeLosQueYaEstaban() {
+        var flyway = org.flywaydb.core.Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+                .schemas("con_datos").locations("classpath:db/migration");
+        flyway.target("4").load().migrate();
+        jdbc.update("INSERT INTO con_datos.profesional (id, email, perfil, version) VALUES "
+                + "(1, 'a@mail.com', '{\"duracionTurnoMinutos\": 30, \"ofreceOnline\": true, \"ofrecePresencial\": false}', 1), (2, 'b@mail.com', 'null', 1)");
+        jdbc.update("INSERT INTO con_datos.disponibilidad (profesional_id, dia_semana, hora_inicio, hora_fin) VALUES (1, 1, '09:00', '12:00')");
+        flyway.target("5").load().migrate();
+
+        assertThat(jdbc.queryForList("SELECT concat_ws(' ', profesional_id, origen, duracion_minutos, ofrece_online, ofrece_presencial, franjas) "
+                + "FROM con_datos.agenda_historial ORDER BY id", String.class)).containsExactly(
+                "1 INICIAL 30 t f [{\"horaFin\": \"12:00\", \"diaSemana\": 1, \"modalidad\": null, \"horaInicio\": \"09:00\"}]",
+                "2 INICIAL f f []");
+    }
+
     // ------------------------------------------------------------------ disponibilidad
 
     @Test

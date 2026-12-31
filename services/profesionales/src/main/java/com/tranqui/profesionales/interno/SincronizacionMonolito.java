@@ -197,6 +197,7 @@ public class SincronizacionMonolito {
                     tarifas.guardar(p.id(), t);
                 }
             }
+            profesionales.registrarAgenda(p.id(), "INICIAL");
         });
     }
 
