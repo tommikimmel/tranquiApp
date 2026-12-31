@@ -6,12 +6,16 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.List;
 
 /** Los servicios de cada profesional ("Honorarios y servicios"), como {@code tarifa_medico} en el monolito. */
 @Repository
 public class Tarifas {
+
+    /** El monto más grande que entra en las columnas NUMERIC(12,2). */
+    public static final BigDecimal MONTO_MAXIMO = new BigDecimal("9999999999.99");
 
     private final JdbcTemplate jdbc;
     private final RowMapper<Tarifa> mapeo = (rs, i) -> new Tarifa(rs.getString("servicio_id"), rs.getString("label"),

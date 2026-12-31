@@ -59,6 +59,9 @@ public final class Topicos {
     /** Fase 6: el turno completo en cada cambio, para la copia del monolito. */
     public static final String TURNOS_TURNO_ACTUALIZADO_V1 = "turnos.turno.actualizado.v1";
 
+    /** Un pago aprobado que no es el del turno (ya tiene otro, o ya no se puede confirmar): pagos lo devuelve. */
+    public static final String TURNOS_PAGO_SOBRANTE_V1 = "turnos.pago.sobrante.v1";
+
     // ==================== Pagos ====================
     public static final String PAGOS_PAGO_APROBADO_V1 = "pagos.pago.aprobado.v1";
     public static final String PAGOS_PAGO_RECHAZADO_V1 = "pagos.pago.rechazado.v1";
@@ -123,6 +126,7 @@ public final class Topicos {
         TURNOS_DOCUMENTO_ENVIADO_V1,
         TURNOS_ASISTENCIA_CONFIRMADA_V1,
         TURNOS_TURNO_ACTUALIZADO_V1,
+        TURNOS_PAGO_SOBRANTE_V1,
         PAGOS_PAGO_APROBADO_V1,
         PAGOS_PAGO_RECHAZADO_V1,
         PAGOS_REEMBOLSO_REALIZADO_V1,

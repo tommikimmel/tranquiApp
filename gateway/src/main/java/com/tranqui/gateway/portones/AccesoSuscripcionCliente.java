@@ -97,7 +97,10 @@ public class AccesoSuscripcionCliente {
                     }
                     return cuerpo.get("permitido").asBoolean();
                 })
+                // Una negativa no se guarda: quien acaba de pagar tiene que entrar en el momento.
+                .filter(permitido -> permitido)
                 .doOnNext(permitido -> guardar(email, permitido))
+                .defaultIfEmpty(false)
                 .onErrorResume(e -> {
                     log.warn("No se pudo consultar la suscripción de {} a {}; se deja pasar: {}", email, fuente, e.toString());
                     return Mono.just(true);

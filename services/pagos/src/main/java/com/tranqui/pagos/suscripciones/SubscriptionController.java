@@ -158,6 +158,8 @@ public class SubscriptionController {
         try {
             String checkoutUrl = suscripcionService.iniciarCheckout(prof.id(), body.planId(), body.billingCycle());
             return ResponseEntity.ok(Map.of("checkoutUrl", checkoutUrl));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         } catch (IllegalStateException e) {
             return ResponseEntity.unprocessableEntity().body(Map.of("error", e.getMessage()));
         }

@@ -59,7 +59,7 @@ export default function MisTurnosModal({ appointments, loading, onClose, onCance
                 <div key={appt.id} className={`turno-paciente${isConfirmed ? ' turno-paciente--confirmado' : ''}`}>
                   <div className="u-d-flex u-fwr-wrap u-jc-space-between u-ai-center u-gap-space-2">
                     <span className="u-fs-text-xs u-fw-bold u-c-color-text-secondary">
-                      {formatDateDDMMYYYY(appt.fecha)} · {appt.hour} hs
+                      {formatDateDDMMYYYY(appt.fecha)} · {appt.horaInicio || appt.hour} hs
                     </span>
                     <div className="u-d-flex u-ai-center u-gap-space-2">
                       {(() => { const b = getTurnoBadge(appt); return (

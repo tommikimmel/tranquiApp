@@ -53,7 +53,9 @@ public class CopiaTurnos {
     @Transactional
     public void aplicar(TurnoActualizadoData d, int version) {
         if (!usuarioRepository.existsById(d.pacienteId()) || !usuarioRepository.existsById(d.profesionalId())) {
-            log.warn("turno.actualizado {} con un paciente o profesional que no existe en el monolito", d.turnoId());
+            // A propósito: las cuentas creadas en identidad no se copian por eventos, vuelven con el script.
+            log.info("turno.actualizado {} no se copia: su paciente o profesional no está en el monolito (las cuentas de identidad "
+                    + "vuelven con scripts/fase9-devolver-identidad.mjs)", d.turnoId());
             return;
         }
         if (!turnoRepository.existsById(d.turnoId())) {

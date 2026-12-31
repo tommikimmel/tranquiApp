@@ -83,7 +83,7 @@ export default function TurnoDetailModal({ appt, onClose, onCancel }: {
           <div className="u-d-flex u-ai-center u-gap-space-2">
             <span className="u-c-color-text-secondary"><IconCalendar size={18} /></span>
             <span className="u-fs-text-md u-fw-bold">
-              {isDocumentOnly ? `Solicitado el ${formatDateDDMMYYYY(appt.fecha)}` : `${formatDateDDMMYYYY(appt.fecha)} · ${appt.hour} hs`}
+              {isDocumentOnly ? `Solicitado el ${formatDateDDMMYYYY(appt.fecha)}` : `${formatDateDDMMYYYY(appt.fecha)} · ${appt.horaInicio || appt.hour} hs`}
             </span>
             {(() => { const b = getTurnoBadge(appt); return (
               <span className={`u-fs-12px u-ml-auto badge ${b.cls}`}>

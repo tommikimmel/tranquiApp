@@ -35,7 +35,7 @@ public class ManejadoresSuscripciones {
                         () -> mails.enviarConfirmacionPagoSuscripcion(email, nombre, plan, d.monto(), d.fecha(),
                                 d.fechaHasta(), d.comprobante());
                 case SuscripcionAvisoData.PAGO_FALLIDO ->
-                        () -> mails.enviarAvisoPagoFallidoSuscripcion(email, nombre, plan, d.monto(), d.fecha());
+                        () -> mails.enviarAvisoPagoFallidoSuscripcion(email, nombre, plan, d.monto(), d.fecha(), d.fechaHasta());
                 case SuscripcionAvisoData.CANCELACION_CONFIRMADA ->
                         () -> mails.enviarConfirmacionCancelacionSuscripcion(email, nombre, plan, d.fecha());
                 case SuscripcionAvisoData.SUSPENSION ->

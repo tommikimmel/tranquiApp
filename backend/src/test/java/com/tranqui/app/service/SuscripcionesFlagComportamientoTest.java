@@ -148,7 +148,7 @@ class SuscripcionesFlagComportamientoTest {
     void authController_conFlagTrue_noCreaSuscripcion() {
         ReflectionTestUtils.setField(authController, "suscripcionesExterno", true);
 
-        when(usuarioRepository.findByEmail("doc@test.com")).thenReturn(java.util.Optional.empty());
+        when(usuarioRepository.bloquearPorEmail("doc@test.com")).thenReturn(java.util.Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn("encoded-pass");
 
         Usuario savedUser = Usuario.builder()

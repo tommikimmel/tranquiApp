@@ -2,6 +2,7 @@ package com.tranqui.pagos.suscripciones;
 
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.consumo.ManejadorEvento;
+import com.tranqui.eventos.data.UsuarioEliminadoData;
 import com.tranqui.eventos.data.UsuarioRegistradoData;
 import com.tranqui.eventos.data.VerificacionResueltaData;
 import com.tranqui.pagos.datos.Planes;
@@ -104,10 +105,19 @@ public class ManejadoresSuscripciones {
         });
     }
 
+    @Bean
+    ManejadorEvento<UsuarioEliminadoData> suscripcionCuentaEliminada() {
+        return ManejadorEvento.de("suscripcion-cuenta-eliminada", Topicos.IDENTIDAD_USUARIO_ELIMINADO_V1, UsuarioEliminadoData.class, e -> {
+            if (activo()) {
+                suscripcionService.cancelarPorCuentaEliminada(e.data().usuarioId());
+            }
+        });
+    }
+
     /**
      * Resolución de matrícula por el administrador:
-     * - VERIFICADO pasa a VERIFIED únicamente desde PENDING_VERIFICATION o REGISTERED.
-     * - RECHAZADO pasa a REJECTED.
+     * - VERIFICADO pasa a VERIFIED únicamente desde PENDING_VERIFICATION, REGISTERED o REJECTED.
+     * - RECHAZADO pasa a REJECTED y corta en Mercado Pago el débito y los checkouts sin pagar.
      *
      * <p>Manejo de orden invertido: si el evento de verificación llega antes que el de alta (por latencia
      * o partición de red), se crea de forma anticipada la fila en PENDING_VERIFICATION con suscriptor
@@ -148,12 +158,13 @@ public class ManejadoresSuscripciones {
             }
 
             if (subOpt.isPresent()) {
-                Suscripciones.Suscripcion sub = subOpt.get();
+                suscripciones.bloquear(subOpt.get().id());
+                Suscripciones.Suscripcion sub = suscripciones.porProfesionalId(usuarioId).orElseThrow();
                 String oldStatus = sub.status();
                 LocalDateTime now = LocalDateTime.now();
 
                 if ("VERIFICADO".equalsIgnoreCase(resultado)) {
-                    if ("PENDING_VERIFICATION".equals(oldStatus) || "REGISTERED".equals(oldStatus)) {
+                    if ("PENDING_VERIFICATION".equals(oldStatus) || "REGISTERED".equals(oldStatus) || "REJECTED".equals(oldStatus)) {
                         Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
                                 sub.id(), sub.version(), sub.professionalId(), sub.planId(), "VERIFIED",
                                 sub.seats(), sub.billingSource(), sub.mpPreapprovalId(), sub.amountArs(),
@@ -167,9 +178,12 @@ public class ManejadoresSuscripciones {
                         log.info("Suscripción {} de profesional {} pasada a VERIFIED tras aprobación admin", sub.id(), usuarioId);
                     }
                 } else if ("RECHAZADO".equalsIgnoreCase(resultado)) {
+                    // Los cobros se deciden con esta copia: no puede quedar como verificada después del rechazo.
+                    copias.refrescarSuscriptor(usuarioId);
+                    suscripcionService.cortarDebitos(sub);
                     Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
                             sub.id(), sub.version(), sub.professionalId(), sub.planId(), "REJECTED",
-                            sub.seats(), sub.billingSource(), sub.mpPreapprovalId(), sub.amountArs(),
+                            sub.seats(), sub.billingSource(), null, sub.amountArs(),
                             sub.billingCycle(), sub.nextBillingDate(), sub.currentPeriodStart(),
                             sub.currentPeriodEnd(), sub.graceUntil(), sub.cancelAtPeriodEnd(),
                             sub.cancelledAt(), sub.renewalReminderSent(), sub.createdAt(), now

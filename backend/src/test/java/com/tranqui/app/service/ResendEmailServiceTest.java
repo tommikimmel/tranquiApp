@@ -61,7 +61,7 @@ class ResendEmailServiceTest {
     void enviarAvisoPagoFallidoSuscripcion_noLanzaExcepcion() {
         assertDoesNotThrow(() -> resendEmailService.enviarAvisoPagoFallidoSuscripcion(
                 "dr.test@gmail.com", "Dr. Pérez", "Clínico",
-                new java.math.BigDecimal("35000.00"), java.time.LocalDateTime.now().plusDays(7)));
+                new java.math.BigDecimal("35000.00"), java.time.LocalDateTime.now().plusDays(7), null));
     }
 
     @Test

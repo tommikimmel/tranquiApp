@@ -305,7 +305,6 @@ public class AdminController {
     }
 
     @PutMapping("/tickets/{id}/estado")
-    @Transactional
     public ResponseEntity<?> cambiarEstadoTicket(@PathVariable("id") Long id, @RequestBody CambiarEstadoTicketDto dto, HttpServletRequest request) {
         if (!isAutenticado(request)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();

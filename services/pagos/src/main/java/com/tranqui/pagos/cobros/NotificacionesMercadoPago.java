@@ -2,6 +2,7 @@ package com.tranqui.pagos.cobros;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mercadopago.exceptions.MPApiException;
 import com.tranqui.pagos.datos.CuentasMp;
 import com.tranqui.pagos.interno.ClienteInterno;
 import com.tranqui.pagos.mp.MercadoPagoAdminApi;
@@ -84,16 +85,12 @@ public class NotificacionesMercadoPago {
                 String subStatus = nodo.has("status") ? nodo.get("status").asText() : null;
 
                 if (subStatus == null && preapprovalId != null && !preapprovalId.isBlank()) {
-                    try {
-                        var mpSub = mercadoPagoAdminApi.obtenerPreapproval(preapprovalId);
-                        if (mpSub != null && mpSub.status() != null) {
-                            subStatus = mpSub.status();
-                        }
-                    } catch (Exception e) {
-                        log.warn("No se pudo obtener estado de preapproval {} desde MP: {}", preapprovalId, e.getMessage());
-                    }
+                    var mpSub = mercadoPagoAdminApi.obtenerPreapproval(preapprovalId);
+                    subStatus = mpSub != null ? mpSub.status() : null;
                 }
-                if (subStatus == null) subStatus = "authorized";
+                if (subStatus == null) {
+                    throw new IllegalStateException("No se pudo conocer en Mercado Pago el estado del preapproval " + preapprovalId);
+                }
 
                 log.info("Procesando webhook subscription_preapproval: id={}, status={}", preapprovalId, subStatus);
                 suscripcionService.processMercadoPagoPreapprovalWebhook(preapprovalId, subStatus);
@@ -110,6 +107,14 @@ public class NotificacionesMercadoPago {
                     try {
                         var detalle = mercadoPagoAdminApi.obtenerDetalleAuthorizedPayment(subPaymentId);
                         if (detalle != null) {
+                            if (payStatus == null && "scheduled".equals(detalle.path("status").asText())) {
+                                log.info("El cobro recurrente {} está programado: todavía no hay un pago.", subPaymentId);
+                                return Resultado.IGNORADO;
+                            }
+                            // El estado del pago; el del cobro recurrente ("processed") no dice si se acreditó.
+                            if (payStatus == null && detalle.path("payment").hasNonNull("status")) {
+                                payStatus = detalle.get("payment").get("status").asText();
+                            }
                             if (detalle.has("payment") && detalle.get("payment").hasNonNull("id")) {
                                 subPaymentId = detalle.get("payment").get("id").asText();
                             }
@@ -127,7 +132,9 @@ public class NotificacionesMercadoPago {
                         log.warn("No se pudo consultar detalle de authorized_payment {} en MP: {}", subPaymentId, e.getMessage());
                     }
                 }
-                if (payStatus == null) payStatus = "approved";
+                if (payStatus == null || amount == null) {
+                    throw new IllegalStateException("No se pudo conocer en Mercado Pago el estado o el monto del cobro recurrente " + subPaymentId);
+                }
                 if (preapprovalId == null) preapprovalId = "";
 
                 log.info("Procesando webhook subscription_authorized_payment: id={}, preapprovalId={}, status={}, amount={}",
@@ -148,22 +155,32 @@ public class NotificacionesMercadoPago {
                     return Resultado.REENVIADO;
                 }
 
-                MercadoPagoAdminApi.PagoAdminMp pagoSuscripcion = null;
+                MercadoPagoAdminApi.PagoAdminMp pagoSuscripcion;
                 try {
                     pagoSuscripcion = mercadoPagoAdminApi.obtenerPagoAdmin(paymentId);
-                } catch (Exception e) {
-                    log.debug("Payment {} no es legible con token admin: {}", paymentId, e.getMessage());
+                } catch (MPApiException e) {
+                    if (e.getStatusCode() != 404) {
+                        throw e;
+                    }
+                    log.warn("El pago {} no existe para la cuenta de la plataforma; se ignora.", paymentId);
+                    return Resultado.IGNORADO;
+                }
+                if (pagoSuscripcion == null) {
+                    throw new IllegalStateException("No se pudo consultar en Mercado Pago el pago " + paymentId);
                 }
 
-                if (pagoSuscripcion != null && pagoSuscripcion.externalReference() != null
-                        && pagoSuscripcion.externalReference().startsWith("sub-")) {
+                if (pagoSuscripcion.externalReference() != null && pagoSuscripcion.externalReference().startsWith("sub-")) {
+                    if (pagoSuscripcion.status() == null || pagoSuscripcion.transactionAmount() == null) {
+                        throw new IllegalStateException("Mercado Pago no informó el estado o el monto del pago " + paymentId);
+                    }
                     log.info("Webhook 'payment' identificado como cobro de suscripción. Ref: {}, Status: {}",
                             pagoSuscripcion.externalReference(), pagoSuscripcion.status());
                     suscripcionService.processMercadoPagoPaymentByExternalReference(
                             pagoSuscripcion.externalReference(),
                             String.valueOf(pagoSuscripcion.id()),
                             pagoSuscripcion.transactionAmount(),
-                            pagoSuscripcion.status());
+                            pagoSuscripcion.status(),
+                            pagoSuscripcion.preapprovalId());
                     return Resultado.PROCESADO;
                 }
 

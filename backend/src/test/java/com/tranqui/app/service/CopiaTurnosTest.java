@@ -10,8 +10,12 @@ import com.tranqui.app.repository.TurnoRepository;
 import com.tranqui.app.repository.UsuarioRepository;
 import com.tranqui.eventos.data.TurnoActualizadoData;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
@@ -27,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * resincronización): conserva el id del servicio, copia el pago y deja la versión por encima.
  */
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 class CopiaTurnosTest {
 
     @Autowired private CopiaTurnos copia;
@@ -35,6 +40,7 @@ class CopiaTurnosTest {
     @Autowired private PagoRepository pagoRepository;
     @Autowired private UsuarioRepository usuarioRepository;
     @Autowired private TransactionTemplate tx;
+    @Autowired private JdbcTemplate jdbc;
 
     private Usuario usuario(Rol rol) {
         return usuarioRepository.save(Usuario.builder().nombre("U").email("copia-turno." + System.nanoTime() + "@mail.com")
@@ -100,5 +106,31 @@ class CopiaTurnosTest {
         assertThat(aplicados).isEqualTo(2);
         assertThat(turnoRepository.findById(id)).isPresent();
         assertThat(turnoRepository.findById(id + 1)).isEmpty();
+    }
+
+    /** Fase 9: las cuentas nuevas viven en identidad y vuelven con scripts/fase9-devolver-identidad.mjs, no por eventos. */
+    @Test
+    void unTurnoDeUnaCuentaQueSoloEstaEnIdentidad_seSalteaSinAlarmarYVuelveConLaResincronizacion(CapturedOutput salida) {
+        Usuario medico = usuario(Rol.PSIQUIATRA);
+        long id = 930_000L + System.nanoTime() % 100_000;
+        Usuario soloEnIdentidad = Usuario.builder().id(8_000_000_000L + id).build();
+        var turnos = List.of(new ResincronizacionTurnos.TurnoServicio(4, dato(id, soloEnIdentidad, medico, "CONFIRMADO", "APROBADO")));
+
+        resincronizacion.aplicar(turnos);
+
+        assertThat(turnoRepository.findById(id)).isEmpty();
+        assertThat(salida.getOut().lines().filter(l -> l.contains("turno.actualizado " + id)))
+                .singleElement().asString().contains("INFO").contains("fase9-devolver-identidad.mjs");
+
+        // Lo que hace el script: la cuenta entra con el id de identidad. Al reiniciar, la primera pasada pide todo.
+        jdbc.update("INSERT INTO usuario (id, version, nombre, email, rol, fecha_registro, must_change_password) "
+                + "VALUES (?, 1, 'U', ?, 'PACIENTE', CURRENT_TIMESTAMP, false)", soloEnIdentidad.getId(), "vuelve." + id + "@mail.com");
+        resincronizacion.aplicar(turnos);
+
+        tx.executeWithoutResult(e -> {
+            Turno t = turnoRepository.findById(id).orElseThrow();
+            assertThat(t.getPaciente().getId()).isEqualTo(soloEnIdentidad.getId());
+            assertThat(t.getPago().getEstado()).isEqualTo(EstadoPago.APROBADO);
+        });
     }
 }

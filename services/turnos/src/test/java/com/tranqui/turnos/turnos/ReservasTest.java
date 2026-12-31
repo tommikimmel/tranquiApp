@@ -8,17 +8,22 @@ import com.tranqui.turnos.datos.Profesionales;
 import com.tranqui.turnos.datos.Turno;
 import com.tranqui.turnos.datos.Turnos;
 import com.tranqui.turnos.interno.ClienteInterno;
+import com.tranqui.turnos.seguridad.UsuarioJwt;
 import com.tranqui.turnos.web.Dtos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -39,6 +44,12 @@ class ReservasTest {
 
     private static final LocalDate FECHA = LocalDate.now().plusDays(4);
     private static final LocalTime HORA = LocalTime.of(10, 0);
+    private static final UsuarioJwt.Usuario ANA = new UsuarioJwt.Usuario("ana@mail.com", "PACIENTE", 1L);
+    private static final UsuarioJwt.Usuario LUCIA = new UsuarioJwt.Usuario("lucia@mail.com", "PSIQUIATRA", 2L);
+    private static final ClienteInterno.PacienteMonolito COMPLETA = new ClienteInterno.PacienteMonolito(1L, 0, "PACIENTE", "ana@mail.com",
+            "Ana", "Paz", null, null, null, null, null, "F", LocalDate.of(1990, 3, 7), null, "DNI", 30111222, null, null, null, null, null, true);
+    private static final ClienteInterno.PacienteMonolito INCOMPLETA = new ClienteInterno.PacienteMonolito(1L, 0, "PACIENTE", "ana@mail.com",
+            "Ana", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true);
 
     private final Turnos turnos = mock(Turnos.class);
     private final Personas personas = mock(Personas.class);
@@ -54,15 +65,21 @@ class ReservasTest {
         agenda(true, true, new BigDecimal("70000"));
         when(personas.porId(2L)).thenReturn(Optional.of(persona(2L, true)));
         when(horarios.disponibles(eq(2L), eq(FECHA), anyString())).thenReturn(List.of(HORA));
+        when(horarios.duracion(2L)).thenAnswer(inv -> new Horarios(turnos, profesionales, interno).duracion(2L));
         when(profesionales.tarifa(eq(2L), anyString())).thenReturn(Optional.empty());
-        when(interno.buscarOCrearPaciente(any())).thenReturn(new ClienteInterno.PacienteMonolito(1L, 0, "PACIENTE", "ana@mail.com",
-                "Ana", "Paz", null, null, null, null, null, "F", LocalDate.of(1990, 3, 7), null, "DNI", 30111222, null, null, null, null, null, true));
+        ofrece("particular", "70000");
+        when(personas.porEmail("ana@mail.com")).thenReturn(Optional.of(COMPLETA.persona(false)));
+        when(interno.buscarOCrearPaciente(any())).thenReturn(COMPLETA);
         when(tx.execute(any())).thenAnswer(inv -> ((TransactionCallback<Turno>) inv.getArgument(0)).doInTransaction(null));
         when(turnos.crear(any())).thenAnswer(inv -> {
             Turno t = inv.getArgument(0);
             t.id = 50L;
             return t;
         });
+    }
+
+    private void ofrece(String servicio, String precio) {
+        when(profesionales.tarifa(2L, servicio)).thenReturn(Optional.of(tarifa(servicio, precio, true, false, null, null, true, false)));
     }
 
     private void agenda(boolean online, boolean presencial, BigDecimal precio) {
@@ -102,41 +119,69 @@ class ReservasTest {
 
     @Test
     void datosFueraDeDominio_seRechazan() {
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("VIP", "ONLINE", null, null, null), null))
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("VIP", "ONLINE", null, null, null), ANA))
                 .hasMessageContaining("Tipo de turno inválido");
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "TELEPATIA", null, null, null), null))
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "TELEPATIA", null, null, null), ANA))
                 .hasMessageContaining("Modalidad inválida");
         when(turnos.tieneTurnoActivo(eq("ana@mail.com"), any())).thenReturn(true);
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), null))
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA))
                 .hasMessageContaining("Ya tenés un turno activo");
     }
 
     @Test
     void pacienteSinDatos_noReserva_salvoQueLoCargueElProfesionalEnSuAgenda() {
-        when(interno.buscarOCrearPaciente(any())).thenReturn(new ClienteInterno.PacienteMonolito(1L, 0, "PACIENTE", "ana@mail.com",
-                "Ana", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, true));
+        when(personas.porEmail("ana@mail.com")).thenReturn(Optional.of(INCOMPLETA.persona(false)));
+        when(interno.paciente(1L)).thenReturn(INCOMPLETA);
+        when(interno.buscarOCrearPaciente(any())).thenReturn(INCOMPLETA);
         Dtos.ReservaTurnoDto dto = dto("PARTICULAR", "ONLINE", null, null, null);
 
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto, null)).isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto, ANA)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Para reservar, completá tus datos: apellido, sexo, fecha de nacimiento, documento.");
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto, "otro@mail.com")).isInstanceOf(IllegalStateException.class);
+        verify(interno, never()).buscarOCrearPaciente(any());
         verify(turnos, never()).crear(any());
 
-        assertThat(reservas(false, false).reservar(dto, "lucia@mail.com").turnoId()).isEqualTo(50L);
+        assertThat(reservas(false, false).reservar(dto, LUCIA).turnoId()).isEqualTo(50L);
+    }
+
+    @Test
+    void pacienteQueTodaviaNoEstaEnLaCopia_seBuscaEnIdentidadPorSuId() {
+        when(personas.porEmail("ana@mail.com")).thenReturn(Optional.empty());
+        Dtos.ReservaTurnoDto dto = dto("PARTICULAR", "ONLINE", null, null, null);
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto, new UsuarioJwt.Usuario("ana@mail.com", "PACIENTE")))
+                .isInstanceOf(ServicioNoDisponibleException.class);
+        when(interno.paciente(1L)).thenReturn(COMPLETA);
+        assertThat(reservas(false, false).reservar(dto, ANA).turnoId()).isEqualTo(50L);
+    }
+
+    @Test
+    void datosQueIdentidadRechaza_400ConSuMensaje() {
+        String mensaje = "Datos del paciente inválidos: el mail del paciente no es válido.";
+        when(interno.buscarOCrearPaciente(any())).thenThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "", new HttpHeaders(),
+                mensaje.getBytes(StandardCharsets.UTF_8), null));
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), LUCIA))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage(mensaje);
+    }
+
+    @Test
+    void sobreturnoEnElPasado_400() {
+        ofrece("sobreturno", "90000");
+        Dtos.ReservaTurnoDto ayer = new Dtos.ReservaTurnoDto(2L, LocalDate.now().minusDays(1), HORA, "SOBRETUNO", "ONLINE", null, null, null,
+                null, "Ana", "ana@mail.com", "1155556666");
+        assertThatThrownBy(() -> reservas(false, false).reservar(ayer, ANA)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void medicoInexistente() {
         when(profesionales.porId(2L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), null))
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA))
                 .isInstanceOf(NoEncontradoException.class);
         Dtos.ReservaTurnoDto sinMedico = new Dtos.ReservaTurnoDto(null, FECHA, HORA, null, null, null, null, null, null, null, null, null);
-        assertThatThrownBy(() -> reservas(false, false).reservar(sinMedico, null)).isInstanceOf(NoEncontradoException.class);
+        assertThatThrownBy(() -> reservas(false, false).reservar(sinMedico, ANA)).isInstanceOf(NoEncontradoException.class);
     }
 
     @Test
-    void particular_conElPrecioDelPerfilYTodoPublicado() {
-        Dtos.TurnoResponseDto r = reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), null);
+    void particular_conElPrecioDeSuTarifaYTodoPublicado() {
+        Dtos.TurnoResponseDto r = reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA);
         assertThat(r.turnoId()).isEqualTo(50L);
         Turno t = creado();
         assertThat(t.precio).isEqualByComparingTo("70000");
@@ -150,41 +195,46 @@ class ReservasTest {
 
     @Test
     void sinModalidad_seDeduceOSePide() {
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto(null, null, null, null, null), null))
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto(null, null, null, null, null), ANA))
                 .hasMessageContaining("presencial u online");
         agenda(false, true, null);
-        reservas(false, false).reservar(dto(null, null, null, null, null), null);
+        reservas(false, false).reservar(dto(null, null, null, null, null), ANA);
         Turno t = creado();
         assertThat(t.modalidad).isEqualTo("PRESENCIAL");
-        assertThat(t.precio).isEqualByComparingTo("60000");
+        assertThat(t.tipo).isEqualTo("PARTICULAR");
     }
 
     @Test
     void horarioNoLibre_oSobreturnoOcupado() {
         when(horarios.disponibles(eq(2L), eq(FECHA), anyString())).thenReturn(List.of());
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), null))
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA))
                 .hasMessageContaining("ya no está disponible");
 
         Turno ocupado = new Turno();
         ocupado.horaInicio = HORA;
         when(turnos.delDia(2L, FECHA)).thenReturn(List.of(ocupado));
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("SOBRETUNO", "ONLINE", null, null, null), null))
+        ofrece("sobreturno", "90000");
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("SOBRETUNO", "ONLINE", null, null, null), ANA))
                 .hasMessageContaining("sobreturno");
     }
 
     @Test
     void sobreturnoLibre_conSuPrecio() {
         when(turnos.delDia(2L, FECHA)).thenReturn(List.of());
-        reservas(false, false).reservar(dto("SOBRETUNO", "ONLINE", null, null, null), null);
+        when(horarios.duracion(2L)).thenReturn(60);
+        ofrece("sobreturno", "90000");
+        reservas(false, false).reservar(dto("SOBRETUNO", "ONLINE", null, null, null), ANA);
         Turno t = creado();
         assertThat(t.servicioId).isEqualTo("sobreturno");
+        assertThat(t.horaFin).isEqualTo(HORA.plusMinutes(60));
         assertThat(t.precio).isEqualByComparingTo("90000");
     }
 
     private void reservarA(String tipo, LocalDate fecha, LocalTime hora) {
+        ofrece("sobreturno", "90000");
         when(horarios.disponibles(2L, fecha, "ONLINE")).thenReturn(List.of(hora));
         reservas(false, false).reservar(new Dtos.ReservaTurnoDto(2L, fecha, hora, tipo, "ONLINE", null, null, null, null, "Ana",
-                "ana@mail.com", "1155556666"), null);
+                "ana@mail.com", "1155556666"), ANA);
     }
 
     @ParameterizedTest
@@ -220,10 +270,13 @@ class ReservasTest {
     }
 
     @Test
-    void preciosPorDefectoDeCadaTipo() {
-        reservas(false, false).reservar(dto("RECETA", "ONLINE", null, null, null), null);
-        reservas(false, false).reservar(dto("CERTIFICADO", "ONLINE", null, null, null), null);
-        reservas(false, false).reservar(dto("OSDE", "ONLINE", null, "OSDE", "123"), null);
+    void cadaTipo_usaLaTarifaDelProfesional() {
+        ofrece("receta-fuera", "45000");
+        ofrece("certificado", "55000");
+        ofrece("obra_social", "10500");
+        reservas(false, false).reservar(dto("RECETA", "ONLINE", null, null, null), ANA);
+        reservas(false, false).reservar(dto("CERTIFICADO", "ONLINE", null, null, null), ANA);
+        reservas(false, false).reservar(dto("OSDE", "ONLINE", null, "OSDE", "123"), ANA);
         ArgumentCaptor<Turno> captor = ArgumentCaptor.forClass(Turno.class);
         verify(turnos, org.mockito.Mockito.times(3)).crear(captor.capture());
         assertThat(captor.getAllValues()).extracting(t -> t.precio.intValue()).containsExactly(45000, 55000, 10500);
@@ -233,11 +286,10 @@ class ReservasTest {
 
     @Test
     void obraSocial_exigeAfiliadoYArmaLaMetadata() {
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("OBRA_SOCIAL", "ONLINE", null, "OSDE", " "), null))
-                .hasMessageContaining("número de afiliado");
-
         when(profesionales.tarifa(2L, "osde")).thenReturn(Optional.of(tarifa("osde", "12000", true, true, null, "13000", true, false)));
-        reservas(false, false).reservar(dto("OBRA_SOCIAL", "PRESENCIAL", null, "OSDE", "123"), null);
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("OBRA_SOCIAL", "ONLINE", null, "OSDE", " "), ANA))
+                .hasMessageContaining("número de afiliado");
+        reservas(false, false).reservar(dto("OBRA_SOCIAL", "PRESENCIAL", null, "OSDE", "123"), ANA);
         Turno t = creado();
         assertThat(t.metadataAfiliado).isEqualTo("OSDE - 123");
         assertThat(t.precio).isEqualByComparingTo("13000");
@@ -245,8 +297,8 @@ class ReservasTest {
 
     @Test
     void metadataDelAfiliado_casos() {
-        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, "OSDE", "OSDE 210 - 123"), null);
-        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, "Swiss", null), null);
+        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, "OSDE", "OSDE 210 - 123"), ANA);
+        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, "Swiss", null), ANA);
         ArgumentCaptor<Turno> captor = ArgumentCaptor.forClass(Turno.class);
         verify(turnos, org.mockito.Mockito.times(2)).crear(captor.capture());
         assertThat(captor.getAllValues()).extracting(t -> t.metadataAfiliado).containsExactly("OSDE 210 - 123", "Swiss");
@@ -255,7 +307,7 @@ class ReservasTest {
     @Test
     void tarifaPropia_documentoSinAgendaConPrecioOnline() {
         when(profesionales.tarifa(2L, "informe-x")).thenReturn(Optional.of(tarifa("informe-x", "30000", true, false, "25000", null, false, false)));
-        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", "informe-x", null, null), null);
+        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", "informe-x", null, null), ANA);
         Turno t = creado();
         assertThat(t.servicioId).isEqualTo("informe-x");
         assertThat(t.ocupaAgenda).isFalse();
@@ -268,37 +320,35 @@ class ReservasTest {
     @Test
     void tarifaPropia_conAgendaYPrecioPorModalidad_yRecetaPropia() {
         when(profesionales.tarifa(2L, "terapia")).thenReturn(Optional.of(tarifa("terapia", "30000", true, true, "25000", null, true, true)));
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", "terapia", null, null), null))
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", "terapia", null, null), ANA))
                 .hasMessageContaining("afiliado");
-        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", "terapia", null, "A-1"), null);
+        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", "terapia", null, "A-1"), ANA);
         Turno t = creado();
         assertThat(t.precio).isEqualByComparingTo("25000");
         assertThat(t.esReceta).isTrue();
     }
 
     @Test
-    void tarifaPropiaDeshabilitada_usaLaParticular() {
+    void servicioOculto_noSeReservaNiSeCobraOtro() {
         when(profesionales.tarifa(2L, "terapia")).thenReturn(Optional.of(tarifa("terapia", "30000", false, false, null, null, true, false)));
-        when(profesionales.tarifa(2L, "particular")).thenReturn(Optional.of(tarifa("particular", "50000", true, false, null, null, true, false)));
-        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", "terapia", null, null), null);
-        Turno t = creado();
-        assertThat(t.servicioId).isEqualTo("particular");
-        assertThat(t.precio).isEqualByComparingTo("50000");
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", "terapia", null, null), ANA))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("no ofrece ese servicio");
+        verify(interno, never()).buscarOCrearPaciente(any());
     }
 
     @Test
     void mercadoPagoSinVincular_cortaAntesDeGuardar() {
         when(personas.porId(2L)).thenReturn(Optional.of(persona(2L, false)));
-        assertThatThrownBy(() -> reservas(true, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), null))
+        assertThatThrownBy(() -> reservas(true, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA))
                 .hasMessageContaining("Mercado Pago");
-        reservas(true, true).reservar(dto("PARTICULAR", "ONLINE", null, null, null), null);
+        reservas(true, true).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA);
         verify(turnos).crear(any());
     }
 
     @Test
     void identidadCaida_503() {
         when(interno.buscarOCrearPaciente(any())).thenThrow(new ResourceAccessException("caído"));
-        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), null))
+        assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA))
                 .isInstanceOf(ServicioNoDisponibleException.class);
         verify(turnos, never()).crear(any());
     }

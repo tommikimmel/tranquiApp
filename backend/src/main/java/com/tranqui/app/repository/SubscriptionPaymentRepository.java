@@ -15,6 +15,7 @@ import java.util.Optional;
 public interface SubscriptionPaymentRepository extends JpaRepository<SubscriptionPayment, Long> {
     Optional<SubscriptionPayment> findByIdempotencyKey(String idempotencyKey);
     Optional<SubscriptionPayment> findByMpPaymentId(String mpPaymentId);
+    boolean existsBySubscriptionIdAndStatusAndPeriodEndAfter(Long subscriptionId, String status, LocalDateTime momento);
     List<SubscriptionPayment> findBySubscriptionIdOrderByPaidAtDesc(Long subscriptionId);
     List<SubscriptionPayment> findByProfessionalIdOrderByPaidAtDesc(Long professionalId);
 

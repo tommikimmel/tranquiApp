@@ -53,6 +53,9 @@ public class TicketService {
         if (asunto == null || asunto.trim().isEmpty()) {
             throw new IllegalArgumentException("El asunto no puede estar vacío.");
         }
+        if (asunto.trim().length() > 200) {
+            throw new IllegalArgumentException("El asunto no puede superar los 200 caracteres.");
+        }
         if (mensaje == null || mensaje.trim().isEmpty()) {
             throw new IllegalArgumentException("El mensaje no puede estar vacío.");
         }

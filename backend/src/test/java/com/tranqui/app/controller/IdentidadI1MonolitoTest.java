@@ -169,6 +169,7 @@ class IdentidadI1MonolitoTest {
                                   "password": "Password123",
                                   "rol": "ADMIN",
                                   "nombre": "Falso Admin",
+                                  "apellido": "Paz",
                                   "aceptaTerminos": true
                                 }
                                 """.formatted(emailAdmin)))
@@ -185,6 +186,7 @@ class IdentidadI1MonolitoTest {
                                   "password": "Password123",
                                   "rol": "VISITADOR",
                                   "nombre": "Falso Visitador",
+                                  "apellido": "Paz",
                                   "aceptaTerminos": true
                                 }
                                 """.formatted(emailVisitador)))
@@ -200,6 +202,7 @@ class IdentidadI1MonolitoTest {
                                   "email": "%s",
                                   "password": "Password123",
                                   "nombre": "Sin Rol",
+                                  "apellido": "Paz",
                                   "aceptaTerminos": true
                                 }
                                 """.formatted(emailNull)))
@@ -216,6 +219,7 @@ class IdentidadI1MonolitoTest {
                                   "password": "Password123",
                                   "rol": "PACIENTE",
                                   "nombre": "Paciente Real",
+                                  "apellido": "Paz",
                                   "aceptaTerminos": true
                                 }
                                 """.formatted(emailPaciente)))
@@ -232,6 +236,7 @@ class IdentidadI1MonolitoTest {
                                   "password": "Password123",
                                   "rol": "PSIQUIATRA",
                                   "nombre": "Doctor Real",
+                                  "apellido": "Paz",
                                   "aceptaTerminos": true
                                 }
                                 """.formatted(emailPsi)))

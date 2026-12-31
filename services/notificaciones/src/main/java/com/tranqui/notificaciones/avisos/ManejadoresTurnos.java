@@ -132,8 +132,12 @@ public class ManejadoresTurnos {
             TurnoCanceladoData d = e.data();
             Contacto medico = avisos.contacto(d.profesionalId());
             Contacto paciente = avisos.contacto(d.pacienteId());
-            avisos.notificar(medico, "Turno cancelado", "El turno del " + d.fecha() + " a las " + d.horaInicio()
-                    + " hs con el paciente " + paciente.getNombre() + " ha sido cancelado.", "TURNO_CANCELADO");
+            String turno = "turno del " + d.fecha() + " a las " + d.horaInicio() + " hs con el paciente " + paciente.getNombre();
+            if ("PROFESIONAL".equals(d.canceladoPor())) {
+                avisos.notificar(medico, "Cancelaste un turno", "Cancelaste el " + turno + ".", "TURNO_CANCELADO_PROPIO");
+            } else {
+                avisos.notificar(medico, "Turno cancelado", "El " + turno + " ha sido cancelado.", "TURNO_CANCELADO");
+            }
             avisos.notificar(paciente, "Turno cancelado", "El turno del " + d.fecha() + " a las " + d.horaInicio()
                     + " hs con el profesional " + medico.getNombre() + " ha sido cancelado.", "TURNO_CANCELADO");
         });
@@ -179,6 +183,19 @@ public class ManejadoresTurnos {
     }
 
     // ---------------------------------------------------------------- turno reprogramado
+
+    @Bean
+    ManejadorEvento<TurnoReprogramadoData> notifTurnoReprogramadoPaciente(Avisos avisos) {
+        return ManejadorEvento.de("notif-turno-reprogramado-paciente", Topicos.TURNOS_TURNO_REPROGRAMADO_V1,
+                TurnoReprogramadoData.class, e -> {
+                    TurnoReprogramadoData d = e.data();
+                    Contacto medico = avisos.contacto(d.profesionalId());
+                    Contacto paciente = avisos.contacto(d.pacienteId());
+                    avisos.notificar(paciente, "Turno reprogramado", "Tu turno con el profesional " + medico.getNombre()
+                            + " ahora es el día " + d.fechaNueva() + " a las " + d.horaInicioNueva() + " hs.",
+                            "TURNO_REPROGRAMADO");
+                });
+    }
 
     @Bean
     ManejadorEvento<TurnoReprogramadoData> mailTurnoReprogramadoProfesional(Avisos avisos, ResendEmailService mails) {

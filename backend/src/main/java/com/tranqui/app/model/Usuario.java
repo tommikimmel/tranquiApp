@@ -403,6 +403,15 @@ public class Usuario {
         return cuentaEliminada != null && cuentaEliminada;
     }
 
+    /**
+     * Cuenta que creó una reserva y que nadie usó: sin contraseña, sin verificar y sin aceptar los términos. Las de
+     * Google tampoco tienen contraseña, pero están verificadas.
+     */
+    public boolean sinDuenio() {
+        return password == null && Boolean.FALSE.equals(emailVerificado) && terminosAceptadosEn == null
+                && rol == Rol.PACIENTE && !isCuentaEliminada();
+    }
+
     // Opt-out notification preferences — default true so nobody stops receiving notifications
     // just because this column got added. See AccountService.actualizarPreferenciasNotificacion
     // and the checks in ResendEmailService.

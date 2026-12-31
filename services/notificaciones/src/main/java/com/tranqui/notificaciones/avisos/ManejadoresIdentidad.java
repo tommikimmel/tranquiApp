@@ -9,6 +9,7 @@ import com.tranqui.eventos.data.SolicitudDatosData;
 import com.tranqui.eventos.data.TicketCreadoData;
 import com.tranqui.eventos.data.TicketMensajeRecibidoData;
 import com.tranqui.eventos.data.TicketRespondidoData;
+import com.tranqui.eventos.data.VerificacionResueltaData;
 import com.tranqui.notificaciones.contacto.Contacto;
 import com.tranqui.notificaciones.contacto.ContactoService;
 import com.tranqui.notificaciones.mail.ResendEmailService;
@@ -37,6 +38,17 @@ public class ManejadoresIdentidad {
                         avisos.mail(e, consumidor, () -> mails.enviarCodigoRecuperacion(d.email(), nombre, d.codigo()));
                     } else {
                         avisos.mail(e, consumidor, () -> mails.enviarCodigoVerificacion(d.email(), nombre, d.codigo()));
+                    }
+                });
+    }
+
+    @Bean
+    ManejadorEvento<VerificacionResueltaData> notifCuentaVerificada(Avisos avisos) {
+        return ManejadorEvento.de("notif-cuenta-verificada", Topicos.IDENTIDAD_PROFESIONAL_VERIFICACION_RESUELTA_V1,
+                VerificacionResueltaData.class, e -> {
+                    if ("VERIFICADO".equals(e.data().resultado())) {
+                        avisos.notificar(avisos.contacto(e.data().usuarioId()), "Cuenta verificada",
+                                "Verificamos tu matrícula. Tu cuenta ya está habilitada.", "CUENTA_VERIFICADA");
                     }
                 });
     }

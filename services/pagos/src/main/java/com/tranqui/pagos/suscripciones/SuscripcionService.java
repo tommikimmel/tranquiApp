@@ -4,6 +4,8 @@ import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.SuscripcionAvisoData;
 import com.tranqui.eventos.data.SuscripcionCambioEstadoV2Data;
 import com.tranqui.eventos.outbox.OutboxPublisher;
+import com.tranqui.pagos.datos.CheckoutsSuscripcion;
+import com.tranqui.pagos.datos.CheckoutsSuscripcion.Checkout;
 import com.tranqui.pagos.datos.EventosSuscripcion;
 import com.tranqui.pagos.datos.PagosSuscripcion;
 import com.tranqui.pagos.datos.Planes;
@@ -22,6 +24,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Period;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,18 +35,24 @@ import java.util.Optional;
  * Lógica de negocio de suscripciones, traducción fiel de SubscriptionService y PlanService del monolito
  * a JDBC sobre las clases de datos de S2a.
  *
- * <p>NOTA: A diferencia del monolito, en este servicio NO hay siembra de planes (@PostConstruct) ni migración
- * de 14 días de gracia al arrancar: los planes y las suscripciones iniciales provienen de la carga inicial
- * (CargaInicialSuscripciones) efectuada durante la ventana de mantenimiento del corte.
+ * <p>NOTA: A diferencia del monolito, en este servicio NO hay migración de 14 días de gracia al arrancar. Los planes
+ * los siembra la migración V4 y las suscripciones iniciales provienen de la carga inicial (CargaInicialSuscripciones).
  */
 @Service
 public class SuscripcionService {
 
     private static final Logger log = LoggerFactory.getLogger(SuscripcionService.class);
 
+    private static final int DIAS_GRACIA = 7;
+    private static final String CUENTA_ELIMINADA = "SUBSCRIPTION_CANCELLED_ACCOUNT_DELETED";
+    private static final String CAMBIO_EN_MP = "MP_PREAPPROVAL_STATUS_CHANGED";
+    private static final String DEBITO_PAUSADO = "Débito pausado en Mercado Pago. ";
+    private static final BigDecimal TOLERANCIA_REDONDEO = new BigDecimal("0.01");
+
     private final Suscripciones suscripciones;
     private final Planes planes;
     private final PagosSuscripcion pagosSuscripcion;
+    private final CheckoutsSuscripcion checkouts;
     private final EventosSuscripcion eventosSuscripcion;
     private final Suscriptores suscriptores;
     private final OutboxPublisher outboxPublisher;
@@ -55,6 +64,7 @@ public class SuscripcionService {
             Suscripciones suscripciones,
             Planes planes,
             PagosSuscripcion pagosSuscripcion,
+            CheckoutsSuscripcion checkouts,
             EventosSuscripcion eventosSuscripcion,
             Suscriptores suscriptores,
             OutboxPublisher outboxPublisher,
@@ -65,6 +75,7 @@ public class SuscripcionService {
         this.suscripciones = suscripciones;
         this.planes = planes;
         this.pagosSuscripcion = pagosSuscripcion;
+        this.checkouts = checkouts;
         this.eventosSuscripcion = eventosSuscripcion;
         this.suscriptores = suscriptores;
         this.outboxPublisher = outboxPublisher;
@@ -81,19 +92,12 @@ public class SuscripcionService {
         Suscriptores.Suscriptor profesional = suscriptores.porId(professionalId)
                 .orElseThrow(() -> new IllegalArgumentException("Profesional no encontrado"));
         Planes.Plan plan = planes.porId(planId)
-                .orElseThrow(() -> new IllegalArgumentException("Plan no encontrado"));
+                .orElseThrow(() -> new IllegalArgumentException("Plan no encontrado (planId): " + planId));
 
-        Suscripciones.Suscripcion sub = suscripciones.porProfesionalId(professionalId)
-                .orElseGet(() -> {
-                    LocalDateTime now = LocalDateTime.now();
-                    Suscripciones.Suscripcion nueva = new Suscripciones.Suscripcion(
-                            null, 0, professionalId, plan.id(), "PENDING_VERIFICATION", 1,
-                            "MANUAL_TRANSFER", null, plan.priceArs(), "monthly", null, null,
-                            null, null, false, null, false, now, now
-                    );
-                    Long id = suscripciones.insertarNuevo(nueva);
-                    return suscripciones.porId(id).orElseThrow();
-                });
+        if (Boolean.FALSE.equals(plan.isActive())) {
+            throw new IllegalArgumentException("El plan elegido (planId) no está disponible");
+        }
+        exigirQuePuedaRecetar(profesional, plan);
 
         String billingCycle = "annual".equalsIgnoreCase(billingCycleInput) ? "annual" : "monthly";
         if ("annual".equals(billingCycle) && plan.priceArsAnual() == null) {
@@ -101,27 +105,22 @@ public class SuscripcionService {
         }
         BigDecimal montoElegido = "annual".equals(billingCycle) ? plan.priceArsAnual() : plan.priceArs();
 
-        if (sub.mpPreapprovalId() != null && !sub.mpPreapprovalId().isBlank()) {
-            try {
-                log.info("Cancelando preapproval previo {} en Mercado Pago para profesional {}", sub.mpPreapprovalId(), professionalId);
-                mercadoPagoAdminApi.cancelarPreapproval(sub.mpPreapprovalId());
-            } catch (Exception e) {
-                log.warn("No se pudo cancelar el preapproval previo {} en Mercado Pago: {}", sub.mpPreapprovalId(), e.getMessage());
-            }
+        Suscripciones.Suscripcion sub = suscripcionBloqueada(professionalId, plan);
+        if (matriculaRechazada(sub)) {
+            throw new IllegalStateException("Tu matrícula fue rechazada: vas a poder contratar un plan cuando se apruebe. Escribinos a soporte para revisarla.");
         }
 
         try {
             MercadoPagoAdminApi.PreapprovalMp preapproval = mercadoPagoAdminApi.crearPreapproval(
                     profesional.email(), plan.name(), montoElegido, "annual".equals(billingCycle), sub.id()
             );
+            cancelarSiNoSeGuarda(preapproval.id());
 
-            Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
-                    sub.id(), sub.version(), sub.professionalId(), plan.id(), sub.status(), sub.seats(),
-                    "MERCADOPAGO", preapproval.id(), montoElegido, billingCycle, sub.nextBillingDate(),
-                    sub.currentPeriodStart(), sub.currentPeriodEnd(), sub.graceUntil(), sub.cancelAtPeriodEnd(),
-                    sub.cancelledAt(), sub.renewalReminderSent(), sub.createdAt(), LocalDateTime.now()
-            );
-            suscripciones.actualizar(actualizada);
+            // El plan, ciclo y monto quedan en el checkout: la suscripción no cambia hasta que se acredite el pago.
+            checkouts.registrar(new Checkout(preapproval.id(), sub.id(), plan.id(), billingCycle, montoElegido,
+                    CheckoutsSuscripcion.PENDIENTE, false));
+            checkouts.cancelarPendientesSalvo(sub.id(), preapproval.id());
+            cancelarReemplazadosTrasCommit(sub.id());
 
             logEvent(sub.id(), "MP_CHECKOUT_CREATED", null, null, "professional", String.valueOf(professionalId),
                     "Preapproval creado: " + preapproval.id() + " para plan " + plan.code() + " (" + billingCycle + ")");
@@ -142,6 +141,92 @@ public class SuscripcionService {
             log.error("Error creando checkout de Mercado Pago para profesional {}: {}", professionalId, e.getMessage(), e);
             throw new IllegalStateException("No se pudo iniciar el pago con Mercado Pago. Intentá de nuevo en unos minutos.", e);
         }
+    }
+
+    private void exigirQuePuedaRecetar(Suscriptores.Suscriptor profesional, Planes.Plan plan) {
+        if (Boolean.TRUE.equals(plan.requiresPrescriber()) && !esPsiquiatraOMedico(profesional)) {
+            throw new IllegalStateException("El plan " + plan.name() + " es solo para profesionales que pueden recetar.");
+        }
+    }
+
+    /** La suscripción del profesional (la crea si no tiene), tomada hasta el fin de la transacción. */
+    private Suscripciones.Suscripcion suscripcionBloqueada(Long professionalId, Planes.Plan plan) {
+        if (suscripciones.porProfesionalId(professionalId).isEmpty()) {
+            LocalDateTime now = LocalDateTime.now();
+            suscripciones.crearSiNoExiste(new Suscripciones.Suscripcion(
+                    null, 0, professionalId, plan.id(), "PENDING_VERIFICATION", 1,
+                    "MANUAL_TRANSFER", null, plan.priceArs(), "monthly", null, null,
+                    null, null, false, null, false, now, now
+            ));
+        }
+        Long id = suscripciones.porProfesionalId(professionalId).orElseThrow().id();
+        suscripciones.bloquear(id);
+        return suscripciones.porId(id).orElseThrow();
+    }
+
+    /** Si el checkout no llega a guardarse, el preapproval recién creado no puede quedar cobrable. */
+    private void cancelarSiNoSeGuarda(String preapprovalId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int estado) {
+                if (estado != STATUS_COMMITTED) {
+                    cancelarEnMercadoPago(preapprovalId);
+                }
+            }
+        });
+    }
+
+    private void cancelarReemplazadosTrasCommit(Long subscriptionId) {
+        trasCommit(() -> {
+            try {
+                checkouts.porCancelar(subscriptionId).forEach(this::cancelarEnMercadoPago);
+            } catch (RuntimeException e) {
+                log.warn("Quedan preapprovals por cancelar de la suscripción {}; los reintenta la reconciliación: {}",
+                        subscriptionId, e.getMessage());
+            }
+        });
+    }
+
+    /** Reintenta los preapprovals reemplazados que no se pudieron cancelar en su momento. */
+    public void cancelarCheckoutsReemplazados() {
+        checkouts.porCancelar(null).forEach(this::cancelarEnMercadoPago);
+    }
+
+    private void cancelarEnMercadoPago(String preapprovalId) {
+        try {
+            try {
+                mercadoPagoAdminApi.cancelarPreapproval(preapprovalId);
+            } catch (Exception e) {
+                // Cancelar uno ya cancelado también da error.
+                MercadoPagoAdminApi.PreapprovalMp actual = mercadoPagoAdminApi.obtenerPreapproval(preapprovalId);
+                if (actual == null || !"cancelled".equalsIgnoreCase(actual.status())) {
+                    throw e;
+                }
+            }
+            checkouts.marcarCancelado(preapprovalId);
+        } catch (Exception e) {
+            log.warn("No se pudo cancelar el preapproval {} en Mercado Pago: {}", preapprovalId, e.getMessage());
+        }
+    }
+
+    /**
+     * El período en curso está pago. Fuera de ACTIVE no alcanza con la fecha: hay suscripciones con un vencimiento
+     * que adelantó un cobro rechazado.
+     */
+    private boolean periodoPago(Suscripciones.Suscripcion sub, LocalDateTime now) {
+        return sub.currentPeriodEnd() != null && sub.currentPeriodEnd().isAfter(now)
+                && ("ACTIVE".equals(sub.status()) || pagosSuscripcion.cubre(sub.id(), now));
+    }
+
+    /** El vencimiento que queda al cancelar: el del período, o ahora si no se pagó. Repetir la cancelación no lo cambia. */
+    public LocalDateTime vencimientoAlCancelar(Suscripciones.Suscripcion sub) {
+        LocalDateTime now = LocalDateTime.now();
+        boolean impago = sub.currentPeriodEnd() != null && sub.currentPeriodEnd().isAfter(now)
+                && !"CANCELLED".equals(sub.status()) && !periodoPago(sub, now);
+        return impago ? now : sub.currentPeriodEnd();
     }
 
     /**
@@ -182,7 +267,7 @@ public class SuscripcionService {
 
     private boolean esPsiquiatraOMedico(Suscriptores.Suscriptor usuario) {
         String profession = usuario.profession();
-        return profession == null || profession.isBlank() || !"psicologo".equalsIgnoreCase(profession.trim());
+        return profession == null || profession.isBlank() || !"psicologo".equals(profession.trim().toLowerCase().replace('ó', 'o'));
     }
 
     /**
@@ -215,6 +300,8 @@ public class SuscripcionService {
     public Suscripciones.Suscripcion cancelarSuscripcionPorProfesional(Long professionalId) {
         Suscripciones.Suscripcion sub = suscripciones.porProfesionalId(professionalId)
                 .orElseThrow(() -> new IllegalArgumentException("Suscripción no encontrada para el profesional: " + professionalId));
+        suscripciones.bloquear(sub.id());
+        sub = suscripciones.porId(sub.id()).orElseThrow();
 
         if (Boolean.TRUE.equals(sub.cancelAtPeriodEnd())) {
             return sub;
@@ -222,11 +309,12 @@ public class SuscripcionService {
 
         LocalDateTime now = LocalDateTime.now();
 
-        if (sub.mpPreapprovalId() != null && !sub.mpPreapprovalId().isBlank()
-                && "MERCADOPAGO".equalsIgnoreCase(sub.billingSource())) {
+        // También si el último pago fue manual: el débito automático sigue vivo hasta que se cancela.
+        if (sub.mpPreapprovalId() != null && !sub.mpPreapprovalId().isBlank()) {
             try {
                 log.info("Cancelando suscripción en Mercado Pago (preapproval: {}) para profesional {}", sub.mpPreapprovalId(), professionalId);
                 mercadoPagoAdminApi.cancelarPreapproval(sub.mpPreapprovalId());
+                checkouts.marcarCancelado(sub.mpPreapprovalId());
             } catch (com.mercadopago.exceptions.MPApiException e) {
                 String detalle = e.getApiResponse() != null ? e.getApiResponse().getContent() : e.getMessage();
                 log.error("Error de la API de Mercado Pago cancelando preapproval {} para profesional {} (status {}): {}",
@@ -242,14 +330,16 @@ public class SuscripcionService {
             }
         }
 
+        reemplazarPendientes(sub);
+
         String estadoPrevio = sub.status();
-        boolean periodoVigente = sub.currentPeriodEnd() != null && sub.currentPeriodEnd().isAfter(now);
-        String nuevoEstado = periodoVigente ? "ACTIVE" : "CANCELLED";
+        boolean rechazada = "REJECTED".equals(estadoPrevio);
+        String nuevoEstado = rechazada ? "REJECTED" : periodoPago(sub, now) ? "ACTIVE" : "CANCELLED";
 
         Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
                 sub.id(), sub.version(), sub.professionalId(), sub.planId(), nuevoEstado, sub.seats(),
                 sub.billingSource(), sub.mpPreapprovalId(), sub.amountArs(), sub.billingCycle(),
-                sub.nextBillingDate(), sub.currentPeriodStart(), sub.currentPeriodEnd(), sub.graceUntil(),
+                sub.nextBillingDate(), sub.currentPeriodStart(), vencimientoAlCancelar(sub), sub.graceUntil(),
                 true, now, sub.renewalReminderSent(), sub.createdAt(), now
         );
         suscripciones.actualizar(actualizada);
@@ -260,11 +350,75 @@ public class SuscripcionService {
                 "PROFESSIONAL", String.valueOf(professionalId),
                 "Renovación cancelada por el profesional. Acceso habilitado hasta: " + sub.currentPeriodEnd());
 
-        String nombrePlan = planes.porId(sub.planId()).map(Planes.Plan::name).orElse("Profesional");
-        avisoSuscripcionPublisher.publicar(sub, nombrePlan, SuscripcionAvisoData.CANCELACION_CONFIRMADA, null,
-                sub.currentPeriodEnd(), null, null, null, null);
+        // Ese mail promete acceso hasta el fin del período, y con la matrícula rechazada no lo hay.
+        if (!rechazada) {
+            avisoSuscripcionPublisher.publicar(sub, nombrePlan(sub), SuscripcionAvisoData.CANCELACION_CONFIRMADA, null,
+                    sub.currentPeriodEnd(), null, null, null, null);
+        }
 
         return sub;
+    }
+
+    /** Al cancelar la suscripción, los checkouts que quedaron sin pagar tampoco pueden seguir cobrables. */
+    @Transactional
+    public void reemplazarPendientes(Suscripciones.Suscripcion sub) {
+        checkouts.reemplazarSalvo(sub.id(), sub.mpPreapprovalId() != null ? sub.mpPreapprovalId() : "");
+        cancelarReemplazadosTrasCommit(sub.id());
+    }
+
+    /**
+     * Corta el débito vigente y los checkouts pendientes. Si Mercado Pago no responde, los reintenta la reconciliación.
+     * Quien llama tiene tomada la suscripción y le saca el preapproval: así el aviso de su cancelación no la cambia.
+     */
+    @Transactional
+    public void cortarDebitos(Suscripciones.Suscripcion sub) {
+        if (sub.mpPreapprovalId() != null && !sub.mpPreapprovalId().isBlank()) {
+            checkouts.registrar(condicionesVigentes(sub));
+        }
+        checkouts.reemplazarSalvo(sub.id(), "");
+        cancelarReemplazadosTrasCommit(sub.id());
+    }
+
+    /** Cuenta eliminada: no se cobra más. */
+    @Transactional
+    public void cancelarPorCuentaEliminada(Long professionalId) {
+        Suscripciones.Suscripcion sub = suscripciones.porProfesionalId(professionalId).orElse(null);
+        if (sub == null) return;
+        suscripciones.bloquear(sub.id());
+        sub = suscripciones.porId(sub.id()).orElseThrow();
+        cortarDebitos(sub);
+
+        LocalDateTime now = LocalDateTime.now();
+        suscripciones.actualizar(new Suscripciones.Suscripcion(
+                sub.id(), sub.version(), sub.professionalId(), sub.planId(), "CANCELLED", sub.seats(),
+                sub.billingSource(), null, sub.amountArs(), sub.billingCycle(),
+                sub.nextBillingDate(), sub.currentPeriodStart(), sub.currentPeriodEnd(), sub.graceUntil(),
+                true, now, sub.renewalReminderSent(), sub.createdAt(), now
+        ));
+        logEvent(sub.id(), CUENTA_ELIMINADA, sub.status(), "CANCELLED", "SYSTEM", String.valueOf(professionalId),
+                "Suscripción cancelada porque se eliminó la cuenta.");
+    }
+
+    private boolean cuentaEliminada(Long subscriptionId) {
+        return eventosSuscripcion.porSuscripcionId(subscriptionId).stream().anyMatch(e -> CUENTA_ELIMINADA.equals(e.eventType()));
+    }
+
+    /** La última resolución fue un rechazo. Si la copia de identidad la da por verificada, se aprobó después. */
+    private boolean matriculaRechazada(Suscripciones.Suscripcion sub) {
+        if (suscriptores.porId(sub.professionalId()).filter(s -> Boolean.TRUE.equals(s.verificadoAdmin())).isPresent()) {
+            return false;
+        }
+        return "REJECTED".equals(sub.status()) || eventosSuscripcion.porSuscripcionId(sub.id()).stream()
+                .map(EventosSuscripcion.Evento::eventType)
+                .filter(t -> "PROFESSIONAL_REJECTED".equals(t) || "PROFESSIONAL_VERIFIED".equals(t))
+                .findFirst().filter("PROFESSIONAL_REJECTED"::equals).isPresent();
+    }
+
+    /** El último aviso de Mercado Pago sobre el débito vigente fue una pausa. */
+    public boolean debitoPausado(Suscripciones.Suscripcion sub) {
+        return eventosSuscripcion.porSuscripcionId(sub.id()).stream()
+                .filter(e -> CAMBIO_EN_MP.equals(e.eventType()) && Objects.equals(e.actorId(), sub.mpPreapprovalId()))
+                .findFirst().filter(e -> e.payloadJson() != null && e.payloadJson().startsWith(DEBITO_PAUSADO)).isPresent();
     }
 
     /**
@@ -299,34 +453,55 @@ public class SuscripcionService {
         Planes.Plan plan = planes.porId(planId)
                 .orElseThrow(() -> new IllegalArgumentException("Plan no encontrado: " + planId));
 
+        exigirQuePuedaRecetar(prof, plan);
+
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime start = periodStart != null ? periodStart : now;
-        LocalDateTime end = periodEnd != null ? periodEnd : now.plusMonths(1);
-        LocalDateTime grace = end.plusDays(7);
+        LocalDateTime end = periodEnd != null ? periodEnd : start.plusMonths(1);
+        if (!end.isAfter(start)) {
+            throw new IllegalArgumentException("El fin del período (periodEnd) tiene que ser posterior al inicio (periodStart)");
+        }
+
+        Suscripciones.Suscripcion sub = suscripcionBloqueada(prof.id(), plan);
+        existente = pagosSuscripcion.porClaveIdempotencia(idempotencyKey);
+        if (existente.isPresent()) {
+            return existente.get();
+        }
+
+        LocalDateTime inicioActual = start;
+        if (periodoPago(sub, now) && sub.currentPeriodEnd().isAfter(start)) {
+            // Renovar suma: el mismo lapso que cargó el admin, a continuación del período vigente.
+            Period lapso = Period.between(start.toLocalDate(), end.toLocalDate());
+            start = sub.currentPeriodEnd();
+            end = start.plus(lapso);
+            inicioActual = sub.currentPeriodStart() != null ? sub.currentPeriodStart() : now;
+        }
+        LocalDateTime grace = end.plusDays(DIAS_GRACIA);
 
         String source = method != null && !method.isBlank() ? method.toUpperCase() : "MANUAL_TRANSFER";
 
-        Suscripciones.Suscripcion sub = suscripciones.porProfesionalId(prof.id()).orElse(null);
-        String estadoPrevioPagoManual = sub != null ? sub.status() : null;
+        String estadoPrevioPagoManual = sub.status();
 
-        if (sub == null) {
-            Suscripciones.Suscripcion nueva = new Suscripciones.Suscripcion(
-                    null, 0, prof.id(), plan.id(), "ACTIVE", 1, source, null,
-                    amountArs != null ? amountArs : plan.priceArs(), "monthly", end,
-                    start, end, grace, false, null, false, now, now
-            );
-            Long id = suscripciones.insertarNuevo(nueva);
-            sub = suscripciones.porId(id).orElseThrow();
-        } else {
-            Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
-                    sub.id(), sub.version(), sub.professionalId(), plan.id(), "ACTIVE",
-                    sub.seats() != null ? sub.seats() : 1, source, sub.mpPreapprovalId(),
-                    amountArs != null ? amountArs : plan.priceArs(), sub.billingCycle(),
-                    end, start, end, grace, false, null, false, sub.createdAt(), now
-            );
-            suscripciones.actualizar(actualizada);
-            sub = suscripciones.porId(sub.id()).orElse(actualizada);
+        String preapproval = sub.mpPreapprovalId();
+        if (preapproval != null && !preapproval.isBlank()) {
+            // El monto del pago manual no es el del débito automático: se guardan sus condiciones antes de pisarlas.
+            checkouts.registrar(condicionesVigentes(sub));
+            if (!plan.id().equals(condicionesVigentes(sub).planId())) {
+                // Cambió de plan: el débito del plan anterior no puede seguir.
+                checkouts.reemplazar(preapproval);
+                cancelarReemplazadosTrasCommit(sub.id());
+                preapproval = null;
+            }
         }
+
+        Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
+                sub.id(), sub.version(), sub.professionalId(), plan.id(), "ACTIVE",
+                sub.seats() != null ? sub.seats() : 1, source, preapproval,
+                amountArs != null ? amountArs : plan.priceArs(), sub.billingCycle(),
+                end, inicioActual, end, grace, false, null, false, sub.createdAt(), now
+        );
+        suscripciones.actualizar(actualizada);
+        sub = suscripciones.porId(sub.id()).orElse(actualizada);
 
         PagosSuscripcion.PagoSuscripcion pago = new PagosSuscripcion.PagoSuscripcion(
                 null, sub.id(), prof.id(), null, idempotencyKey, source, "APPROVED",
@@ -358,14 +533,18 @@ public class SuscripcionService {
      * Emite la factura electrónica tras el commit de la transacción actual.
      */
     public void emitirFacturaTrasCommit(Long paymentId, String contexto) {
+        trasCommit(() -> facturacionSuscripciones.emitirFactura(paymentId, contexto));
+    }
+
+    private static void trasCommit(Runnable tarea) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            facturacionSuscripciones.emitirFactura(paymentId, contexto);
+            tarea.run();
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                facturacionSuscripciones.emitirFactura(paymentId, contexto);
+                tarea.run();
             }
         });
     }
@@ -380,18 +559,16 @@ public class SuscripcionService {
             BigDecimal amount,
             String status
     ) {
-        Optional<PagosSuscripcion.PagoSuscripcion> existente = pagosSuscripcion.porMpPaymentId(mpPaymentId);
-        if (existente.isPresent()) {
-            return existente.get();
-        }
-
-        Suscripciones.Suscripcion sub = suscripciones.porMpPreapprovalId(mpPreapprovalId).orElse(null);
+        Suscripciones.Suscripcion sub = checkouts.porPreapprovalId(mpPreapprovalId)
+                .flatMap(c -> suscripciones.porId(c.subscriptionId()))
+                .or(() -> suscripciones.porMpPreapprovalId(mpPreapprovalId))
+                .orElse(null);
         if (sub == null) {
             log.warn("Webhook Mercado Pago recibido para preapproval desconocido: {}", mpPreapprovalId);
-            return null;
+            return pagosSuscripcion.porMpPaymentId(mpPaymentId).orElse(null);
         }
 
-        return activarPagoSuscripcion(sub, mpPaymentId, amount, status);
+        return registrarPagoMp(sub.id(), mpPreapprovalId, mpPaymentId, amount, status);
     }
 
     /**
@@ -404,6 +581,17 @@ public class SuscripcionService {
             BigDecimal amount,
             String status
     ) {
+        return processMercadoPagoPaymentByExternalReference(externalReference, mpPaymentId, amount, status, null);
+    }
+
+    @Transactional
+    public PagosSuscripcion.PagoSuscripcion processMercadoPagoPaymentByExternalReference(
+            String externalReference,
+            String mpPaymentId,
+            BigDecimal amount,
+            String status,
+            String mpPreapprovalId
+    ) {
         if (externalReference == null || !externalReference.startsWith("sub-")) {
             return null;
         }
@@ -415,64 +603,227 @@ public class SuscripcionService {
             return null;
         }
 
-        Optional<PagosSuscripcion.PagoSuscripcion> existente = pagosSuscripcion.porMpPaymentId(mpPaymentId);
-        if (existente.isPresent()) {
-            return existente.get();
-        }
-
-        Suscripciones.Suscripcion sub = suscripciones.porId(subscriptionId).orElse(null);
-        if (sub == null) {
+        if (suscripciones.porId(subscriptionId).isEmpty()) {
             log.warn("Webhook de pago de Mercado Pago recibido para suscripción desconocida: {}", subscriptionId);
-            return null;
+            return pagosSuscripcion.porMpPaymentId(mpPaymentId).orElse(null);
         }
 
-        return activarPagoSuscripcion(sub, mpPaymentId, amount, status);
+        return registrarPagoMp(subscriptionId, mpPreapprovalId, mpPaymentId, amount, status);
     }
 
-    private PagosSuscripcion.PagoSuscripcion activarPagoSuscripcion(Suscripciones.Suscripcion sub, String mpPaymentId, BigDecimal amount, String status) {
+    /** Lo que se sabe del pago: un estado intermedio (o uno que no se conoce) no es ni un cobro ni un rechazo. */
+    private static String resultadoDe(String status) {
+        return switch (status != null ? status.toLowerCase() : "") {
+            case "approved" -> "APPROVED";
+            case "rejected", "cancelled", "refunded", "charged_back" -> "REJECTED";
+            default -> "PENDING";
+        };
+    }
+
+    /** Un pago solo avanza: de pendiente a rechazado o aprobado, y de rechazado a aprobado. */
+    private static boolean avanza(String anterior, String nuevo) {
+        return ("PENDING".equals(anterior) && !"PENDING".equals(nuevo))
+                || ("REJECTED".equals(anterior) && "APPROVED".equals(nuevo));
+    }
+
+    /** Las condiciones con las que se está cobrando hoy la suscripción. */
+    private Checkout condicionesVigentes(Suscripciones.Suscripcion sub) {
+        return Optional.ofNullable(sub.mpPreapprovalId()).flatMap(checkouts::porPreapprovalId).orElseGet(() -> {
+            // Sin registro (anterior a la tabla de checkouts). Un pago manual pudo pisar el monto: vale el precio del plan.
+            BigDecimal monto = "MERCADOPAGO".equalsIgnoreCase(sub.billingSource()) ? sub.amountArs()
+                    : planes.porId(sub.planId())
+                            .map(p -> "annual".equalsIgnoreCase(sub.billingCycle()) ? p.priceArsAnual() : p.priceArs())
+                            .orElse(sub.amountArs());
+            return new Checkout(sub.mpPreapprovalId(), sub.id(), sub.planId(), sub.billingCycle(), monto,
+                    CheckoutsSuscripcion.ACREDITADO, false);
+        });
+    }
+
+    /** A qué checkout corresponde el pago; si Mercado Pago no lo dice, por el monto entre los que están sin acreditar. */
+    private Checkout checkoutDe(Suscripciones.Suscripcion sub, String mpPreapprovalId, BigDecimal amount) {
+        Checkout vigente = condicionesVigentes(sub);
+        if (mpPreapprovalId != null && !mpPreapprovalId.isBlank()) {
+            if (mpPreapprovalId.equals(vigente.preapprovalId())) {
+                return vigente;
+            }
+            Optional<Checkout> registrado = checkouts.porPreapprovalId(mpPreapprovalId)
+                    .filter(c -> c.subscriptionId().equals(sub.id()));
+            if (registrado.isPresent()) {
+                return registrado.get();
+            }
+        }
+        List<Checkout> pendientes = checkouts.pendientes(sub.id());
+        if (amount != null) {
+            for (Checkout c : pendientes) {
+                if (amount.compareTo(c.amountArs()) == 0) return c;
+            }
+            if (vigente.amountArs() != null && amount.compareTo(vigente.amountArs()) == 0) return vigente;
+        }
+        return pendientes.isEmpty() ? vigente : pendientes.get(0);
+    }
+
+    private PagosSuscripcion.PagoSuscripcion registrarPagoMp(Long subscriptionId, String mpPreapprovalId, String mpPaymentId,
+                                                             BigDecimal amount, String status) {
+        // De a uno por suscripción: el mismo aviso repetido a la vez encuentra el pago ya registrado.
+        suscripciones.bloquear(subscriptionId);
+        Suscripciones.Suscripcion sub = suscripciones.porId(subscriptionId).orElseThrow();
+        String resultado = resultadoDe(status);
+        PagosSuscripcion.PagoSuscripcion previo = pagosSuscripcion.porMpPaymentId(mpPaymentId).orElse(null);
+        if (previo != null && !avanza(previo.status(), resultado)) {
+            return previo;
+        }
+
+        Checkout checkout = checkoutDe(sub, mpPreapprovalId, amount);
+        boolean reemplazado = CheckoutsSuscripcion.REEMPLAZADO.equals(checkout.estado());
+        // Un cobro tardío de un checkout que ya se reemplazó se mide contra la suscripción actual y no la cambia de plan.
+        Checkout condiciones = reemplazado ? condicionesVigentes(sub) : checkout;
+        BigDecimal monto = amount != null ? amount : condiciones.amountArs();
+        String detalle = "Estado: " + status + ", Monto: " + monto;
+
+        if ("APPROVED".equals(resultado) && condiciones.amountArs() != null
+                && condiciones.amountArs().subtract(monto).compareTo(TOLERANCIA_REDONDEO) > 0) {
+            PagosSuscripcion.PagoSuscripcion pago = guardarPagoMp(previo, sub, mpPaymentId, "UNDERPAID", monto, null, null);
+            logEvent(sub.id(), "MP_SUBSCRIPTION_PAYMENT", "MP_WEBHOOK", mpPaymentId,
+                    detalle + ". Menor al esperado (" + condiciones.amountArs() + "): no activa.");
+            avisoSuscripcionPublisher.alertarAdministradores("pago-suscripcion-" + pago.id(), "Pago de suscripción menor al esperado",
+                    "El pago " + mpPaymentId + " de la suscripción #" + sub.id() + " fue de $ " + monto + " y se esperaban $ "
+                            + condiciones.amountArs() + ". No se activó ni se extendió el período: hay que revisarlo.");
+            return pago;
+        }
+        if ("APPROVED".equals(resultado) && cuentaEliminada(sub.id())) {
+            return pagoSinAplicar(previo, sub, mpPaymentId, monto, detalle, "Pago de una cuenta eliminada", "se eliminó la cuenta");
+        }
+        // Un checkout reemplazado de una suscripción VERIFIED es uno que cortó el rechazo, aunque después se haya aprobado.
+        if ("APPROVED".equals(resultado) && (matriculaRechazada(sub) || (reemplazado && "VERIFIED".equals(sub.status())))) {
+            return pagoSinAplicar(previo, sub, mpPaymentId, monto, detalle, "Pago de una matrícula rechazada", "se rechazó la matrícula");
+        }
+        if ("PENDING".equals(resultado)) {
+            logEvent(sub.id(), "MP_SUBSCRIPTION_PAYMENT", "MP_WEBHOOK", mpPaymentId, detalle);
+            return guardarPagoMp(previo, sub, mpPaymentId, resultado, monto, null, null);
+        }
+        if ("REJECTED".equals(resultado)) {
+            PagosSuscripcion.PagoSuscripcion pago = guardarPagoMp(previo, sub, mpPaymentId, resultado, monto, null, null);
+            registrarRechazo(sub, checkout, pago, detalle);
+            return pago;
+        }
+
         LocalDateTime now = LocalDateTime.now();
-        int meses = "annual".equalsIgnoreCase(sub.billingCycle()) ? 12 : 1;
-        LocalDateTime nextEnd = now.plusMonths(meses);
+        boolean vigente = periodoPago(sub, now);
+        LocalDateTime inicio = vigente ? sub.currentPeriodEnd() : now;
+        int meses = "annual".equalsIgnoreCase(condiciones.billingCycle()) ? 12 : 1;
+        LocalDateTime fin = inicio.plusMonths(meses);
+        PagosSuscripcion.PagoSuscripcion pago = guardarPagoMp(previo, sub, mpPaymentId, resultado, monto, inicio, fin);
 
-        String estadoPrevioPagoMp = sub.status();
-        String estadoNuevoPagoMp = "approved".equalsIgnoreCase(status) ? "ACTIVE" : "PAST_DUE";
+        boolean nuevo = CheckoutsSuscripcion.PENDIENTE.equals(checkout.estado());
+        if (nuevo) {
+            if (sub.mpPreapprovalId() != null && !sub.mpPreapprovalId().isBlank()) {
+                checkouts.registrar(condicionesVigentes(sub));
+            }
+            checkouts.acreditar(checkout.preapprovalId());
+            checkouts.reemplazarSalvo(sub.id(), checkout.preapprovalId());
+            cancelarReemplazadosTrasCommit(sub.id());
+        }
 
+        String estadoPrevio = sub.status();
+        // Una suscripción nueva vuelve a renovar; un débito que ya estaba en curso no deshace la cancelación.
         Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
-                sub.id(), sub.version(), sub.professionalId(), sub.planId(), estadoNuevoPagoMp,
-                sub.seats() != null ? sub.seats() : 1, sub.billingSource(), sub.mpPreapprovalId(),
-                sub.amountArs(), sub.billingCycle(), nextEnd, now, nextEnd, nextEnd.plusDays(7),
-                sub.cancelAtPeriodEnd(), sub.cancelledAt(), false, sub.createdAt(), now
+                sub.id(), sub.version(), sub.professionalId(),
+                reemplazado ? sub.planId() : condiciones.planId(), "ACTIVE",
+                sub.seats() != null ? sub.seats() : 1,
+                reemplazado ? sub.billingSource() : "MERCADOPAGO",
+                reemplazado ? sub.mpPreapprovalId() : condiciones.preapprovalId(),
+                reemplazado ? sub.amountArs() : condiciones.amountArs(),
+                reemplazado ? sub.billingCycle() : condiciones.billingCycle(),
+                // Mercado Pago debita a un ciclo de este cobro, aunque el período pago llegue más lejos.
+                now.plusMonths(meses),
+                vigente && sub.currentPeriodStart() != null ? sub.currentPeriodStart() : now,
+                fin, fin.plusDays(DIAS_GRACIA),
+                nuevo ? checkout.cancelado() : sub.cancelAtPeriodEnd(),
+                nuevo && !checkout.cancelado() ? null : sub.cancelledAt(),
+                false, sub.createdAt(), now
         );
         suscripciones.actualizar(actualizada);
         sub = suscripciones.porId(sub.id()).orElse(actualizada);
 
-        String idemKey = "MP-" + mpPaymentId;
-        BigDecimal montoFinal = amount != null ? amount : sub.amountArs();
-        PagosSuscripcion.PagoSuscripcion pago = new PagosSuscripcion.PagoSuscripcion(
-                null, sub.id(), sub.professionalId(), mpPaymentId, idemKey, "MERCADOPAGO",
-                "approved".equalsIgnoreCase(status) ? "APPROVED" : "REJECTED",
-                montoFinal, now, now, nextEnd, null, null, "MP ID " + mpPaymentId, null, now
-        );
-        Long pagoId = pagosSuscripcion.insertarNuevo(pago);
-        pago = pagosSuscripcion.porId(pagoId).orElseThrow();
-
-        logEvent(sub.id(), "MP_SUBSCRIPTION_PAYMENT",
-                estadoPrevioPagoMp, estadoNuevoPagoMp,
-                "MP_WEBHOOK", mpPaymentId,
-                "Estado: " + status + ", Monto: " + pago.amountArs());
-
-        String nombrePlan = planes.porId(sub.planId()).map(Planes.Plan::name).orElse("Profesional");
-
-        if ("APPROVED".equalsIgnoreCase(pago.status())) {
-            emitirFacturaTrasCommit(pago.id(), "pago MP");
-            avisoSuscripcionPublisher.publicar(sub, nombrePlan, SuscripcionAvisoData.PAGO_CONFIRMADO, pago.amountArs(),
-                    sub.currentPeriodStart(), sub.currentPeriodEnd(), null, pago.receiptReference(), null);
-        } else {
-            avisoSuscripcionPublisher.publicar(sub, nombrePlan, SuscripcionAvisoData.PAGO_FALLIDO, pago.amountArs(),
-                    sub.graceUntil(), null, null, null, null);
+        logEvent(sub.id(), "MP_SUBSCRIPTION_PAYMENT", estadoPrevio, "ACTIVE", "MP_WEBHOOK", mpPaymentId, detalle);
+        if (reemplazado) {
+            avisoSuscripcionPublisher.alertarAdministradores("pago-suscripcion-" + pago.id(), "Cobro de una suscripción reemplazada",
+                    "El pago " + mpPaymentId + " ($ " + monto + ") de la suscripción #" + sub.id() + " entró por un checkout que ya "
+                            + "se había reemplazado. Se sumó al período actual sin cambiar el plan: revisá si corresponde devolverlo.");
         }
-
+        emitirFacturaTrasCommit(pago.id(), "pago MP");
+        avisoSuscripcionPublisher.publicar(sub, nombrePlan(sub), SuscripcionAvisoData.PAGO_CONFIRMADO, pago.amountArs(),
+                inicio, fin, null, pago.receiptReference(), null);
         return pago;
+    }
+
+    private PagosSuscripcion.PagoSuscripcion pagoSinAplicar(PagosSuscripcion.PagoSuscripcion previo, Suscripciones.Suscripcion sub,
+                                                            String mpPaymentId, BigDecimal monto, String detalle,
+                                                            String titulo, String motivo) {
+        PagosSuscripcion.PagoSuscripcion pago = guardarPagoMp(previo, sub, mpPaymentId, "UNAPPLIED", monto, null, null);
+        logEvent(sub.id(), "MP_SUBSCRIPTION_PAYMENT", "MP_WEBHOOK", mpPaymentId, detalle + ". Entró después de que " + motivo + ": no activa.");
+        avisoSuscripcionPublisher.alertarAdministradores("pago-suscripcion-" + pago.id(), titulo,
+                "El pago " + mpPaymentId + " ($ " + monto + ") de la suscripción #" + sub.id() + " entró después de que " + motivo
+                        + ". No se activó: hay que devolverlo.");
+        return pago;
+    }
+
+    private PagosSuscripcion.PagoSuscripcion guardarPagoMp(PagosSuscripcion.PagoSuscripcion previo, Suscripciones.Suscripcion sub,
+                                                           String mpPaymentId, String estado, BigDecimal monto,
+                                                           LocalDateTime inicio, LocalDateTime fin) {
+        LocalDateTime now = LocalDateTime.now();
+        Long id;
+        if (previo != null) {
+            id = previo.id();
+            pagosSuscripcion.actualizarResultado(id, estado, monto, now, inicio, fin);
+        } else {
+            id = pagosSuscripcion.insertarNuevo(new PagosSuscripcion.PagoSuscripcion(
+                    null, sub.id(), sub.professionalId(), mpPaymentId, "MP-" + mpPaymentId, "MERCADOPAGO", estado,
+                    monto, now, inicio, fin, null, null, "MP ID " + mpPaymentId, null, now));
+        }
+        return pagosSuscripcion.porId(id).orElseThrow();
+    }
+
+    /** Un rechazo no mueve el período ni saca un acceso ya pago. Solo la renovación impaga entra en gracia. */
+    private void registrarRechazo(Suscripciones.Suscripcion sub, Checkout checkout, PagosSuscripcion.PagoSuscripcion pago, String detalle) {
+        boolean renovacion = CheckoutsSuscripcion.ACREDITADO.equals(checkout.estado())
+                && !Boolean.TRUE.equals(sub.cancelAtPeriodEnd())
+                && ("ACTIVE".equals(sub.status()) || "PAST_DUE".equals(sub.status()));
+        if (renovacion && !periodoPago(sub, LocalDateTime.now())) {
+            sub = entrarEnGracia(sub, "MP_WEBHOOK", pago.mpPaymentId(), detalle);
+        } else {
+            logEvent(sub.id(), "MP_SUBSCRIPTION_PAYMENT", "MP_WEBHOOK", pago.mpPaymentId(), detalle);
+        }
+        if (renovacion) {
+            // Fuera de ACTIVE un vencimiento futuro no da acceso: lo pudo adelantar un cobro rechazado.
+            LocalDateTime fin = sub.currentPeriodEnd();
+            LocalDateTime accesoHasta = fin != null && ("ACTIVE".equals(sub.status()) || !fin.isAfter(LocalDateTime.now())) ? fin : null;
+            avisoSuscripcionPublisher.publicar(sub, nombrePlan(sub), SuscripcionAvisoData.PAGO_FALLIDO, pago.amountArs(),
+                    sub.graceUntil(), accesoHasta, null, null, null);
+        }
+    }
+
+    /** El período terminó sin pagarse la renovación: PAST_DUE hasta que venza la gracia, contada desde ese vencimiento. */
+    @Transactional
+    public Suscripciones.Suscripcion entrarEnGracia(Suscripciones.Suscripcion sub, String actorType, String actorId, String detalle) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime vencimiento = sub.currentPeriodEnd() != null ? sub.currentPeriodEnd() : now;
+        Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
+                sub.id(), sub.version(), sub.professionalId(), sub.planId(), "PAST_DUE", sub.seats(), sub.billingSource(),
+                sub.mpPreapprovalId(), sub.amountArs(), sub.billingCycle(),
+                sub.nextBillingDate() != null ? sub.nextBillingDate() : vencimiento,
+                sub.currentPeriodStart(), sub.currentPeriodEnd(),
+                sub.graceUntil() != null ? sub.graceUntil() : vencimiento.plusDays(DIAS_GRACIA),
+                sub.cancelAtPeriodEnd(), sub.cancelledAt(), sub.renewalReminderSent(), sub.createdAt(), now
+        );
+        suscripciones.actualizar(actualizada);
+        logEvent(sub.id(), "MP_WEBHOOK".equals(actorType) ? "MP_SUBSCRIPTION_PAYMENT" : "SUBSCRIPTION_PAST_DUE",
+                sub.status(), "PAST_DUE", actorType, actorId, detalle);
+        return actualizada;
+    }
+
+    private String nombrePlan(Suscripciones.Suscripcion sub) {
+        return planes.porId(sub.planId()).map(Planes.Plan::name).orElse("Profesional");
     }
 
     /**
@@ -480,59 +831,55 @@ public class SuscripcionService {
      */
     @Transactional
     public void processMercadoPagoPreapprovalWebhook(String mpPreapprovalId, String status) {
+        if ("cancelled".equalsIgnoreCase(status)) {
+            checkouts.marcarCancelado(mpPreapprovalId);
+        }
+        // Un checkout sin acreditar (o ya reemplazado) no es el de la suscripción: no la cambia.
         Suscripciones.Suscripcion sub = suscripciones.porMpPreapprovalId(mpPreapprovalId).orElse(null);
         if (sub == null) return;
+        suscripciones.bloquear(sub.id());
+        sub = suscripciones.porMpPreapprovalId(mpPreapprovalId).orElse(null);
+        // Con la matrícula rechazada, lo que pase con el débito no cambia nada.
+        if (sub == null || "REJECTED".equals(sub.status())) return;
 
         String oldStatus = sub.status();
         String newStatus = switch (status != null ? status.toLowerCase() : "") {
-            case "authorized" -> "ACTIVE";
-            case "paused" -> "PAST_DUE";
+            // Autorizar el débito no es pagar: solo levanta la pausa de quien tiene el período pago.
+            case "authorized" -> "PAST_DUE".equals(oldStatus) && periodoPago(sub, LocalDateTime.now()) ? "ACTIVE" : oldStatus;
             case "cancelled" -> "CANCELLED";
+            // También "paused": lo ya pagado se conserva, y al vencer sigue como cualquier renovación impaga.
             default -> oldStatus;
         };
 
         boolean cancelAtPeriodEnd = sub.cancelAtPeriodEnd();
         LocalDateTime cancelledAt = sub.cancelledAt();
-        LocalDateTime currentPeriodStart = sub.currentPeriodStart();
-        LocalDateTime currentPeriodEnd = sub.currentPeriodEnd();
-        LocalDateTime nextBillingDate = sub.nextBillingDate();
-        LocalDateTime graceUntil = sub.graceUntil();
         String finalStatus = newStatus;
+        LocalDateTime vencimiento = sub.currentPeriodEnd();
 
         if ("CANCELLED".equals(newStatus)) {
             cancelAtPeriodEnd = true;
             cancelledAt = LocalDateTime.now();
-            if (currentPeriodEnd != null && currentPeriodEnd.isAfter(LocalDateTime.now())) {
+            vencimiento = vencimientoAlCancelar(sub);
+            if (periodoPago(sub, LocalDateTime.now())) {
                 finalStatus = "ACTIVE";
             }
             String nombrePlan = planes.porId(sub.planId()).map(Planes.Plan::name).orElse("Profesional");
             avisoSuscripcionPublisher.publicar(sub, nombrePlan, SuscripcionAvisoData.CANCELACION_CONFIRMADA, null,
-                    currentPeriodEnd, null, null, null, null);
-        }
-
-        if ("ACTIVE".equals(finalStatus)
-                && (currentPeriodEnd == null || currentPeriodEnd.isBefore(LocalDateTime.now()))) {
-            LocalDateTime now = LocalDateTime.now();
-            int meses = "annual".equalsIgnoreCase(sub.billingCycle()) ? 12 : 1;
-            LocalDateTime periodEnd = now.plusMonths(meses);
-            currentPeriodStart = now;
-            currentPeriodEnd = periodEnd;
-            nextBillingDate = periodEnd;
-            graceUntil = periodEnd.plusDays(7);
+                    vencimiento, null, null, null, null);
         }
 
         Suscripciones.Suscripcion actualizada = new Suscripciones.Suscripcion(
                 sub.id(), sub.version(), sub.professionalId(), sub.planId(), finalStatus,
                 sub.seats() != null ? sub.seats() : 1, sub.billingSource(), sub.mpPreapprovalId(),
-                sub.amountArs(), sub.billingCycle(), nextBillingDate, currentPeriodStart,
-                currentPeriodEnd, graceUntil, cancelAtPeriodEnd, cancelledAt, sub.renewalReminderSent(),
+                sub.amountArs(), sub.billingCycle(), sub.nextBillingDate(), sub.currentPeriodStart(),
+                vencimiento, sub.graceUntil(), cancelAtPeriodEnd, cancelledAt, sub.renewalReminderSent(),
                 sub.createdAt(), LocalDateTime.now()
         );
         suscripciones.actualizar(actualizada);
 
-        logEvent(sub.id(), "MP_PREAPPROVAL_STATUS_CHANGED", oldStatus, newStatus,
+        logEvent(sub.id(), CAMBIO_EN_MP, oldStatus, newStatus,
                 "MP_WEBHOOK", mpPreapprovalId,
-                "Cambio de estado: " + oldStatus + " -> " + newStatus);
+                ("paused".equalsIgnoreCase(status) ? DEBITO_PAUSADO : "") + "Cambio de estado: " + oldStatus + " -> " + newStatus);
     }
 
     /**

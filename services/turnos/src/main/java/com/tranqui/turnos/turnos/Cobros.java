@@ -5,6 +5,7 @@ import com.tranqui.eventos.data.MeetCreadoData;
 import com.tranqui.eventos.data.PagoAprobadoData;
 import com.tranqui.eventos.data.PagoRechazadoData;
 import com.tranqui.eventos.data.ReembolsoRealizadoData;
+import com.tranqui.turnos.agenda.Horarios;
 import com.tranqui.turnos.datos.Turno;
 import com.tranqui.turnos.datos.Turnos;
 import org.slf4j.Logger;
@@ -28,11 +29,13 @@ public class Cobros {
     private final Turnos turnos;
     private final Publicador publicador;
     private final Gestion gestion;
+    private final Horarios horarios;
 
-    public Cobros(Turnos turnos, Publicador publicador, Gestion gestion) {
+    public Cobros(Turnos turnos, Publicador publicador, Gestion gestion, Horarios horarios) {
         this.turnos = turnos;
         this.publicador = publicador;
         this.gestion = gestion;
+        this.horarios = horarios;
     }
 
     private Optional<Turno> turno(Long id, String evento) {
@@ -47,30 +50,44 @@ public class Cobros {
     }
 
     /**
-     * El pago aprobado confirma el turno. Si el turno ya se había cancelado (venció el bloqueo de 5 minutos o el
-     * paciente abandonó el pago) y mientras tanto otro paciente tomó el horario, no se confirma: queda cancelado
-     * y se avisa con reembolso, para que pagos le devuelva la plata con la lógica de siempre (decisión 4). Si el
-     * horario sigue libre, se confirma como hasta ahora.
+     * Cada pago aprobado es EL pago del turno o se devuelve. El primero confirma el turno. Es un pago de más si el turno ya
+     * tuvo otro, o si lo canceló una persona (o no se sabe quién): se devuelve y el turno queda como está. El turno que
+     * venció o cuyo pago se abandonó se confirma si el horario sigue libre; si no, queda cancelado con reembolso.
      */
     @Transactional
     public void pagoAprobado(PagoAprobadoData d) {
         turno(d.turnoId(), "pagos.pago.aprobado").ifPresent(t -> {
-            if (Turno.CONFIRMADO.equals(t.estado)) {
+            boolean yaTuvoPago = t.tienePagoAprobado() || Turno.PAGO_REEMBOLSADO.equals(t.pagoEstado);
+            if (yaTuvoPago && (t.pagoTransactionId == null || t.pagoTransactionId.equals(d.mpPaymentId()))) {
+                return; // el mismo aviso repetido
+            }
+            boolean caido = Turno.CANCELADO.equals(t.estado) || Turno.EXPIRADO.equals(t.estado);
+            boolean loCanceloUnaPersona = Turno.CANCELADO.equals(t.estado) && !"SISTEMA".equals(t.canceladoPor);
+            if (yaTuvoPago || loCanceloUnaPersona) {
+                log.warn("Pago {} de más en el turno {} ({}): se devuelve", d.mpPaymentId(), t.id, t.estado);
+                publicador.pagoSobrante(t, d.mpPaymentId(), yaTuvoPago ? "El turno ya tenía un pago" : "El turno estaba cancelado");
                 return;
             }
             t.pagoTransactionId = d.mpPaymentId();
             t.pagoEstado = Turno.PAGO_APROBADO;
             t.pagoMonto = t.precio;
             t.pagoFecha = LocalDateTime.now();
-            if ((Turno.CANCELADO.equals(t.estado) || Turno.EXPIRADO.equals(t.estado)) && horarioTomado(t)) {
-                t.estado = Turno.CANCELADO;
+            if (Turno.CONFIRMADO.equals(t.estado)) { // confirmado sin un pago registrado: es el suyo
                 turnos.guardar(t);
-                log.warn("Pago aprobado del turno {} que ya estaba cancelado y con el horario tomado: se reembolsa", t.id);
+                publicador.actualizado(t);
+                return;
+            }
+            if (t.ocupaAgenda && !horarioLibre(t, caido)) {
+                t.estado = Turno.CANCELADO;
+                t.canceladoPor = "SISTEMA";
+                turnos.guardar(t);
+                log.warn("Pago aprobado del turno {} cuyo horario ya no está disponible: se reembolsa", t.id);
                 publicador.cancelado(t, "SISTEMA", "El horario ya no estaba disponible cuando se acreditó el pago", "EN_PROCESO");
                 publicador.actualizado(t);
                 return;
             }
             t.estado = Turno.CONFIRMADO;
+            t.canceladoPor = null;
             turnos.guardar(t);
             String direccion = "ONLINE".equals(t.modalidad) ? null : gestion.direccion(t);
             publicador.confirmado(t, t.ocupaAgenda ? Etiquetas.tipoTurno(t) : null, t.ocupaAgenda ? null : Etiquetas.tipoDocumento(t),
@@ -82,16 +99,13 @@ public class Cobros {
         });
     }
 
-    /** ¿Otro turno de agenda, vigente, ocupa ese horario del profesional? */
-    private boolean horarioTomado(Turno pagado) {
-        if (!pagado.ocupaAgenda) {
+    /** Con la fila del turno ya tomada. Una reserva sin pagar deja de ocupar a los 5 minutos: también se controla. */
+    private boolean horarioLibre(Turno t, boolean caido) {
+        if (caido && LocalDateTime.of(t.fecha, t.horaInicio).isBefore(LocalDateTime.now())) {
             return false;
         }
-        LocalDateTime limiteCincoMin = LocalDateTime.now().minusMinutes(5);
-        return turnos.delDia(pagado.medicoId, pagado.fecha).stream()
-                .filter(o -> !o.id.equals(pagado.id) && o.ocupaAgenda && !Turno.EXPIRADO.equals(o.estado))
-                .filter(o -> !Turno.PENDIENTE_PAGO.equals(o.estado) || (o.fechaCreacion != null && o.fechaCreacion.isAfter(limiteCincoMin)))
-                .anyMatch(o -> pagado.horaInicio.isBefore(o.horaFin) && pagado.horaFin.isAfter(o.horaInicio));
+        turnos.bloquearReservas(t.medicoId, t.pacienteId);
+        return !horarios.choca(t, t.fecha, t.horaInicio, t.horaFin);
     }
 
     /** Un pago por turno: un rechazo no pisa otro intento ni el aprobado. El horario lo libera el vencimiento. */
@@ -115,6 +129,9 @@ public class Cobros {
         turno(d.turnoId(), "pagos.reembolso.realizado").ifPresent(t -> {
             if (t.pagoEstado == null || Turno.PAGO_REEMBOLSADO.equals(t.pagoEstado)) {
                 return;
+            }
+            if (d.mpPaymentId() != null && !d.mpPaymentId().equals(t.pagoTransactionId)) {
+                return; // devolvieron un pago de más: el del turno sigue igual
             }
             t.pagoEstado = Turno.PAGO_REEMBOLSADO;
             turnos.guardar(t);

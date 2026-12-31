@@ -53,6 +53,11 @@ class ClinicalServiceTest {
                 new FichaPaciente(usuarioRepository, outboxPublisher));
     }
 
+    /** La ficha entera, con null explícito en lo que no tiene. */
+    private static com.fasterxml.jackson.databind.node.ObjectNode completa(PacienteDto dto) {
+        return new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(dto);
+    }
+
     private Usuario medico(String email) {
         return Usuario.builder().id(1L).nombre("Dra. Paula").email(email).rol(Rol.PSIQUIATRA).build();
     }
@@ -225,7 +230,7 @@ class ClinicalServiceTest {
         when(seguimientoDiarioRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         LocalDate fechaExplicita = LocalDate.of(2020, 1, 1);
-        SeguimientoDiario entry = SeguimientoDiario.builder().fecha(fechaExplicita).build();
+        SeguimientoDiario entry = SeguimientoDiario.builder().estadoAnimo("Bueno").fecha(fechaExplicita).build();
         SeguimientoDiario saved = clinicalService.guardarSeguimiento(5L, "dra@mail.com", entry);
 
         assertEquals(fechaExplicita, saved.getFecha());
@@ -405,7 +410,7 @@ class ClinicalServiceTest {
         doThrow(new AccessDeniedException("no")).when(accesoPacientes).exigirAtendido(1L, 5L);
 
         assertThrows(AccessDeniedException.class,
-                () -> clinicalService.actualizarPaciente(5L, "dra@mail.com", PacienteDto.builder().nombre("Ana").build()));
+                () -> clinicalService.actualizarPaciente(5L, "dra@mail.com", completa(PacienteDto.builder().nombre("Ana").build())));
         verify(usuarioRepository, never()).save(any());
         verify(usuarioRepository, never()).saveAndFlush(any());
     }
@@ -414,7 +419,7 @@ class ClinicalServiceTest {
     void actualizarPaciente_shouldThrowWhenMedicoNotFound() {
         when(usuarioRepository.findByEmail("x@mail.com")).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class,
-                () -> clinicalService.actualizarPaciente(1L, "x@mail.com", PacienteDto.builder().build()));
+                () -> clinicalService.actualizarPaciente(1L, "x@mail.com", completa(PacienteDto.builder().build())));
     }
 
     @Test
@@ -422,7 +427,7 @@ class ClinicalServiceTest {
         when(usuarioRepository.findByEmail("dra@mail.com")).thenReturn(Optional.of(medico("dra@mail.com")));
         when(usuarioRepository.findById(5L)).thenReturn(Optional.empty());
         assertThrows(EntityNotFoundException.class,
-                () -> clinicalService.actualizarPaciente(5L, "dra@mail.com", PacienteDto.builder().build()));
+                () -> clinicalService.actualizarPaciente(5L, "dra@mail.com", completa(PacienteDto.builder().build())));
     }
 
     @Test
@@ -439,7 +444,7 @@ class ClinicalServiceTest {
                 .obraSocial("Particular")
                 .build();
 
-        PacienteDto result = clinicalService.actualizarPaciente(5L, "dra@mail.com", dto);
+        PacienteDto result = clinicalService.actualizarPaciente(5L, "dra@mail.com", completa(dto));
 
         assertEquals("Ana Actualizada", result.getNombre());
         assertEquals(LocalDate.of(1990, 5, 20), paciente.getFechaNacimiento());
@@ -455,7 +460,7 @@ class ClinicalServiceTest {
         when(usuarioRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         PacienteDto dto = PacienteDto.builder().nombre("Ana").fechaNacimiento("   ").build();
-        clinicalService.actualizarPaciente(5L, "dra@mail.com", dto);
+        clinicalService.actualizarPaciente(5L, "dra@mail.com", completa(dto));
 
         assertNull(paciente.getFechaNacimiento());
     }
@@ -475,7 +480,7 @@ class ClinicalServiceTest {
         // literal genérico "Obra Social" (cubierto por el fallback de ese caso más abajo).
         PacienteDto dto = PacienteDto.builder().nombre("Ana").obraSocial("OSDE").credencial(cred).build();
 
-        clinicalService.actualizarPaciente(5L, "dra@mail.com", dto);
+        clinicalService.actualizarPaciente(5L, "dra@mail.com", completa(dto));
 
         assertEquals("OSDE 210", paciente.getObraSocial());
         assertEquals(1, paciente.getCredencialCodEntidad());
@@ -492,7 +497,7 @@ class ClinicalServiceTest {
                 .codEntidad(1).pan("PAN123456").plan("  ").build();
         PacienteDto dto = PacienteDto.builder().nombre("Ana").obraSocial("Swiss Medical").credencial(cred).build();
 
-        clinicalService.actualizarPaciente(5L, "dra@mail.com", dto);
+        clinicalService.actualizarPaciente(5L, "dra@mail.com", completa(dto));
 
         assertEquals("Swiss Medical", paciente.getObraSocial());
     }
@@ -507,7 +512,7 @@ class ClinicalServiceTest {
         when(usuarioRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         PacienteDto dto = PacienteDto.builder().nombre("Ana").build();
-        clinicalService.actualizarPaciente(5L, "dra@mail.com", dto);
+        clinicalService.actualizarPaciente(5L, "dra@mail.com", completa(dto));
 
         assertNull(paciente.getCredencialCodEntidad());
         assertNull(paciente.getObraSocial());

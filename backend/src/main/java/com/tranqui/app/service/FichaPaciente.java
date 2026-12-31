@@ -171,8 +171,9 @@ public class FichaPaciente {
             paciente.setCredencialPan(null);
             paciente.setCredencialPlan(null);
             paciente.setCredencialToken(null);
-            paciente.setObraSocial(null);
+            // "Borrar datos cargados" manda también la obra social en null; si vino con valor, se conserva (ya asignada).
         }
+        DatosPersonales.validarLargos(paciente);
 
         Usuario guardado = usuarioRepository.saveAndFlush(paciente);
 

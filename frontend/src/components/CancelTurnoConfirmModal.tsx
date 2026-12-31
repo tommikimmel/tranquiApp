@@ -52,7 +52,7 @@ export default function CancelTurnoConfirmModal({ appt, onClose, onConfirm }: {
         <div className="u-bg-neutral-50 u-p-space-3-space-4 u-r-radius-md u-b-1px-solid-color-border u-ta-left u-fs-text-sm u-d-flex u-fd-column u-gap-4px">
           <div><strong>Profesional:</strong> {appt.patientName}</div>
           <div><strong>Fecha:</strong> {formatDateDDMMYYYY(appt.fecha)}</div>
-          <div><strong>Horario:</strong> {appt.hour} hs</div>
+          <div><strong>Horario:</strong> {appt.horaInicio || appt.hour} hs</div>
           <div><strong>Modalidad:</strong> {appt.type}</div>
         </div>
 

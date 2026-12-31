@@ -6,6 +6,7 @@ import com.tranqui.eventos.outbox.OutboxPublisher;
 import com.tranqui.profesionales.datos.Personas;
 import com.tranqui.profesionales.datos.Personas.Persona;
 import com.tranqui.profesionales.datos.Solicitudes;
+import com.tranqui.profesionales.datos.Tarifas;
 import com.tranqui.profesionales.perfil.NoEncontradoException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,13 @@ public class ConceptoService {
     public Dtos.PagoResponseDto crearSolicitud(Dtos.SolicitarConceptoDto dto, String pacienteEmail) {
         Persona paciente = personas.porEmail(pacienteEmail)
                 .orElseThrow(() -> new NoEncontradoException("Paciente no encontrado"));
+        if (dto.medicoId() == null) {
+            throw new IllegalArgumentException("Falta el profesional al que le pedís el documento.");
+        }
+        HistoriaClinicaService.exigirTexto(dto.tipoConcepto(), 30, "El tipo de documento");
+        if (dto.precio() != null && (dto.precio().signum() < 0 || dto.precio().compareTo(Tarifas.MONTO_MAXIMO) > 0)) {
+            throw new IllegalArgumentException("El precio del documento no es válido.");
+        }
         Persona medico = personas.porId(dto.medicoId())
                 .orElseThrow(() -> new NoEncontradoException("Médico no encontrado"));
 

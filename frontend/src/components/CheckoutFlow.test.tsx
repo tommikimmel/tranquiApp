@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CheckoutFlow from './CheckoutFlow'
@@ -28,6 +28,14 @@ vi.mock('../api/api', () => ({
 // test actually runs at (StepSelect filters out past hours for today only).
 const ALL_DAY_SLOTS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00:00`)
 
+const TARIFAS = [
+  { id: 'particular', label: 'Consulta', price: 20000, enabled: true },
+  { id: 'osde', label: 'OSDE', price: 10500, enabled: true },
+  { id: 'receta-fuera', label: 'Receta', price: 9000, enabled: true, requiereAgenda: false },
+  { id: 'certificado', label: 'Certificado', price: 8000, enabled: true, requiereAgenda: false },
+  { id: 'sobreturno', label: 'Sobreturno', price: 30000, enabled: true },
+]
+
 function baseProfessional(overrides: Record<string, unknown> = {}) {
   return {
     id: '1',
@@ -38,6 +46,7 @@ function baseProfessional(overrides: Record<string, unknown> = {}) {
     price: 20000,
     ofreceOnline: true,
     ofrecePresencial: false,
+    tariffs: TARIFAS,
     ...overrides,
   }
 }
@@ -316,6 +325,77 @@ describe('CheckoutFlow', () => {
     })
   })
 
+  describe('Servicios que ofrece el profesional', () => {
+    const opciones = (c: HTMLElement) => Array.from(c.querySelectorAll('.types .t-name')).map((n) => n.textContent)
+
+    it('muestra solo los cargados y habilitados, con su precio, y arranca en el primero', async () => {
+      const professional = baseProfessional({
+        tariffs: [
+          { id: 'particular', label: 'Consulta', price: 20000, enabled: false },
+          { id: 'obra_social', label: 'Obra social', price: 7000, enabled: true, obraSocial: 'OSDE' },
+          { id: 'sobreturno', label: 'Sobreturno', price: 33000, enabled: true },
+          { id: 'pareja', label: 'Terapia de pareja', price: 25000, enabled: true },
+          { id: 'oculto', label: 'Servicio oculto', price: 1, enabled: false },
+        ],
+      })
+      const { container } = render(<CheckoutFlow professional={professional} onBack={vi.fn()} onComplete={vi.fn()} />)
+      await waitForCalendarLoaded()
+      expect(opciones(container)).toEqual(['Obra Social OSDE', 'Sobre turno', 'Terapia de pareja'])
+      expect(container.querySelector('.types .type.selected')).toHaveTextContent('Obra Social OSDE')
+      expect(container.querySelector('.types .type.selected')).toHaveTextContent('$7.000')
+    })
+
+    it.each([[undefined], [[{ id: 'particular', label: 'Consulta', price: 20000, enabled: false }]]])('sin ninguno, lo dice y no deja reservar', async (tariffs) => {
+      const { container } = render(<CheckoutFlow professional={baseProfessional({ tariffs })} onBack={vi.fn()} onComplete={vi.fn()} />)
+      await waitForCalendarLoaded()
+      expect(screen.getByText(/todavía no tiene servicios disponibles para reservar/)).toBeInTheDocument()
+      expect(opciones(container)).toEqual([])
+      expect(container.querySelector('.cal')).toBeNull()
+      expect(screen.queryByRole('button', { name: /Confirmar y pagar/ })).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Link de la videollamada en la confirmación', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    async function confirmarOnline() {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 70, precio: 0 })
+      const { container } = render(<CheckoutFlow professional={baseProfessional()} onBack={vi.fn()} onComplete={vi.fn()} />)
+      await selectFirstFreeDayAndSlot(user, container)
+      await fillPatientData(user, container)
+      await user.click(getPayButton())
+      await screen.findByText('¡Turno confirmado!')
+    }
+
+    it('sigue consultando hasta que aparece, aunque un pedido falle', async () => {
+      vi.mocked(api.getMisTurnos).mockReset()
+        .mockResolvedValueOnce([{ id: 70, meetLink: '' }])
+        .mockRejectedValueOnce(new Error('caído'))
+        .mockResolvedValue([{ id: 1, meetLink: 'https://meet/otro' }, { id: 70, meetLink: 'https://meet/mio' }])
+      await confirmarOnline()
+      expect(screen.getByText(/Lo estamos generando/)).toBeInTheDocument()
+
+      await act(() => vi.advanceTimersByTimeAsync(15_000))
+      expect(screen.getByRole('link', { name: 'Abrir Meet' })).toHaveAttribute('href', 'https://meet/mio')
+      const pedidos = vi.mocked(api.getMisTurnos).mock.calls.length
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
+      expect(api.getMisTurnos).toHaveBeenCalledTimes(pedidos)
+    })
+
+    it('deja de consultar al llegar al tope', async () => {
+      vi.mocked(api.getMisTurnos).mockReset().mockResolvedValue([{ id: 70, meetLink: '' }])
+      await confirmarOnline()
+      await act(() => vi.advanceTimersByTimeAsync(10 * 60_000))
+      const pedidos = vi.mocked(api.getMisTurnos).mock.calls.length
+      expect(pedidos).toBeGreaterThan(5)
+      await act(() => vi.advanceTimersByTimeAsync(10 * 60_000))
+      expect(api.getMisTurnos).toHaveBeenCalledTimes(pedidos)
+      expect(screen.getByText(/te llega por mail/)).toBeInTheDocument()
+    })
+  })
+
   describe('handlePay', () => {
     it('shows the mocked Mercado Pago gateway when checkoutUrl contains "mock-preference-id"', async () => {
       const user = userEvent.setup()
@@ -541,13 +621,40 @@ describe('CheckoutFlow', () => {
       expect(screen.queryByText('Completá tus datos para la historia clínica')).not.toBeInTheDocument()
 
       await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana Gómez')
-      await user.type(screen.getByPlaceholderText('Ej: 3515998822'), '3511234567')
+      expect(screen.getByPlaceholderText('Ej: 3515998822')).toHaveValue('3511234567')
       await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
       await user.click(getPayButton())
 
       await waitFor(() => expect(api.reservarTurno).toHaveBeenCalledTimes(1))
       expect(api.actualizarMiCuenta).not.toHaveBeenCalled()
       expect(vi.mocked(api.reservarTurno).mock.calls[0][0].emailPaciente).toBe('ana@cuenta.com')
+      expect(vi.mocked(api.reservarTurno).mock.calls[0][0].telefonoPaciente).toBe('+54 3511234567')
+    })
+
+    it.each(['+543511234567', '+54 3511234567', '3511234567'])('usa el teléfono guardado como %s', async (telefono) => {
+      vi.mocked(api.getMiCuenta).mockResolvedValue({ ...CUENTA_COMPLETA, telefono })
+      await abrirInforme(userEvent.setup())
+      expect(await screen.findByDisplayValue('3511234567')).toBeInTheDocument()
+    })
+
+    it('si solo faltaba el teléfono, lo guarda en la cuenta para no volver a pedirlo', async () => {
+      vi.mocked(api.getMiCuenta).mockResolvedValue({ ...CUENTA_COMPLETA, telefono: null })
+      vi.mocked(api.actualizarMiCuenta).mockRejectedValueOnce(new Error('El teléfono no es válido.')).mockResolvedValueOnce(CUENTA_COMPLETA)
+      vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 92, precio: 0 })
+      const user = userEvent.setup()
+      const { container } = await abrirInforme(user)
+      await screen.findByDisplayValue('ana@cuenta.com')
+      await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana Gómez')
+      await user.type(screen.getByPlaceholderText('Ej: 3515998822'), '3511234567')
+      await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
+
+      await user.click(getPayButton())
+      expect(await screen.findByRole('alert')).toHaveTextContent('El teléfono no es válido.')
+      expect(api.reservarTurno).not.toHaveBeenCalled()
+
+      await user.click(getPayButton())
+      await waitFor(() => expect(api.reservarTurno).toHaveBeenCalledTimes(1))
+      expect(api.actualizarMiCuenta).toHaveBeenLastCalledWith(expect.objectContaining({ telefono: '3511234567' }))
     })
 
     it('la primera vez pide apellido, sexo, nacimiento y documento, y los guarda antes de reservar', async () => {

@@ -6,6 +6,36 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.4.0] - 2026-12-31
+
+### Agregado
+
+- **Avisos en vivo:** el paciente se entera de una reprogramación y el profesional, de que se verificó su cuenta o de que se
+  registró su propia cancelación.
+
+### Cambiado
+
+- **Suscripciones:** un débito pausado conserva el acceso hasta el fin del período pago; renovar suma al período vigente; un cambio
+  de plan rige cuando se acredita su pago; y rechazar una matrícula corta los cobros. El mail de pago fallido dice hasta cuándo hay
+  acceso.
+- **Profesional nuevo:** arranca con los servicios sugeridos ocultos y sin horarios cargados.
+- **Eliminar la cuenta:** antes hay que cancelar los turnos futuros vigentes.
+- **Sobreturnos:** pueden encimarse con otro turno al cargarlos y al reprogramarlos; solo se rechaza la misma hora de inicio.
+- **Acceso de cortesía de 14 días:** al arrancar, solo lo reciben los profesionales verificados sin ninguna suscripción.
+
+### Corregido
+
+- **Reservas y turnos:** se ordenaron la reserva, la reprogramación y la cancelación cuando llegan pedidos a la vez o repetidos.
+- **Pagos de turnos:** cada turno tiene un solo pago y lo que sobra se devuelve. Pagos y notificaciones se despliegan antes que
+  turnos.
+- **Suscripciones:** se corrigieron los estados y períodos cuando un pago queda pendiente, se rechaza o se repite.
+- **Validaciones:** cuenta, perfil, honorarios, disponibilidad e historia clínica avisan qué dato está mal.
+- **Acceso después de pagar:** el panel se habilita en el momento, sin esperar hasta un minuto.
+- **Monolito:** cuentas, suscripciones e historia clínica aplican las mismas reglas que los servicios nuevos.
+- **Pantallas al día sin recargar:** panel del profesional, buscador, turnos, eventos de Google y link de Meet.
+- **Agenda:** guardar la disponibilidad conserva las franjas cargadas, y los turnos muestran la hora con minutos.
+- **Reserva:** se muestran solo los servicios que ofrece el profesional.
+
 ## [v2.3.4] - 2026-12-31
 
 ### Corregido

@@ -80,6 +80,21 @@ describe('LoginPage', () => {
       expect(localStorage.getItem('tranqui_user')).toBeNull()
     })
 
+    it.each([
+      ['Unauthorized', 'El email o la contraseña no son correctos.'],
+      ['Tu sesión se cerró porque entraste desde otro lugar.', 'Tu sesión se cerró porque entraste desde otro lugar.'],
+    ])('con el error "%s" muestra "%s"', async (delServidor, mostrado) => {
+      const user = userEvent.setup()
+      vi.mocked(api.login).mockRejectedValueOnce(new Error(delServidor))
+      renderLoginPage()
+
+      await user.type(screen.getByLabelText('Email'), 'ana@test.com')
+      await user.type(screen.getByLabelText('Contraseña'), 'wrongpass')
+      await user.click(getLoginSubmitButton())
+
+      await waitFor(() => expect(showAlertMock).toHaveBeenCalledWith(mostrado, 'error'))
+    })
+
     it('redirects to the verify-email tab when login fails because the account is unverified', async () => {
       const user = userEvent.setup()
       ;vi.mocked(api.login).mockRejectedValueOnce(new Error('Debés verificar tu correo antes de ingresar.'))

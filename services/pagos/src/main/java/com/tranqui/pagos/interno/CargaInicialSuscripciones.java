@@ -95,18 +95,14 @@ public class CargaInicialSuscripciones implements EsperaAntesDeConsumir {
         while (!Thread.currentThread().isInterrupted()) {
             try {
                 if (primerArranque == null) {
-                    primerArranque = planes.cantidad() == 0
-                            && planes.cantidadFeatures() == 0
-                            && planes.cantidadPlanFeatures() == 0
-                            && suscripciones.cantidad() == 0
-                            && eventosSuscripcion.cantidad() == 0
-                            && pagosSuscripcion.cantidad() == 0
-                            && facturas.cantidad() == 0
-                            && secuenciasFactura.cantidad() == 0;
+                    primerArranque = !suscripciones.cargaInicialHecha();
                 }
                 if (primerArranque) {
                     // Todo o nada: si se corta a la mitad, el próximo intento arranca de cero con la base vacía.
-                    tx.executeWithoutResult(estado -> cargar());
+                    tx.executeWithoutResult(estado -> {
+                        cargar();
+                        suscripciones.marcarCargaInicial();
+                    });
                 }
                 terminada = true;
                 return;
@@ -157,6 +153,9 @@ public class CargaInicialSuscripciones implements EsperaAntesDeConsumir {
         int totalPlanes = 0;
         for (int pagina = 0; ; pagina++) {
             List<ClienteInterno.PlanMonolito> lote = interno.planes(pagina, PAGINA);
+            if (pagina == 0 && !lote.isEmpty()) {
+                planes.vaciar();
+            }
             for (ClienteInterno.PlanMonolito p : lote) {
                 planes.insertar(p.aPlan());
             }

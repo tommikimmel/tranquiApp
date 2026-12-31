@@ -157,6 +157,15 @@ class PlantillasYTransporteTest {
     }
 
     @Test
+    void pagoDeMasDevuelto_noHablaDeUnaCancelacion() throws Exception {
+        service.enviarPagoDeMasDevueltoPaciente("p@test.com", "Juan", "Dra. Paz", FECHA, HORA, MONTO);
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(captor.capture());
+        assertThat(captor.getValue().getSubject()).isEqualTo("Te devolvimos un pago de más");
+        assertThat(html(captor.getValue())).contains("no cambia el estado de tu turno", "15.000").doesNotContainIgnoringCase("cancel");
+    }
+
+    @Test
     void turnoCancelado_cadaResultadoDeReembolso() throws Exception {
         for (ResultadoReembolso r : ResultadoReembolso.values()) {
             service.enviarTurnoCanceladoPaciente("p@test.com", "Juan", "Dra. Paz", FECHA, HORA, r == ResultadoReembolso.PENDIENTE, r);
@@ -192,7 +201,7 @@ class PlantillasYTransporteTest {
     void suscripcion_conDatos() throws Exception {
         service.enviarPreavisoRenovacionSuscripcion("m@test.com", "Dra. Paz", "Pro", MONTO, MOMENTO, "annual");
         service.enviarConfirmacionPagoSuscripcion("m@test.com", "Dra. Paz", "Pro", MONTO, MOMENTO, MOMENTO.plusMonths(1), "MP-1");
-        service.enviarAvisoPagoFallidoSuscripcion("m@test.com", "Dra. Paz", "Pro", MONTO, MOMENTO);
+        service.enviarAvisoPagoFallidoSuscripcion("m@test.com", "Dra. Paz", "Pro", MONTO, MOMENTO, MOMENTO);
         service.enviarConfirmacionCancelacionSuscripcion("m@test.com", "Dra. Paz", "Pro", MOMENTO);
         service.enviarAvisoSuspensionSuscripcion("m@test.com", "Dra. Paz", "Pro");
         service.enviarAvisoVencimientoManualSuscripcion("m@test.com", "Dra. Paz", "Pro", MOMENTO, 5);
@@ -201,17 +210,32 @@ class PlantillasYTransporteTest {
         List<MimeMessage> mails = captor.getAllValues();
         assertThat(html(mails.get(0))).contains("anual", "15.000,00", "05/11/2026");
         assertThat(html(mails.get(1))).contains("MP-1", "05/12/2026");
-        assertThat(mails.get(2).getSubject()).isEqualTo("Problema con el cobro de tu suscripción - Período de gracia activado");
+        assertThat(mails.get(2).getSubject()).isEqualTo("Problema con el cobro de tu suscripción - Tranqui App");
         assertThat(mails.get(3).getSubject()).isEqualTo("Suscripción cancelada - Tranqui App");
         assertThat(mails.get(4).getSubject()).isEqualTo("Suscripción suspendida - Tranqui App");
         assertThat(mails.get(5).getSubject()).isEqualTo("Tu suscripción a Tranqui App vence en 5 días");
     }
 
     @Test
+    void pagoFallido_diceHastaCuandoHayAccesoDeVerdadYNoPrometeLaGracia() throws Exception {
+        var dia = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        LocalDateTime vigente = LocalDateTime.now().plusDays(3);
+        LocalDateTime vencido = LocalDateTime.now().minusDays(2);
+        service.enviarAvisoPagoFallidoSuscripcion("m@test.com", "Dra. Paz", "Pro", MONTO, vigente.plusDays(7), vigente);
+        service.enviarAvisoPagoFallidoSuscripcion("m@test.com", "Dra. Paz", "Pro", MONTO, vencido.plusDays(7), vencido);
+        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender, times(2)).send(captor.capture());
+        assertThat(html(captor.getAllValues().get(0))).contains("Tenés acceso hasta el " + vigente.format(dia),
+                "antes del " + vigente.plusDays(7).format(dia)).doesNotContain("gracia");
+        assertThat(html(captor.getAllValues().get(1))).contains("Tu acceso terminó el " + vencido.format(dia),
+                "antes del " + vencido.plusDays(7).format(dia)).doesNotContain("Tenés acceso", "gracia");
+    }
+
+    @Test
     void suscripcion_sinDatosUsaTextosPorDefecto() throws Exception {
         service.enviarPreavisoRenovacionSuscripcion("m@test.com", null, null, null, null, "monthly");
         service.enviarConfirmacionPagoSuscripcion("m@test.com", null, null, null, null, null, null);
-        service.enviarAvisoPagoFallidoSuscripcion("m@test.com", null, null, null, null);
+        service.enviarAvisoPagoFallidoSuscripcion("m@test.com", null, null, null, null, null);
         service.enviarConfirmacionCancelacionSuscripcion("m@test.com", null, null, null);
         service.enviarAvisoSuspensionSuscripcion("m@test.com", null, null);
         service.enviarAvisoVencimientoManualSuscripcion("m@test.com", null, null, null, 1);
@@ -220,7 +244,8 @@ class PlantillasYTransporteTest {
         List<MimeMessage> mails = captor.getAllValues();
         assertThat(html(mails.get(0))).contains("mensual", "0,00", "en los próximos 3 días");
         assertThat(html(mails.get(1))).contains("Pago Mercado Pago", "próximo período");
-        assertThat(html(mails.get(2))).contains("en 7 días");
+        assertThat(html(mails.get(2))).contains("hasta el final del período que ya pagaste", "Si no se acredita, tu suscripción")
+                .doesNotContain("gracia", "null");
         assertThat(html(mails.get(3))).contains("el fin del período abonado");
         assertThat(html(mails.get(5))).contains("próximamente");
     }

@@ -244,6 +244,10 @@ Solo se controla con `TRANQUI_SERVICES_IDENTIDAD_URI` apuntando a identidad: con
 en la vuelta atrás) no se aplica. Identidad se actualiza antes que el gateway o a la vez: un gateway nuevo con una
 identidad vieja no deja entrar a nadie.
 
+**Orden al volver atrás varias fases:** primero esta (Fase 9) y recién después la 6 y la 5. El monolito no recibe las cuentas
+nuevas de identidad: `fase6-devolver-turnos.mjs` y `fase5-devolver-profesionales.mjs` saltean sin avisar las filas de cuentas
+que no existen ahí.
+
 **Vuelta atrás de la Fase 9** (en mantenimiento):
 
 1. `npm run mantenimiento -- on "Mantenimiento por actualización"`.

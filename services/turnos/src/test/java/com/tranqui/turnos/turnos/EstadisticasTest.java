@@ -93,9 +93,13 @@ class EstadisticasTest {
         // Hoy: 1 cancelado reembolsado (no suma a ganancias)
         lista.add(crearTurno(4L, 104L, hoy, Turno.CANCELADO, "ESPERANDO", new BigDecimal("10000"), Turno.PAGO_REEMBOLSADO));
 
-        // Ayer: 1 confirmado ($10000), 1 cancelado
+        // Ni hoy ni ayer cuentan las reservas canceladas sin pagar
+        lista.add(crearTurno(7L, 106L, hoy, Turno.CANCELADO, "ESPERANDO", new BigDecimal("10000"), null));
+        lista.add(crearTurno(8L, 106L, ayer, Turno.CANCELADO, "ESPERANDO", new BigDecimal("10000"), Turno.PAGO_RECHAZADO));
+
+        // Ayer: 1 confirmado ($10000), 1 cancelado y reembolsado
         lista.add(crearTurno(5L, 101L, ayer, Turno.CONFIRMADO, "COMPLETADA", new BigDecimal("10000"), null));
-        lista.add(crearTurno(6L, 105L, ayer, Turno.CANCELADO, "ESPERANDO", new BigDecimal("10000"), null));
+        lista.add(crearTurno(6L, 105L, ayer, Turno.CANCELADO, "ESPERANDO", new BigDecimal("10000"), Turno.PAGO_REEMBOLSADO));
 
         when(turnos.entreFechas(eq(MEDICO_ID), eq(ayer), eq(hoy))).thenReturn(lista);
         when(turnos.primeraFechaPorPaciente(MEDICO_ID)).thenReturn(Map.of(
@@ -119,8 +123,8 @@ class EstadisticasTest {
         assertThat(stats.activePatients()).isEqualTo(2);
         assertThat(stats.activePatientsChange()).isEqualTo("+1 en el período");
 
-        // Inasistencias hoy: ausente (1) + cancelados (2) = 3.
-        // Inasistencias ayer: cancelados (1) = 1. Diff = +2 vs ayer
+        // Inasistencias hoy: ausente (1) + cancelados pagos (2) = 3.
+        // Inasistencias ayer: cancelados pagos (1) = 1. Diff = +2 vs ayer
         assertThat(stats.noShowsThisMonth()).isEqualTo(3);
         assertThat(stats.noShowsChange()).isEqualTo("+2 vs ayer");
     }

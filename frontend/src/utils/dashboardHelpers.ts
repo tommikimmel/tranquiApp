@@ -33,7 +33,12 @@ export function getNotificationVisual(tipo: string | undefined): { Icon: (props:
     case 'TURNO_CONFIRMADO':
       return { Icon: Icon.CalendarCheck, color: 'var(--color-success)' }
     case 'TURNO_CANCELADO':
+    case 'TURNO_CANCELADO_PROPIO':
       return { Icon: Icon.CalendarX, color: 'var(--color-danger)' }
+    case 'TURNO_REPROGRAMADO':
+      return { Icon: Icon.CalendarSmall, color: 'var(--color-warning)' }
+    case 'CUENTA_VERIFICADA':
+      return { Icon: Icon.Check, color: 'var(--color-success)' }
     case 'SEGUIMIENTO':
       return { Icon: Icon.Activity, color: '#3b82f6' }
     case 'INFORME':

@@ -52,7 +52,7 @@ public class Checkout {
     @Transactional
     public void paraTurno(TurnoReservadoData d) {
         String referencia = Cobros.referenciaTurno(d.turnoId());
-        String titulo = d.tituloCobro() != null ? d.tituloCobro() : "Consulta Psiquiátrica";
+        String titulo = d.tituloCobro() != null ? d.tituloCobro() : "Consulta profesional";
         cobros.crear(new Cobros.Cobro(referencia, d.turnoId(), null, d.profesionalId(), d.pacienteId(), d.precio(), titulo,
                 null, null, Cobros.PENDIENTE, null));
         crearPreferencia(referencia, SIMULADO_TURNO);

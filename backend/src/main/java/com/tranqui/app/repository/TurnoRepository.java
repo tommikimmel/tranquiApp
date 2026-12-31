@@ -81,6 +81,10 @@ public interface TurnoRepository extends JpaRepository<Turno, Long> {
     @org.springframework.data.jpa.repository.Query("SELECT COUNT(t) > 0 FROM Turno t WHERE t.paciente.email = :email AND t.fecha >= :fecha AND t.estado NOT IN ('CANCELADO', 'EXPIRADO') AND t.ocupaAgenda = true")
     boolean existsActiveTurnoByPacienteEmail(@org.springframework.data.repository.query.Param("email") String email, @org.springframework.data.repository.query.Param("fecha") LocalDate fecha);
 
+    /** Turnos de agenda vigentes de un usuario, como paciente o profesional. */
+    @org.springframework.data.jpa.repository.Query("SELECT COUNT(t) FROM Turno t WHERE (t.paciente.id = :usuarioId OR t.medico.id = :usuarioId) AND t.fecha >= :desde AND t.estado NOT IN ('CANCELADO', 'EXPIRADO') AND t.ocupaAgenda = true")
+    long contarVigentes(@org.springframework.data.repository.query.Param("usuarioId") Long usuarioId, @org.springframework.data.repository.query.Param("desde") LocalDate desde);
+
     @org.springframework.data.jpa.repository.Query("SELECT DISTINCT t.paciente FROM Turno t WHERE t.medico.id = :medicoId AND t.estado IN ('CONFIRMADO', 'PENDIENTE_VALIDACION')")
     List<Usuario> findDistinctPacientesByMedicoId(@org.springframework.data.repository.query.Param("medicoId") Long medicoId);
 

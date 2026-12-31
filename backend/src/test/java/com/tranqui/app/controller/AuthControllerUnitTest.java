@@ -38,6 +38,7 @@ class AuthControllerUnitTest {
 
     @Mock private GoogleAuthService googleAuthService;
     @Mock private UsuarioRepository usuarioRepository;
+    @Mock private com.tranqui.app.repository.RegistroPendienteRepository registrosPendientes;
     @Mock private PlanRepository planRepository;
     @Mock private SubscriptionRepository subscriptionRepository;
     @Mock private JwtService jwtService;
@@ -60,9 +61,9 @@ class AuthControllerUnitTest {
     void register_shouldRejectWhenEmailAlreadyExists() {
         // Needs a password that passes the complexity check first (>=8 chars, upper, lower,
         // digit) — otherwise register() returns 400 at that earlier validation and never reaches
-        // the findByEmail(...) stub below, which is exactly what made this test fail with
+        // the bloquearPorEmail(...) stub below, which is exactly what made this test fail with
         // UnnecessaryStubbingException before this fix.
-        when(usuarioRepository.findByEmail("ya@existe.com")).thenReturn(Optional.of(Usuario.builder().build()));
+        when(usuarioRepository.bloquearPorEmail("ya@existe.com")).thenReturn(Optional.of(Usuario.builder().build()));
 
         RegisterRequestDto dto = RegisterRequestDto.builder().email("ya@existe.com").password("Secret123").rol(Rol.PACIENTE).build();
         ResponseEntity<?> response = authController.register(dto);
@@ -77,24 +78,23 @@ class AuthControllerUnitTest {
     // constraint caught the actual duplicate insert. register() must catch that and respond the
     // same way as the normal duplicate-email path instead of letting a 500 leak through.
     @Test
-    void register_shouldReturnBadRequestWhenSaveThrowsDataIntegrityViolationOnEmailRace() {
-        when(usuarioRepository.findByEmail("carrera@mail.com")).thenReturn(Optional.empty());
+    void register_shouldThrowIllegalArgumentWhenSaveThrowsDataIntegrityViolationOnEmailRace() {
+        when(usuarioRepository.bloquearPorEmail("carrera@mail.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode(any())).thenReturn("encoded");
         when(usuarioRepository.save(any())).thenThrow(new DataIntegrityViolationException("duplicate key"));
 
         RegisterRequestDto dto = RegisterRequestDto.builder()
-                .email("carrera@mail.com").password("Secret123").rol(Rol.PACIENTE).nombre("Ana")
+                .email("carrera@mail.com").password("Secret123").rol(Rol.PACIENTE).nombre("Ana").apellido("Paz")
                 .aceptaTerminos(true).build();
 
-        ResponseEntity<?> response = authController.register(dto);
-
-        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
-        assertEquals("El email ya está registrado", response.getBody());
+        // GlobalExceptionHandler lo responde como 400.
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> authController.register(dto));
+        assertEquals("El email ya está registrado", ex.getMessage());
     }
 
     @Test
     void register_shouldSaveWithVerificadoAdminTrueForPaciente() {
-        when(usuarioRepository.findByEmail("nuevo@mail.com")).thenReturn(Optional.empty());
+        when(usuarioRepository.bloquearPorEmail("nuevo@mail.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode("Secret123")).thenReturn("encoded-secret");
         when(usuarioRepository.save(any())).thenAnswer(inv -> {
             Usuario u = inv.getArgument(0);
@@ -103,7 +103,7 @@ class AuthControllerUnitTest {
         });
 
         RegisterRequestDto dto = RegisterRequestDto.builder()
-                .email("nuevo@mail.com").password("Secret123").rol(Rol.PACIENTE).nombre("Ana")
+                .email("nuevo@mail.com").password("Secret123").rol(Rol.PACIENTE).nombre("Ana").apellido("Paz")
                 .aceptaTerminos(true).build();
 
         ResponseEntity<?> response = authController.register(dto);
@@ -117,7 +117,7 @@ class AuthControllerUnitTest {
 
     @Test
     void register_shouldSaveWithVerificadoAdminNullForPsiquiatra() {
-        when(usuarioRepository.findByEmail("doc@mail.com")).thenReturn(Optional.empty());
+        when(usuarioRepository.bloquearPorEmail("doc@mail.com")).thenReturn(Optional.empty());
         when(passwordEncoder.encode(any())).thenReturn("x");
         when(usuarioRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         // Subscription-init block for PSIQUIATRA calls planRepository.findByCode(...) — the
@@ -126,7 +126,7 @@ class AuthControllerUnitTest {
         when(planRepository.findByCode(any())).thenReturn(Optional.empty());
 
         RegisterRequestDto dto = RegisterRequestDto.builder()
-                .email("doc@mail.com").password("Secret123").rol(Rol.PSIQUIATRA).nombre("Dr X")
+                .email("doc@mail.com").password("Secret123").rol(Rol.PSIQUIATRA).nombre("Dr X").apellido("Paz")
                 .aceptaTerminos(true).build();
 
         authController.register(dto);
@@ -306,11 +306,11 @@ class AuthControllerUnitTest {
         dto.setCodigo("123456");
 
         // Not found
-        when(usuarioRepository.findByEmail("user@mail.com")).thenReturn(Optional.empty());
+        when(usuarioRepository.bloquearPorEmail("user@mail.com")).thenReturn(Optional.empty());
         assertEquals(HttpStatus.NOT_FOUND, authController.verifyEmail(dto).getStatusCode());
 
         Usuario u = Usuario.builder().email("user@mail.com").codigoVerificacion("123456").build();
-        when(usuarioRepository.findByEmail("user@mail.com")).thenReturn(Optional.of(u));
+        when(usuarioRepository.bloquearPorEmail("user@mail.com")).thenReturn(Optional.of(u));
 
         // Already verified
         u.setEmailVerificado(true);
@@ -337,11 +337,11 @@ class AuthControllerUnitTest {
         com.tranqui.app.model.dto.VerifyEmailDto dto = new com.tranqui.app.model.dto.VerifyEmailDto();
         dto.setEmail("user@mail.com");
 
-        when(usuarioRepository.findByEmail("user@mail.com")).thenReturn(Optional.empty());
+        when(usuarioRepository.bloquearPorEmail("user@mail.com")).thenReturn(Optional.empty());
         assertEquals(HttpStatus.NOT_FOUND, authController.resendCode(dto).getStatusCode());
 
         Usuario u = Usuario.builder().email("user@mail.com").emailVerificado(true).build();
-        when(usuarioRepository.findByEmail("user@mail.com")).thenReturn(Optional.of(u));
+        when(usuarioRepository.bloquearPorEmail("user@mail.com")).thenReturn(Optional.of(u));
         assertEquals(HttpStatus.OK, authController.resendCode(dto).getStatusCode());
 
         u.setEmailVerificado(false);
