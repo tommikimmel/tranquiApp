@@ -6,6 +6,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.4.2] - 2026-12-31
+
 ### Cambiado
 
 - **Chat:** solo hablan un profesional con un paciente o con un visitador, con sesión iniciada. Cada mensaje tiene hasta 2000
