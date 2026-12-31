@@ -460,7 +460,7 @@ public class RecetaService {
             }
         }
 
-        return mapToDto(receta);
+        return mapToDto(receta, receta.medicoId());
     }
 
     @Transactional(readOnly = true)
@@ -484,7 +484,7 @@ public class RecetaService {
         } else {
             lista = recetas.porMedico(usuarioId);
         }
-        return lista.stream().map(this::mapToDto).collect(Collectors.toList());
+        return lista.stream().map(r -> mapToDto(r, usuarioId)).collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
@@ -496,7 +496,7 @@ public class RecetaService {
         if (!receta.pacienteId().equals(usuarioId) && !receta.medicoId().equals(usuarioId)) {
             throw new ProhibidoException("No tiene permiso para ver esta receta");
         }
-        return mapToDto(receta);
+        return mapToDto(receta, usuarioId);
     }
 
     private Long resolverUsuarioId(String email) {
@@ -520,7 +520,8 @@ public class RecetaService {
         }
     }
 
-    public RecetaResponseDto mapToDto(Recetas.Receta receta) {
+    /** El mail de la cuenta del profesional solo lo ve él mismo ({@code lectorId}). */
+    private RecetaResponseDto mapToDto(Recetas.Receta receta, Long lectorId) {
         if (receta == null) return null;
 
         RecetaResponseDto.MedicoSimpleDto medicoDto = null;
@@ -546,7 +547,7 @@ public class RecetaService {
                     .apellido(apellido)
                     .matricula(matricula)
                     .especialidad(especialidad)
-                    .email(email)
+                    .email(receta.medicoId().equals(lectorId) ? email : null)
                     .build();
         }
 
