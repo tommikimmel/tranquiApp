@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** Cómo se reconoce y a dónde va cada aviso del webhook de Mercado Pago. */
@@ -38,8 +39,12 @@ class NotificacionesMercadoPagoTest {
     private final ObjectMapper json = new ObjectMapper();
 
     private NotificacionesMercadoPago notificaciones(boolean suscripcionesHabilitada) {
+        return notificaciones(suscripcionesHabilitada, true);
+    }
+
+    private NotificacionesMercadoPago notificaciones(boolean suscripcionesHabilitada, boolean simulacion) {
         return new NotificacionesMercadoPago(cuentas, vinculacion, mercadoPago, aprobaciones, interno, suscripciones, admin,
-                suscripcionesHabilitada);
+                suscripcionesHabilitada, simulacion);
     }
 
     @Test
@@ -168,6 +173,26 @@ class NotificacionesMercadoPagoTest {
         verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-4", "mock-tx-123", null, "approved");
         verify(aprobaciones).aplicar("turno-5", "mock-tx-123", "approved", null);
         verify(aprobaciones).aplicar("turno-6", "t2", "approved", null);
+    }
+
+    @Test
+    void sinSimulacion_soloSeProcesanLosAvisosDeMercadoPago() throws Exception {
+        for (boolean suscripcionesHabilitada : new boolean[]{true, false}) {
+            var n = notificaciones(suscripcionesHabilitada, false);
+            assertThat(n.procesar("{\"external_reference\":\"sub-3\"}", null)).isEqualTo(Resultado.IGNORADO);
+            assertThat(n.procesar("{\"external_reference\":\"turno-5\"}", null)).isEqualTo(Resultado.IGNORADO);
+        }
+        verifyNoInteractions(suscripciones, aprobaciones, interno);
+
+        when(admin.obtenerPagoAdmin(6L)).thenReturn(new MercadoPagoAdminApi.PagoAdminMp(6L, "approved", "sub-4", BigDecimal.ONE));
+        when(cuentas.porMpUserId("u1")).thenReturn(Optional.of(new CuentasMp.Cuenta(10L, "a", "r", null, "u1")));
+        when(vinculacion.accessTokenValido(10L)).thenReturn(Optional.of("tok"));
+        when(mercadoPago.obtenerPago("tok", 5L)).thenReturn(new MercadoPagoApi.PagoMp(5L, "approved", "turno-9", BigDecimal.TEN));
+        var n = notificaciones(true, false);
+        assertThat(n.procesar("{\"type\":\"payment\",\"data\":{\"id\":\"6\"}}", "6")).isEqualTo(Resultado.PROCESADO);
+        assertThat(n.procesar("{\"type\":\"payment\",\"user_id\":\"u1\",\"data\":{\"id\":\"5\"}}", "5")).isEqualTo(Resultado.PROCESADO);
+        verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-4", "6", BigDecimal.ONE, "approved", null);
+        verify(aprobaciones).aplicar("turno-9", "5", "approved", BigDecimal.TEN);
     }
 
     @Test
