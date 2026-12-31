@@ -285,7 +285,9 @@ export default function SettingsView({
   }, [])
 
   const [showCancelSubDialog, setShowCancelSubDialog] = useState(false);
-  const fechaFinSuscripcion = mySub?.currentPeriodEnd ? new Date(mySub.currentPeriodEnd).toLocaleDateString('es-AR') : 'el fin del período abonado';
+  // null si no hay un período por delante: entonces cancelar no deja acceso que prometer.
+  const fechaFinSuscripcion = mySub?.currentPeriodEnd && new Date(mySub.currentPeriodEnd) > new Date()
+    ? new Date(mySub.currentPeriodEnd).toLocaleDateString('es-AR') : null;
   const handleCancelarSuscripcion = () => setShowCancelSubDialog(true);
   const confirmarCancelacionSuscripcion = () => {
     setShowCancelSubDialog(false);
@@ -1306,7 +1308,7 @@ export default function SettingsView({
                   </span>
                 </div>
                 <span className={`badge--grande badge ${mySub.status === 'ACTIVE' ? 'badge--success' : 'badge--warning'}`}>
-                  {mySub.cancelAtPeriodEnd ? 'Cancelada — activa hasta el vencimiento' : mySub.status === 'ACTIVE' ? 'Suscripción Activa' : mySub.status}
+                  {mySub.cancelAtPeriodEnd ? (fechaFinSuscripcion ? 'Cancelada — activa hasta el vencimiento' : 'Cancelada') : mySub.status === 'ACTIVE' ? 'Suscripción Activa' : mySub.status}
                 </span>
               </div>
 
@@ -1315,7 +1317,7 @@ export default function SettingsView({
                   <span className="icono-fijo"><Icon.AlertTriangle size={18} /></span>
                   <div>
                     <strong>Renovación automática cancelada:</strong> No se realizarán más cobros en Mercado Pago.
-                    Mantendrás acceso total a todas las funciones profesionales hasta el <strong>{mySub.currentPeriodEnd ? new Date(mySub.currentPeriodEnd).toLocaleDateString('es-AR') : ''}</strong>.
+                    {fechaFinSuscripcion && <> Mantendrás acceso total a todas las funciones profesionales hasta el <strong>{fechaFinSuscripcion}</strong>.</>}
                   </div>
                 </div>
               ) : mySub.status === 'ACTIVE' && (
@@ -1339,8 +1341,8 @@ export default function SettingsView({
                       onClose={() => setShowCancelSubDialog(false)}
                     >
                       <p className="parrafo-corto">No se te va a cobrar ningún período nuevo en Mercado Pago.</p>
-                      <p className="parrafo-corto">Mantenés el acceso completo a tu cuenta y tu agenda hasta el <strong>{fechaFinSuscripcion}</strong>.</p>
-                      <p className="sin-margen">Después de esa fecha, tu perfil deja de aparecer en el buscador.</p>
+                      {fechaFinSuscripcion && <p className="parrafo-corto">Mantenés el acceso completo a tu cuenta y tu agenda hasta el <strong>{fechaFinSuscripcion}</strong>.</p>}
+                      <p className="sin-margen">{fechaFinSuscripcion ? 'Después de esa fecha, tu' : 'Tu'} perfil deja de aparecer en el buscador.</p>
                     </ConfirmDialog>
                   )}
                 </div>
