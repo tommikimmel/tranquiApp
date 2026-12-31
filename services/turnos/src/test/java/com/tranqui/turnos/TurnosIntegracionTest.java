@@ -416,7 +416,7 @@ class TurnosIntegracionTest {
         assertThat(codigos(r)).containsExactly(200, 200, 200, 200);
         assertThat(turnos.cantidad()).isEqualTo(2);
         assertThat(contar(Topicos.TURNOS_TURNO_RESERVADO_V1)).isEqualTo(1);
-        assertThat(contar(Topicos.TURNOS_DOCUMENTO_SOLICITADO_V1)).isEqualTo(1);
+        assertThat(contar(Topicos.TURNOS_DOCUMENTO_SOLICITADO_V1)).isZero();
         for (ResponseEntity<String> uno : r) {
             assertThat(mapper.readTree(uno.getBody()).get("turnoId")).isEqualTo(mapper.readTree(r.get(0).getBody()).get("turnoId"));
         }
@@ -998,6 +998,12 @@ class TurnosIntegracionTest {
         assertThat(stats.get("activePatients").asInt()).isEqualTo(1);
         assertThat(stats.get("noShowsThisMonth").asInt()).isEqualTo(0);
         assertThat(stats.get("noShowsChange").asText()).isEqualTo("igual que ayer");
+
+        // 5. El paciente es nuevo desde su primera sesión, no desde un documento que pidió antes
+        Turno documento = turnoGuardado(203, Turno.CONFIRMADO, hoy.minusDays(9), LocalTime.of(10, 0), "APROBADO", LocalDateTime.now());
+        documento.ocupaAgenda = false;
+        turnos.guardar(documento);
+        assertThat(turnos.primeraFechaPorPaciente(MEDICO)).containsEntry(PACIENTE, ayer);
     }
 
     @Test

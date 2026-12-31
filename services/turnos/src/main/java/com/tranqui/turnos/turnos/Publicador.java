@@ -3,7 +3,6 @@ package com.tranqui.turnos.turnos;
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.AsistenciaConfirmadaData;
 import com.tranqui.eventos.data.DocumentoEnviadoData;
-import com.tranqui.eventos.data.DocumentoSolicitadoData;
 import com.tranqui.eventos.data.PagoSobranteData;
 import com.tranqui.eventos.data.TurnoActualizadoData;
 import com.tranqui.eventos.data.TurnoCanceladoData;
@@ -49,11 +48,6 @@ public class Publicador {
     public void reservado(Turno t, String tituloCobro) {
         outbox.publicar(Topicos.TURNOS_TURNO_RESERVADO_V1, id(t), t.version, new TurnoReservadoData(t.id, t.pacienteId, t.medicoId,
                 t.fecha, hora(t.horaInicio, "00:00"), t.precio, OffsetDateTime.now().plusMinutes(5), tituloCobro));
-    }
-
-    public void documentoSolicitado(Turno t, String tipoDocumento, String descripcion) {
-        outbox.publicar(Topicos.TURNOS_DOCUMENTO_SOLICITADO_V1, id(t), t.version,
-                new DocumentoSolicitadoData(t.id, t.pacienteId, t.medicoId, tipoDocumento, descripcion));
     }
 
     public void confirmado(Turno t, String tipoLabel, String tipoDocumentoLabel, String direccion) {
