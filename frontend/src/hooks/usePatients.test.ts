@@ -123,6 +123,20 @@ describe('usePatients', () => {
     expect(result.current.filteredPatients).toHaveLength(0)
   })
 
+  it('busca por documento aunque solo venga en numeroDocumento', async () => {
+    mockedApi.getPacientesAtendidos.mockResolvedValue([
+      makePatient({ id: 1, dni: '', numeroDocumento: 30111222 }),
+      makePatient({ id: 2, dni: '30333444' }),
+      makePatient({ id: 3, dni: '', numeroDocumento: null }),
+    ])
+    mockedApi.getChatCanales.mockResolvedValue([])
+    const { result } = renderHook(() => usePatients())
+    await waitFor(() => expect(result.current.loadingPatients).toBe(false))
+
+    act(() => result.current.setSearchQuery('30111'))
+    expect(result.current.filteredPatients.map(p => p.id)).toEqual([1])
+  })
+
   it('fetchPatients can be called again manually to refresh the list', async () => {
     mockedApi.getPacientesAtendidos.mockResolvedValueOnce([makePatient({ id: 1, nombre: 'Primero' })])
     mockedApi.getChatCanales.mockResolvedValue([])

@@ -109,6 +109,7 @@ interface Professional {
   pacientesAtiende?: string[]
   institucionFormacion?: string
   aniosExperiencia?: number | null
+  duracionTurnoMinutos?: number | null
   tags?: string[]
   experiencia?: string
   redesSociales?: RedesSociales
@@ -125,12 +126,14 @@ interface Financiador {
 // servicioId rather than the fixed TipoTurno-shaped ids below.
 // servicioIds: la tarifa que usa cada uno, en el mismo orden de preferencia que el servidor (Reservas.reservar).
 const SERVICIOS_CONOCIDOS = [
-  { id: 'PARTICULAR', servicioIds: ['particular'], label: 'Consulta Particular', desc: 'Consulta estándar de 50 minutos' },
+  { id: 'PARTICULAR', servicioIds: ['particular'], label: 'Consulta Particular', desc: 'Consulta estándar' },
   { id: 'OBRA_SOCIAL', servicioIds: ['obra_social', 'osde'], label: 'Obra Social OSDE', desc: 'Requiere Obra Social y número de afiliado' },
   { id: 'RECETA', servicioIds: ['receta-fuera'], label: 'Receta fuera de turno', desc: 'Solicitud de recetas o órdenes médicas' },
   { id: 'CERTIFICADO', servicioIds: ['certificado'], label: 'Certificado', desc: 'Emisión de certificados aptos y licencias' },
   { id: 'SOBRETUNO', servicioIds: ['sobreturno'], label: 'Sobre turno', desc: 'Horario personalizado fuera de agenda' },
 ]
+// El mismo valor por defecto que usa el servidor si el profesional no configuró la duración.
+const duracionTurno = (p: Professional) => `${p.duracionTurnoMinutos ?? 45} minutos`
 const DEFAULT_SERVICE_IDS = new Set(SERVICIOS_CONOCIDOS.flatMap(s => s.servicioIds))
 
 // El teléfono guardado puede venir como "+54 351...", "+54351..." o sin prefijo; el campo muestra solo el número local.
@@ -313,7 +316,8 @@ function StepSelect({
   const servicios = [
     ...SERVICIOS_CONOCIDOS.flatMap(({ servicioIds, ...s }) => {
       const tarifa = servicioIds.map(id => tarifasHabilitadas.find(t => t.id === id)).find(Boolean)
-      return tarifa ? [{ ...s, tarifa }] : []
+      const desc = s.id === 'PARTICULAR' ? `${s.desc} de ${duracionTurno(professional)}` : s.desc
+      return tarifa ? [{ ...s, desc, tarifa }] : []
     }),
     ...customTariffs.map(t => ({
       id: t.id,
@@ -1292,7 +1296,7 @@ function StepSelect({
                   }
                 </button>
                 <div className="fine">
-                  <span><Icon.Clock size={14} /> Sesión de 50 minutos</span>
+                  <span><Icon.Clock size={14} /> Sesión de {duracionTurno(professional)}</span>
                   <span><Icon.CalendarSmall size={14} /> Cancelación con reembolso hasta 48 hs antes</span>
                 </div>
               </div>
@@ -1568,7 +1572,7 @@ function StepConfirmed({
             </div>
             <div className="checkout-summary-card__row">
               <span className="checkout-summary-card__label">Duración</span>
-              <span className="checkout-summary-card__value">50 minutos</span>
+              <span className="checkout-summary-card__value">{duracionTurno(professional)}</span>
             </div>
           </>
         )}

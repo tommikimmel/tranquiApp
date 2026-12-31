@@ -74,7 +74,9 @@ const GRAVEDAD = ['UP', 'DEGRADADO', 'DOWN']
 
 function agruparServicios(servicios: ServicioSalud[]) {
   const partes = new Map<string, { nombre: string; estado: string; internos: string[] }>()
-  for (const { nombre, estado } of servicios) {
+  for (const { nombre, estado: informado } of servicios) {
+    // Un servicio esperado que no se registró está caído; DESCONOCIDO es que no se pudo consultar.
+    const estado = informado === 'NO_REGISTRADO' ? 'DOWN' : informado
     const parte = partes.get(nombreArea(nombre)) ?? { nombre: nombreArea(nombre), estado, internos: [] }
     if (GRAVEDAD.indexOf(estado) > GRAVEDAD.indexOf(parte.estado)) parte.estado = estado
     parte.internos.push(nombre)

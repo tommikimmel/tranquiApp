@@ -461,6 +461,23 @@ describe('CheckoutFlow', () => {
       expect(await screen.findByText('¡Turno confirmado!')).toBeInTheDocument()
     })
 
+    it('muestra la duración que configuró el profesional en el tipo de turno, el resumen y la confirmación', async () => {
+      const user = userEvent.setup()
+      ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 58, precio: 0 })
+      const { container } = render(
+        <CheckoutFlow professional={baseProfessional({ duracionTurnoMinutos: 30 })} onBack={vi.fn()} onComplete={vi.fn()} />
+      )
+      await selectFirstFreeDayAndSlot(user, container)
+      expect(screen.getByText('Consulta estándar de 30 minutos')).toBeInTheDocument()
+      expect(screen.getByText('Sesión de 30 minutos')).toBeInTheDocument()
+      await fillPatientData(user, container)
+      await waitFor(() => expect(getPayButton()).not.toBeDisabled())
+      await user.click(getPayButton())
+
+      await screen.findByText('¡Turno confirmado!')
+      expect(screen.getByText('Duración').parentElement).toHaveTextContent('30 minutos')
+    })
+
     it('confirms a presencial booking showing the office address and next-steps copy', async () => {
       const user = userEvent.setup()
       ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 60, precio: 20000 })

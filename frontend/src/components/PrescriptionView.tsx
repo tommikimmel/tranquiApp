@@ -8,7 +8,7 @@ import EditPatientModal from './EditPatientModal'
 import { computeLaboratorioStats } from '../utils/laboratorios'
 import { openOfficialPrescriptionPdf } from '../utils/pdfGenerator'
 import { getPatientInitials, calcAge, formatDateDDMMYYYY } from '../utils/dashboardHelpers'
-import { getMissingPatientFields } from '../hooks/usePatients'
+import { documentoPaciente, getMissingPatientFields } from '../hooks/usePatients'
 
 // ── Prescription View ─────────────────────────────────────────
 // Quick-pick chips so completar Frecuencia/Duración sea de un click en vez de tipear a mano.
@@ -109,7 +109,7 @@ export default function PrescriptionView({ onSend, medicoInfo }: { onSend: (data
           const found = list.find((p: any) =>
             (statePatient.id && p.id === statePatient.id) ||
             (statePatient.email && p.email && p.email.toLowerCase() === statePatient.email.toLowerCase()) ||
-            (statePatient.dni && p.dni && String(p.dni) === String(statePatient.dni)) ||
+            (documentoPaciente(statePatient) && documentoPaciente(p) === documentoPaciente(statePatient)) ||
             (statePatient.name && p.name && p.name.toLowerCase() === statePatient.name.toLowerCase()) ||
             (statePatient.nombre && p.nombre && `${p.nombre} ${p.apellido || ''}`.trim().toLowerCase() === `${statePatient.nombre} ${statePatient.apellido || ''}`.trim().toLowerCase())
           );
@@ -491,8 +491,8 @@ export default function PrescriptionView({ onSend, medicoInfo }: { onSend: (data
                     <div style={{ fontSize: 'var(--text-base)', fontWeight: 'bold', color: 'var(--color-primary)' }}>
                       {selectedDetailModal.paciente ? `${selectedDetailModal.paciente.nombre || ''} ${selectedDetailModal.paciente.apellido || ''}`.trim() : 'Paciente'}
                     </div>
-                    {selectedDetailModal.paciente?.dni && (
-                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>DNI: {selectedDetailModal.paciente.dni}</div>
+                    {selectedDetailModal.paciente && documentoPaciente(selectedDetailModal.paciente) && (
+                      <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-secondary)' }}>DNI: {documentoPaciente(selectedDetailModal.paciente)}</div>
                     )}
                   </div>
                   <div>
