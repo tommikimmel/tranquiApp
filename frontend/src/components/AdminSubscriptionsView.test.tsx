@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import AdminSubscriptionsView from './AdminSubscriptionsView'
@@ -34,4 +34,21 @@ it('las cuentas se piden recién al abrir el cobro manual, y si fallan avisa', a
   await user.click(abrir)
   expect(showAlert).toHaveBeenCalledWith('No se pudo cargar la lista de profesionales', 'error')
   expect(screen.queryByText('Cargando profesionales…')).not.toBeInTheDocument()
+})
+
+it.each([
+  ['23:30', '2027-01-01T02:30:00Z', '2026-12-31', '2027-01-30'],
+  ['00:30', '2027-01-01T03:30:00Z', '2027-01-01', '2027-01-31'],
+])('a las %s de Argentina, el cobro manual arranca en el día local y vence 30 días después', async (_hora, ahora, hoy, vence) => {
+  vi.stubEnv('TZ', 'America/Argentina/Buenos_Aires')
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(ahora) })
+  try {
+    vi.mocked(api.getAdminUsers).mockResolvedValue([])
+    const { container } = render(<AdminSubscriptionsView />)
+    fireEvent.click(await screen.findByRole('button', { name: /manual/i }))
+    await waitFor(() => expect([...container.ownerDocument.querySelectorAll<HTMLInputElement>('input[type="date"]')].map((i) => i.value)).toEqual([hoy, vence]))
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  }
 })

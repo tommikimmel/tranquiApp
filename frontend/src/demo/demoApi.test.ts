@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/api'
-import { reiniciarDemo, rutasDesconocidas } from './demoApi'
+import { guardarMensajeDemo, reiniciarDemo, rutasDesconocidas } from './demoApi'
 import { EVENTO_AVISO_DEMO, entrarDemo, estaEnDemo, salirDemo } from './modoDemo'
 
 describe('demo del panel', () => {
@@ -27,6 +27,21 @@ describe('demo del panel', () => {
     expect(new Date(sub.currentPeriodEnd).getTime()).toBeGreaterThan(Date.now())
     expect(sub.activeFeatures).toContain('recetas_electronicas')
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('a las 23:30 de Argentina, lo que se carga queda con la fecha y hora locales', async () => {
+    vi.stubEnv('TZ', 'America/Argentina/Buenos_Aires')
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2027-01-01T02:30:00Z') })
+    try {
+      const pid = (await api.getPacientesAtendidos())[0].id
+      const nota = await api.crearSeguimiento(pid, { estadoAnimo: 'Estable', sintomas: '', notas: 'Nota' })
+      expect(nota.fecha).toBe('2026-12-31')
+      expect(nota.fechaCreacion).toMatch(/^2026-12-31T23:30:/)
+      expect(guardarMensajeDemo(pid, 'Hola').fechaEnvio).toMatch(/^2026-12-31T23:30:/)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    }
   })
 
   it('responde todo lo que pide el panel (si una pantalla pide una ruta nueva, este test falla)', async () => {

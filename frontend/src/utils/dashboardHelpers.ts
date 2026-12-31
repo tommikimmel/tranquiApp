@@ -96,6 +96,10 @@ export const formatDetalleDomicilio = (info: {
   return partes.join(' · ')
 }
 
+// AAAA-MM-DD en hora local. toISOString() la da en UTC: desde las 21 h de Argentina es el día siguiente.
+export const fechaLocal = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 export const formatDateDDMMYYYY = (dateVal: any) => {
   if (!dateVal) return 'Sin fecha';
   if (typeof dateVal === 'string') {

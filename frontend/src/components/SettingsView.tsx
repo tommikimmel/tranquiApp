@@ -12,7 +12,7 @@ import VistaPreviaPerfil from './VistaPreviaPerfil'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import MPConnectBanner from './MPConnectBanner'
 import GoogleCalendarConnectBanner from './GoogleCalendarConnectBanner'
-import { normalizeToIsoDate } from '../utils/dashboardHelpers'
+import { fechaLocal, normalizeToIsoDate } from '../utils/dashboardHelpers'
 import { fileToProfilePhoto, renderProfilePhoto } from '../utils/profilePhoto'
 import {
   getMissingRequirements,
@@ -322,7 +322,7 @@ export default function SettingsView({
   const matStr = String(matricula ?? '').trim()
   const refepsStr = String(codigoRefeps ?? '').trim()
   const domicilioStr = String(domicilioAtencion ?? '').trim()
-  const hoyIso = new Date().toISOString().split('T')[0]
+  const hoyIso = fechaLocal()
 
   const normalizarUrl = (valor: string, dominio?: string): { url: string; valida: boolean } => {
     let url = valor ? valor.trim() : ''
@@ -1131,7 +1131,7 @@ export default function SettingsView({
                 </div>
                 <div className="form-group">
                   <label className="form-label form-label--required" htmlFor="input-nacimiento">Fecha de Nacimiento (DD/MM/AAAA)</label>
-                  <DateInputDDMMYYYY id="input-nacimiento" className={`form-input${errorVisible('fechaNacimiento') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('fechaNacimiento'))} min="1900-01-01" max={new Date().toISOString().split('T')[0]} value={fechaNacimiento} onChange={setFechaNacimiento} />
+                  <DateInputDDMMYYYY id="input-nacimiento" className={`form-input${errorVisible('fechaNacimiento') ? ' form-input--error' : ''}`} aria-invalid={Boolean(errorVisible('fechaNacimiento'))} min="1900-01-01" max={hoyIso} value={fechaNacimiento} onChange={setFechaNacimiento} />
                   {errorVisible('fechaNacimiento') && <span className="form-error" role="alert">{errorVisible('fechaNacimiento')}</span>}
                 </div>
                 <div className="form-group">

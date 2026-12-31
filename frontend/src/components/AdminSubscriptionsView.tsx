@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useMemo } from 'react'
 import { Icon } from './Icon'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
+import { fechaLocal } from '../utils/dashboardHelpers'
 import type {
   AdminOverviewStatsDto,
   SubscriptionDto,
@@ -173,7 +174,7 @@ interface UserLite {
   verificadoAdmin?: boolean
 }
 
-const enUnMes = () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
+const enUnMes = () => fechaLocal(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
 const nuevaClaveIdempotencia = () => 'ADM-' + Date.now() + '-' + Math.random().toString(36).substring(2, 9)
 
 export default function AdminSubscriptionsView() {
@@ -199,7 +200,7 @@ export default function AdminSubscriptionsView() {
   const [selectedPlanId, setSelectedPlanId] = useState<number | ''>('')
   const [manualAmount, setManualAmount] = useState<number>(0)
   const [manualMethod, setManualMethod] = useState<'MANUAL_TRANSFER' | 'MANUAL_CASH' | 'COURTESY'>('MANUAL_TRANSFER')
-  const [manualStartDate, setManualStartDate] = useState(new Date().toISOString().split('T')[0])
+  const [manualStartDate, setManualStartDate] = useState(fechaLocal())
   const [manualEndDate, setManualEndDate] = useState(enUnMes)
   const [manualReference, setManualReference] = useState('')
   const [manualNotes, setManualNotes] = useState('')
@@ -260,7 +261,7 @@ export default function AdminSubscriptionsView() {
     setSelectedPlanId(visiblePlans.length > 0 ? visiblePlans[0].id : '')
     setManualAmount(visiblePlans.length > 0 ? visiblePlans[0].priceArs : 0)
     setManualMethod('MANUAL_TRANSFER')
-    setManualStartDate(new Date().toISOString().split('T')[0])
+    setManualStartDate(fechaLocal())
     setManualEndDate(enUnMes())
     setManualReference('')
     setManualNotes('')

@@ -11,6 +11,7 @@ import { useAlert } from '../context/AlertContext'
 import { Client } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
 import { usePestanaBloqueada } from '../utils/pestanaUnica'
+import { fechaLocal } from '../utils/dashboardHelpers'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import CancelTurnoConfirmModal from './CancelTurnoConfirmModal'
 
@@ -1191,7 +1192,7 @@ export default function LandingPage({
                     ].map(({ label, offset }) => {
                       const d = new Date()
                       d.setDate(d.getDate() + offset)
-                      const iso = d.toISOString().split('T')[0]
+                      const iso = fechaLocal(d)
                       return (
                         <button
                           key={label}
@@ -1208,7 +1209,7 @@ export default function LandingPage({
                   <DateInputDDMMYYYY
                     id="availability-date-input"
                     className="availability-popover__input"
-                    min={new Date().toISOString().split('T')[0]}
+                    min={fechaLocal()}
                     value={availabilityDate}
                     onChange={(iso) => { setAvailabilityDate(iso); setShowDatePicker(false) }}
                   />
@@ -1299,9 +1300,8 @@ export default function LandingPage({
       {currentUser && currentUser.rol === 'PACIENTE' && (() => {
         const isToday = (dateStr: string) => {
           if (!dateStr) return false;
-          const todayStr = new Date().toISOString().split('T')[0];
+          const todayStr = fechaLocal();
           const cleanDateStr = dateStr.trim();
-          if (cleanDateStr === todayStr) return true;
           const todayLocal = new Date().toLocaleDateString('es-AR');
           if (cleanDateStr === todayLocal) return true;
           const d = new Date();
@@ -1309,8 +1309,7 @@ export default function LandingPage({
           const month = String(d.getMonth() + 1).padStart(2, '0');
           const year = String(d.getFullYear());
           const f1 = `${day}/${month}/${year}`;
-          const f2 = `${year}-${month}-${day}`;
-          return cleanDateStr === f1 || cleanDateStr === f2 || cleanDateStr.includes(f1) || cleanDateStr.includes(f2);
+          return cleanDateStr.includes(f1) || cleanDateStr.includes(todayStr);
         };
         // Documents (ocupaAgenda === false) are purchases, not scheduled sessions — they never
         // belong in "Mis Próximos Turnos" (no modalidad, no real horario). Once documentoEnviado

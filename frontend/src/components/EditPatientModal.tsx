@@ -3,6 +3,7 @@ import { Icon } from './Icon'
 import { api } from '../api/api'
 import { type Patient } from '../hooks/usePatients'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
+import { fechaLocal } from '../utils/dashboardHelpers'
 
 interface Financiador {
   idfinanciador: number
@@ -177,7 +178,7 @@ export default function EditPatientModal({
 
         <div className="form-group">
           <label className="form-label form-label--required">Fecha de nacimiento</label>
-          <DateInputDDMMYYYY className="form-input" value={fechaNacimiento} onChange={setFechaNacimiento} max={new Date().toISOString().split('T')[0]} min="1900-01-01" />
+          <DateInputDDMMYYYY className="form-input" value={fechaNacimiento} onChange={setFechaNacimiento} max={fechaLocal()} min="1900-01-01" />
         </div>
 
         <div className="form-group">

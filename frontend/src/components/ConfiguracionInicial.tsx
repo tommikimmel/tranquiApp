@@ -3,6 +3,7 @@ import AddressMapPicker from './AddressMapPicker'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import VistaPreviaPerfil from './VistaPreviaPerfil'
 import { fileToProfilePhoto } from '../utils/profilePhoto'
+import { fechaLocal } from '../utils/dashboardHelpers'
 import {
   opcionesEspecialidad, PACIENTES_ATIENDE_OPCIONES, PROVINCIAS_ARGENTINA, TRATAMIENTOS_DISPONIBLES,
 } from '../utils/medicoProfile'
@@ -137,7 +138,7 @@ export default function ConfiguracionInicial({
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const contenedor = useRef<HTMLDivElement>(null)
-  const [hoy] = useState(() => new Date().toISOString().split('T')[0])
+  const [hoy] = useState(() => fechaLocal())
 
   // ── Estado de los campos (arranca con lo que ya está guardado) ──
   const esPsiquiatra = m.profession !== 'psicologo'
