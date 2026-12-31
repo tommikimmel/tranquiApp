@@ -59,7 +59,8 @@ public class AgendaService {
             // last slot, so a franja exactly duracionTurnoMinutos long (a single selected slot,
             // common with narrow modalidad-specific agendas) must still produce that one slot.
             // Only the STEP between candidates uses duracion+intervalo.
-            while (inicio.plusMinutes(duracionTurnoMinutos).isBefore(fin) || inicio.plusMinutes(duracionTurnoMinutos).equals(fin)) {
+            // LocalTime da la vuelta a las 24 h: un turno que termina a medianoche o después no entra en la franja.
+            while (inicio.plusMinutes(duracionTurnoMinutos).isAfter(inicio) && !inicio.plusMinutes(duracionTurnoMinutos).isAfter(fin)) {
                 // If the target date is today, ensure the slot starts in the future
                 boolean enElPasado = fecha.equals(hoy) && inicio.isBefore(ahora);
 
@@ -68,7 +69,11 @@ public class AgendaService {
                 if (!ocupado && !enElPasado) {
                     bloquesDisponibles.add(inicio);
                 }
-                inicio = inicio.plusMinutes(pasoMinutos);
+                LocalTime siguiente = inicio.plusMinutes(pasoMinutos);
+                if (!siguiente.isAfter(inicio)) {
+                    break; // pasó la medianoche
+                }
+                inicio = siguiente;
             }
         }
         bloquesDisponibles.sort(java.util.Comparator.naturalOrder());

@@ -3,8 +3,8 @@
 - **Fecha:** 2026-12-30
 - **Tipo:** fix
 - **Sprint:** sprint-01
-- **Estado:** aprobada
-- **Rama / PR:** `fix/infra-rabbitmq-credenciales`
+- **Estado:** implementada
+- **Rama / PR:** `fix/infra-rabbitmq-credenciales` · #132
 
 ## Entendimiento del problema
 
@@ -40,8 +40,8 @@ Descartado:
 - [x] Ningún archivo de `infra/rabbitmq` contiene usuarios ni contraseñas.
 - [x] Un test falla si `rabbitmq.conf` vuelve a cargar definiciones.
 - [x] `docker compose config` valida los dos archivos.
-- [ ] El stack local arranca con la base de RabbitMQ vacía y pasa la suite de punta a punta (CI del PR).
-- [ ] Después del deploy, los servicios siguen conectados tras reiniciar RabbitMQ.
+- [x] El stack local arranca con la base de RabbitMQ vacía y pasa la suite de punta a punta (CI del PR).
+- [x] Después del deploy, los servicios siguen conectados tras reiniciar RabbitMQ.
 
 ## Riesgos e impacto
 
@@ -65,5 +65,5 @@ Se implementó lo propuesto. También se corrigieron las menciones a las colas l
 - El test nuevo falla con el `rabbitmq.conf` anterior y pasa con el actual. Pasan los 103 tests de `libs/eventos` que no
   usan Testcontainers.
 - `docker compose config` valida los dos archivos con valores ficticios en las variables obligatorias.
-- Pendiente: el arranque con la base vacía y la suite de punta a punta (CI del PR), y la reconexión tras reiniciar RabbitMQ
-  después del deploy.
+- El CI pasó con la base de RabbitMQ vacía y, después del deploy de la v2.3.2, se reinició RabbitMQ con aprobación del
+  dueño y los servicios se reconectaron solos.
