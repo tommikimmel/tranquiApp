@@ -203,7 +203,7 @@ class ProfesionalesIntegracionTest {
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode lista = mapper.readTree(r.getBody());
         assertThat(lista).hasSize(2);
-        assertThat(lista.findValuesAsText("email")).containsExactlyInAnyOrder("visible@mail.com", "cancelada@mail.com");
+        assertThat(lista).extracting(m -> m.get("id").asLong()).containsExactly(1L, 4L);
         JsonNode ana = lista.get(0);
         assertThat(ana.get("name").asText()).isEqualTo("Ana Paz");
         assertThat(ana.get("initials").asText()).isEqualTo("A");
@@ -215,6 +215,28 @@ class ProfesionalesIntegracionTest {
         // Las tarifas por defecto se avisan al monolito, y sin poder recetar la receta queda deshabilitada.
         assertThat(contar("SELECT count(*) FROM outbox WHERE topic = ?", Topicos.PROFESIONALES_TARIFA_ACTUALIZADA_V2)).isEqualTo(2);
         assertThat(tarifas.deProfesional(1L)).anyMatch(t -> t.servicioId().equals("receta-fuera") && !t.habilitado() && !t.esReceta());
+    }
+
+    @Test
+    void buscador_devuelveExactamenteLosDatosPublicosDelProfesional() throws Exception {
+        alta(1L, "visible@mail.com", "ACTIVE", LocalDateTime.now().plusDays(10), true);
+
+        JsonNode medico = mapper.readTree(pedir(HttpMethod.GET, "/api/medicos", null, null).getBody()).get(0);
+
+        assertThat(medico.fieldNames()).toIterable().containsExactlyInAnyOrder(
+                "id", "name", "nombre", "emailContacto", "telefono", "initials", "degree", "specialty", "profession",
+                "matricula", "price", "tags", "color", "fotoUrl", "ofreceOnline", "ofrecePresencial", "tariffs", "apellido",
+                "domicilioAtencion", "domicilioLat", "domicilioLng", "domicilioAtencionTorre", "domicilioAtencionPiso",
+                "domicilioAtencionDepto", "domicilioAtencionBarrio", "matriculaInfo", "verificado", "verificadoAdmin",
+                "experiencia", "publicaciones", "redesSociales", "descripcionPerfil", "pacientesAtiende",
+                "institucionFormacion", "aniosExperiencia", "duracionTurnoMinutos", "intervaloEntreTurnosMinutos");
+        assertThat(medico.get("emailContacto").asText()).isEqualTo("contacto@mail.com");
+        assertThat(medico.get("telefono").asText()).isEqualTo("+54 11 5555");
+        // "Mi perfil" sigue trayendo todo para el propio profesional.
+        JsonNode propio = mapper.readTree(pedir(HttpMethod.GET, "/api/medicos/perfil",
+                token("visible@mail.com", "PSIQUIATRA"), null).getBody());
+        assertThat(propio.fieldNames()).toIterable().contains("email", "sexo", "fechaNacimiento", "cuit", "cuil",
+                "tipoDocumento", "numeroDocumento", "codigoRefeps", "selloLinea1", "selloLinea2", "selloLinea3");
     }
 
     // ------------------------------------------------------------------ perfil
@@ -230,7 +252,7 @@ class ProfesionalesIntegracionTest {
         ResponseEntity<String> r = pedir(HttpMethod.GET, "/api/medicos", null, null);
 
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(mapper.readTree(r.getBody()).findValuesAsText("email")).containsExactly("visible@mail.com");
+        assertThat(mapper.readTree(r.getBody())).extracting(m -> m.get("id").asLong()).containsExactly(1L);
     }
 
     @Test
