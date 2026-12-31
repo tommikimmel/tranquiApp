@@ -6,6 +6,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.4.3] - 2026-12-31
+
 ### Corregido
 
 - **Pagos:** un pago menor al precio de un turno o de un documento ya no lo confirma. Se devuelve, el paciente recibe un mail con
