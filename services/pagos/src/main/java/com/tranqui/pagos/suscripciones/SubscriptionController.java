@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -180,8 +181,12 @@ public class SubscriptionController {
 
         try {
             Suscripciones.Suscripcion sub = suscripcionService.cancelarSuscripcionPorProfesional(prof.id());
+            // La cancelación cierra el período impago: si todavía hay uno por delante (y no es una matrícula rechazada), está pago.
+            boolean conAcceso = !"REJECTED".equals(sub.status())
+                    && sub.currentPeriodEnd() != null && sub.currentPeriodEnd().isAfter(LocalDateTime.now());
             return ResponseEntity.ok(Map.of(
-                    "message", "Suscripción cancelada exitosamente. Mantendrás acceso a todas las funcionalidades hasta el fin del período abonado.",
+                    "message", "Suscripción cancelada exitosamente."
+                            + (conAcceso ? " Mantendrás acceso a todas las funcionalidades hasta el fin del período abonado." : ""),
                     "status", sub.status(),
                     "cancelAtPeriodEnd", Boolean.TRUE.equals(sub.cancelAtPeriodEnd()),
                     "currentPeriodEnd", sub.currentPeriodEnd() != null ? sub.currentPeriodEnd().toString() : ""

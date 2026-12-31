@@ -956,6 +956,32 @@ class SuscripcionesS2bIntegracionTest {
     }
 
     @Test
+    void cancelar_laRespuestaPrometeAccesoSoloConElPeriodoPagoVigente() throws Exception {
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        String sinAcceso = "Suscripción cancelada exitosamente.";
+        String conAcceso = sinAcceso + " Mantendrás acceso a todas las funcionalidades hasta el fin del período abonado.";
+        Long id = crearSub(11L, "VERIFIED", "pre-msg", null);
+        // Sin pago, vencida, con un vencimiento impago y con la matrícula rechazada; pedirlo de nuevo dice lo mismo.
+        for (Object[] caso : new Object[][]{{"VERIFIED", null}, {"ACTIVE", AHORA.minusDays(1)}, {"PAST_DUE", AHORA.plusDays(20)}, {"REJECTED", null}}) {
+            jdbc.update("UPDATE subscriptions SET status = ?, cancel_at_period_end = false, current_period_end = ? WHERE id = ?", caso[0], caso[1], id);
+            for (int i = 0; i < 2; i++) assertThat(mensajeAlCancelar(token)).as("%s", caso[0]).isEqualTo(sinAcceso);
+        }
+
+        jdbc.update("UPDATE subscriptions SET status = 'VERIFIED', cancel_at_period_end = false, current_period_end = NULL WHERE id = ?", id);
+        cobrar("pre-msg", "pago-msg", "15000", "approved");
+        for (int i = 0; i < 2; i++) assertThat(mensajeAlCancelar(token)).isEqualTo(conAcceso);
+        // Cancelada por el admin con el período pago: el acceso sigue.
+        jdbc.update("UPDATE subscriptions SET status = 'CANCELLED' WHERE id = ?", id);
+        assertThat(mensajeAlCancelar(token)).isEqualTo(conAcceso);
+    }
+
+    private String mensajeAlCancelar(String token) throws Exception {
+        ResponseEntity<String> res = pedir(HttpMethod.POST, "/api/subscriptions/cancel", token, null);
+        assertThat(res.getStatusCode()).as(res.getBody()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(res.getBody()).get("message").asText();
+    }
+
+    @Test
     void cancelar_repetido_noAcortaUnPeriodoOtorgadoSinPago() throws Exception {
         LocalDateTime fin = AHORA.plusDays(10);
         Long id = crearSub(11L, "ACTIVE", "pre-rep", fin);
