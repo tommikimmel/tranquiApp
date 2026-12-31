@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/api'
+import { TEXTOS_ASISTENCIA } from '../constants/asistencia'
 import { guardarMensajeDemo, reiniciarDemo, rutasDesconocidas } from './demoApi'
 import { EVENTO_AVISO_DEMO, entrarDemo, estaEnDemo, salirDemo } from './modoDemo'
 
@@ -64,8 +65,8 @@ describe('demo del panel', () => {
     await api.actualizarPaciente(pid, { telefono: '3510000000' })
     await api.crearSeguimiento(pid, { estadoAnimo: 'Estable', sintomas: '', notas: 'Nota' })
     await api.crearInforme(pid, { tipoInforme: 'EVOLUCION', contenido: 'x' })
-    await api.actualizarAsistencia(tid, 'PRESENTE')
-    await api.reprogramarTurno(tid, '2030-01-02', '10:00')
+    await api.actualizarAsistencia(tid, 'LLEGO')
+    expect(await api.reprogramarTurno(tid, '2030-01-02', '10:00')).toMatchObject({ attendanceStatus: 'ESPERANDO' })
     await api.cancelarTurno(tid)
     await api.marcarNotificacionesLeidas()
     await api.actualizarSuscripcionNovedades(false)
@@ -76,7 +77,8 @@ describe('demo del panel', () => {
   })
 
   it('trae agenda de ayer, de hoy y de los próximos días, y pacientes ficticios', async () => {
-    const turnos: Array<{ fecha: string }> = await api.getTurnos()
+    const turnos: Array<{ fecha: string; attendanceStatus: string }> = await api.getTurnos()
+    expect(turnos.map(t => t.attendanceStatus).filter(a => !(a in TEXTOS_ASISTENCIA))).toEqual([])
     const d = new Date()
     const hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     expect(turnos.some(t => t.fecha < hoy)).toBe(true)

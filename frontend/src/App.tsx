@@ -711,13 +711,14 @@ export default function App() {
   }
 
   const handleUpdateAttendance = (turnoId: number, asistencia: string) => {
-    api.actualizarAsistencia(turnoId, asistencia)
+    return api.actualizarAsistencia(turnoId, asistencia)
       .then(() => {
         refreshDashboardAppointments();
       })
       .catch(err => {
         console.error(err);
-        showAlert("Error al actualizar la asistencia.", "error");
+        showAlert(err instanceof Error && err.message ? err.message : "Error al actualizar la asistencia.", "error");
+        throw err; // la ficha vuelve a lo anterior
       });
   }
 

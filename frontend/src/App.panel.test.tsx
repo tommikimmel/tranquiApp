@@ -7,6 +7,7 @@ import { api } from './api/api'
 
 // El aviso en vivo entra por acá: cada suscripción guarda la función que recibe los mensajes.
 const suscripciones = vi.hoisted(() => [] as ((m: { body: string }) => void)[])
+const rechazos = vi.hoisted(() => [] as unknown[])
 vi.mock('@stomp/stompjs', () => ({
   Client: class {
     config: { onConnect?: () => void }
@@ -20,14 +21,16 @@ vi.mock('sockjs-client', () => ({ default: class {} }))
 vi.mock('./components/AddressMapPicker', () => ({ default: () => null }))
 vi.mock('./components/ChoosePlanView', () => ({ default: () => <p>Pantalla de planes</p> }))
 vi.mock('./components/DashboardHome', () => ({
-  default: ({ externalEvents, allAppointments, onStatsPeriodChange }: {
+  default: ({ externalEvents, allAppointments, onStatsPeriodChange, onUpdateAttendance }: {
     externalEvents: { title: string }[]; allAppointments: { patientName: string }[]; onStatsPeriodChange: (p: string) => void
+    onUpdateAttendance: (id: number, asistencia: string) => Promise<void>
   }) => (
     <div>
       <p>Inicio cargado</p>
       {externalEvents.map(e => <p key={e.title}>{e.title}</p>)}
       {allAppointments.map(a => <p key={a.patientName}>{a.patientName}</p>)}
       <button onClick={() => onStatsPeriodChange('SEMANAL')}>Semanal</button>
+      <button onClick={() => onUpdateAttendance(7, 'AUSENTE').catch(e => { rechazos.push(e) })}>Marcar ausente</button>
     </div>
   ),
 }))
@@ -151,6 +154,29 @@ describe('App: eventos de Google Calendar', () => {
     mock.getEventosExternosGoogleCalendar.mockResolvedValue(evento('Por tiempo'))
     await act(() => vi.advanceTimersByTimeAsync(61000))
     expect(await screen.findByText('Por tiempo')).toBeInTheDocument()
+  })
+})
+
+describe('App: asistencia', () => {
+  it('al marcarla se actualizan los turnos y las estadísticas del período elegido', async () => {
+    mock.actualizarAsistencia.mockReset().mockResolvedValue(null)
+    await abrirPanelCargado()
+    fireEvent.click(screen.getByText('Semanal'))
+    mock.getStats.mockClear()
+    mock.getTurnos.mockResolvedValue([{ id: 7, patientName: 'Turno actualizado' }])
+    fireEvent.click(screen.getByText('Marcar ausente'))
+    expect(await screen.findByText('Turno actualizado')).toBeInTheDocument()
+    expect(mock.actualizarAsistencia).toHaveBeenCalledWith(7, 'AUSENTE')
+    expect(mock.getStats).toHaveBeenCalledWith('SEMANAL')
+  })
+
+  it('si el servidor la rechaza, muestra su motivo y le avisa a la ficha', async () => {
+    const error = new Error('No podés marcar ausente a un paciente si el turno todavía no empezó.')
+    mock.actualizarAsistencia.mockReset().mockRejectedValue(error)
+    await abrirPanelCargado()
+    fireEvent.click(screen.getByText('Marcar ausente'))
+    expect(await screen.findByText(error.message)).toBeInTheDocument()
+    expect(rechazos).toEqual([error])
   })
 })
 

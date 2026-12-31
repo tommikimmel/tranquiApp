@@ -5661,6 +5661,7 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .semana__meet { display: inline-flex; color: var(--tono-turno); }
 .semana__asistencia { display: flex; align-items: center; gap: 2px; color: var(--color-primary); font-weight: var(--font-weight-semi); }
 .semana__asistencia--ausente { color: var(--color-error); }
+.semana__asistencia--terminado { color: #1F57C3; }
 .semana__asistencia-icono { display: inline-flex; }
 .semana__libre { padding: 2px 6px; border-radius: 6px; font-size: var(--text-xs); font-weight: var(--font-weight-semi); color: var(--green-700); background: var(--green-50); }
 .semana__nada { font-size: var(--text-xs); color: var(--neutral-400); }
@@ -5737,6 +5738,39 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
 .ficha__valor { font-size: var(--text-sm); font-weight: var(--font-weight-medium); color: var(--color-text-primary); overflow-wrap: anywhere; }
 .ficha__valor--fuerte { font-weight: var(--font-weight-semi); }
 .ficha__ancho { grid-column: 1 / -1; }
+.ficha__nota { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--color-text-secondary); }
+
+/* Asistencia: sin marcar, cada opción en su tono suave; al elegir una, esa va en color lleno y las otras en gris. */
+.asistencia { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.asistencia__opcion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--asistencia-suave);
+  color: var(--asistencia-texto);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-semi);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast), filter var(--transition-fast), transform var(--transition-fast);
+}
+.asistencia__opcion--llego { --asistencia-suave: var(--green-50); --asistencia-texto: var(--green-700); --asistencia-lleno: var(--green-600); }
+.asistencia__opcion--ausente { --asistencia-suave: var(--tono-urgente-bg); --asistencia-texto: #B23131; --asistencia-lleno: #B23131; }
+.asistencia__opcion--terminado { --asistencia-suave: var(--tono-turno-bg); --asistencia-texto: #1F57C3; --asistencia-lleno: #1F57C3; }
+.asistencia__opcion svg { flex-shrink: 0; color: var(--asistencia-texto); }
+.asistencia:has([aria-pressed="true"]) .asistencia__opcion { background: var(--neutral-100); color: var(--neutral-700); }
+.asistencia .asistencia__opcion[aria-pressed="true"] { background: var(--asistencia-lleno); color: var(--neutral-0); box-shadow: var(--shadow-sm); }
+/* neutral-50 y no neutral-100: con el texto en neutral-600, sobre neutral-100 no llega a AA. */
+.asistencia .asistencia__opcion:disabled { background: var(--neutral-50); color: var(--neutral-600); cursor: not-allowed; }
+.asistencia__opcion[aria-pressed="true"] svg, .asistencia__opcion:disabled svg { color: inherit; }
+@media (hover: hover) and (pointer: fine) { .asistencia__opcion:hover:not(:disabled) { filter: brightness(.96); } }
+.asistencia__opcion:active:not(:disabled) { transform: scale(.97); }
+
 .aviso-panel--arriba { align-items: flex-start; }
 .aviso-panel__titulo { display: block; margin-bottom: 2px; font-weight: var(--font-weight-semi); }
 .reprogramar { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--hairline); }
@@ -5757,6 +5791,7 @@ button.dia-modal__item:focus-visible { outline: 2px solid var(--tono-turno); out
   .hoja__cabecera, .hoja__cuerpo, .hoja__pie { padding-left: var(--space-5); padding-right: var(--space-5); }
   .hoja__pie { padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); }
   .hoja__pie .btn { flex: 1 1 auto; }
+  .asistencia__opcion { flex-direction: column; gap: 4px; min-height: 64px; }
   .proximo-turno { padding: var(--space-5); }
   .proximo-turno__acciones { width: 100%; }
   .proximo-turno__acciones .btn { flex: 1; }
