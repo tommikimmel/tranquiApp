@@ -6,7 +6,7 @@ import { api, getBackendOrigin } from '../api/api'
 import { useAlert } from '../context/AlertContext'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { OBRAS_SOCIALES } from '../constants/obrasSociales'
-import { formatDetalleDomicilio } from '../utils/dashboardHelpers'
+import { fechaLocal, formatDetalleDomicilio } from '../utils/dashboardHelpers'
 import { esperarCheckout } from '../utils/esperarCheckout'
 import { useDatosFaltantesPaciente } from '../hooks/useDatosFaltantesPaciente'
 
@@ -638,7 +638,7 @@ function StepSelect({
       // Document-only services skip the day/horario picker entirely — the backend stamps its own
       // booking timestamp for these and ignores whatever fecha/hora/modalidad travels here, so a
       // placeholder day/slot is enough to satisfy onSelect's signature.
-      const day = isDocumentOnly ? { date: new Date().toISOString().slice(0, 10), label: 'Hoy', sublabel: '', slots: [] } : currentDay!
+      const day = isDocumentOnly ? { date: fechaLocal(), label: 'Hoy', sublabel: '', slots: [] } : currentDay!
       const slot = isDocumentOnly ? { time: '00:00', available: true } : (selectedSlot || { time: customTime, available: true })
       onSelect(day, slot, {
         name,
@@ -1102,7 +1102,7 @@ function StepSelect({
                         <div className="checkout-form__group">
                           <label className="checkout-form__label" htmlFor="checkout-fecha-nac">Fecha de nacimiento *</label>
                           <input id="checkout-fecha-nac" type="date" autoComplete="bday" className="form-input checkout-form__input"
-                            min="1900-01-01" max={new Date().toISOString().slice(0, 10)}
+                            min="1900-01-01" max={fechaLocal()}
                             value={datosPaciente.datos.fechaNacimiento} onChange={(e) => datosPaciente.cambiar('fechaNacimiento', e.target.value)} />
                         </div>
                       )}

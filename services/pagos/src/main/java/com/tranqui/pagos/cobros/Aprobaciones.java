@@ -79,10 +79,18 @@ public class Aprobaciones {
                     new PagoRechazadoData(pagoId.get(), turnoId, transactionId, estadoMp));
             return;
         }
-        cobros.cambiarEstado(referencia, Cobros.PAGADO); // de a un pago por cobro: el segundo espera acá y ve al primero
+        boolean insuficiente = cobro.map(Cobros.Cobro::monto).filter(precio -> monto.compareTo(precio) < 0).isPresent();
+        if (!insuficiente) { // el que no cubre el precio se devuelve: el cobro sigue pendiente de pago
+            cobros.cambiarEstado(referencia, Cobros.PAGADO); // de a un pago por cobro: el segundo espera acá y ve al primero
+        }
         if (documento && pagos.hayOtroAprobado(referencia, pagoId.get())) {
             log.warn("Pago {} de más para {}: se devuelve", transactionId, referencia);
             reembolsos.documentoDuplicado(transactionId);
+            return;
+        }
+        if (documento && insuficiente) {
+            log.warn("Pago {} menor al precio de {}: se devuelve", transactionId, referencia);
+            reembolsos.documentoInsuficiente(transactionId);
             return;
         }
         if (documento) {

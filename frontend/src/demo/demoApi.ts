@@ -10,9 +10,10 @@ import {
   ID_MEDICO_DEMO, PLAN_CLINICO, FINANCIADORES, MEDICAMENTOS,
   crearPacientes, crearTurnos, crearPerfil, crearDisponibilidad, crearUsuario, crearMiCuenta,
   crearSuscripcion, crearEstadisticas, crearNotificaciones, crearMensajes, crearVisitadores,
-  crearSeguimientos, crearInformes,
+  crearSeguimientos, crearInformes, fechaHoraLocal,
   crearPerfilNuevo, crearUsuarioNuevo, crearMiCuentaNueva, crearSuscripcionNueva, crearEstadisticasNuevas,
 } from './datos'
+import { fechaLocal } from '../utils/dashboardHelpers'
 
 type Obj = Record<string, unknown>
 
@@ -77,11 +78,6 @@ function bloquear(mensaje: string): never {
   throw new AccionBloqueada(mensaje)
 }
 
-const hoyIso = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 function cuerpo(options: RequestInit): Obj {
   const b = options.body
   if (b == null) return {}
@@ -121,7 +117,7 @@ export function guardarMensajeDemo(destinatarioId: number, contenido: string) {
     remitente: { id: ID_MEDICO_DEMO },
     destinatario: { id: destinatarioId },
     contenido,
-    fechaEnvio: new Date().toISOString().slice(0, 19),
+    fechaEnvio: fechaHoraLocal(),
     leido: true,
   }
   estado.mensajes.push(m)
@@ -157,7 +153,7 @@ const RUTAS: Array<[string, RegExp, Manejador]> = [
   ['GET', /^\/medicos\/disponibilidad$/, (_m, _b, q) => estado.disponibilidad[q.get('modalidad') || 'ONLINE'] ?? []],
   ['PUT', /^\/medicos\/disponibilidad$/, (_m, b, q) => (estado.disponibilidad[q.get('modalidad') || 'ONLINE'] = b as unknown as unknown[])],
   ['GET', /^\/medicos\/stats$/, (_m, _b, q) => (estado.nueva ? crearEstadisticasNuevas() : crearEstadisticas(q.get('periodo') || 'MENSUAL'))],
-  ['GET', /^\/medicos\/turnos\/hoy$/, () => estado.turnos.filter(t => t.fecha === hoyIso())],
+  ['GET', /^\/medicos\/turnos\/hoy$/, () => estado.turnos.filter(t => t.fecha === fechaLocal())],
   ['GET', /^\/medicos\/turnos$/, () => estado.turnos],
   ['GET', /^\/medicos$/, () => []],
 
@@ -219,7 +215,7 @@ const RUTAS: Array<[string, RegExp, Manejador]> = [
   }],
   ['GET', /^\/pacientes\/(\d+)\/seguimientos$/, m => listaPorPaciente(estado.seguimientos, Number(m[1]), crearSeguimientos)],
   ['POST', /^\/pacientes\/(\d+)\/seguimientos$/, (m, b) => {
-    const nuevo = { id: estado.siguienteId++, fecha: b.fecha || hoyIso(), estadoAnimo: b.estadoAnimo, sintomas: b.sintomas, notas: b.notas, fechaCreacion: new Date().toISOString().slice(0, 19), estado: 'ACTIVO', motivo: null, hashIntegridad: 'demo', nombreMedico: 'Dra. Laura Demo' }
+    const nuevo = { id: estado.siguienteId++, fecha: b.fecha || fechaLocal(), estadoAnimo: b.estadoAnimo, sintomas: b.sintomas, notas: b.notas, fechaCreacion: fechaHoraLocal(), estado: 'ACTIVO', motivo: null, hashIntegridad: 'demo', nombreMedico: 'Dra. Laura Demo' }
     listaPorPaciente(estado.seguimientos, Number(m[1]), crearSeguimientos).push(nuevo)
     return nuevo
   }],
@@ -230,7 +226,7 @@ const RUTAS: Array<[string, RegExp, Manejador]> = [
   }],
   ['GET', /^\/pacientes\/(\d+)\/informes$/, m => listaPorPaciente(estado.informes, Number(m[1]), crearInformes)],
   ['POST', /^\/pacientes\/(\d+)\/informes$/, (m, b) => {
-    const nuevo = { id: estado.siguienteId++, fecha: hoyIso(), tipoInforme: b.tipoInforme, planTrabajo: b.planTrabajo ?? null, contenido: b.contenido ?? null, nombreArchivo: b.nombreArchivo ?? null, fechaCreacion: new Date().toISOString().slice(0, 19), estado: 'ACTIVO', informeOriginalId: null, motivo: null, hashIntegridad: 'demo', nombreMedico: 'Dra. Laura Demo' }
+    const nuevo = { id: estado.siguienteId++, fecha: fechaLocal(), tipoInforme: b.tipoInforme, planTrabajo: b.planTrabajo ?? null, contenido: b.contenido ?? null, nombreArchivo: b.nombreArchivo ?? null, fechaCreacion: fechaHoraLocal(), estado: 'ACTIVO', informeOriginalId: null, motivo: null, hashIntegridad: 'demo', nombreMedico: 'Dra. Laura Demo' }
     listaPorPaciente(estado.informes, Number(m[1]), crearInformes).push(nuevo)
     return nuevo
   }],

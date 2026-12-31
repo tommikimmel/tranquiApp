@@ -60,15 +60,18 @@ public class Pagos {
         return jdbc.query("SELECT * FROM pago WHERE transaction_id = ? FOR UPDATE", FILA, transactionId).stream().findFirst();
     }
 
-    /** ¿La referencia ya tenía otro pago aprobado? */
+    /** ¿La referencia ya tenía otro pago aprobado? Uno cuya devolución falló no cuenta. */
     public boolean hayOtroAprobado(String referencia, Long pagoId) {
-        Long n = jdbc.queryForObject("SELECT count(*) FROM pago WHERE referencia = ? AND estado = ? AND id <> ?", Long.class,
+        Long n = jdbc.queryForObject("SELECT count(*) FROM pago WHERE referencia = ? AND estado = ? AND id <> ? "
+                        + "AND NOT EXISTS (SELECT 1 FROM reembolso r WHERE r.pago_id = pago.id)", Long.class,
                 referencia, APROBADO, pagoId);
         return n != null && n > 0;
     }
 
+    /** ¿Ya se registró un pago que cubre el precio? Uno menor no cuenta: el paciente tiene que poder pagar bien. */
     public boolean hayAprobadoPara(String referencia) {
-        Long n = jdbc.queryForObject("SELECT count(*) FROM pago WHERE referencia = ? AND estado IN (?, ?)", Long.class,
+        Long n = jdbc.queryForObject("SELECT count(*) FROM pago WHERE referencia = ? AND estado IN (?, ?) "
+                        + "AND monto >= COALESCE((SELECT c.monto FROM cobro c WHERE c.referencia = pago.referencia), 0)", Long.class,
                 referencia, APROBADO, REEMBOLSADO);
         return n != null && n > 0;
     }

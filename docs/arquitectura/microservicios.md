@@ -261,11 +261,11 @@ Reglas:
 | `turnos.turno.cancelado.v1` | turnos | pagos, notificaciones, calendario | Reembolso según la política de 48 hs; avisos; borrar el evento |
 | `turnos.turno.reprogramado.v1` | turnos | notificaciones, calendario | Avisos; mover el evento |
 | `turnos.turno.expirado.v1` | turnos | pagos | Invalidar el checkout pendiente |
-| `turnos.pago.sobrante.v1` | turnos | pagos | Devolver un pago que no es el del turno; el turno no cambia |
+| `turnos.pago.sobrante.v1` | turnos | pagos | Devolver un pago que no es el del turno o que no cubre el precio (`montoInsuficiente`); el turno no cambia |
 | `turnos.recordatorio.programado.v1` | turnos | notificaciones | Mail de confirmar asistencia (1-2 días antes) |
 | `pagos.pago.aprobado.v1` | pagos | turnos, notificaciones | Confirmar el turno |
 | `pagos.pago.rechazado.v1` | pagos | turnos | Liberar el horario |
-| `pagos.reembolso.realizado.v1` | pagos | turnos, notificaciones | Marcar el reembolso; mail |
+| `pagos.reembolso.realizado.v1` | pagos | turnos, notificaciones | Marcar el reembolso; mail. Sin `turnoId` si el pago menor era de un documento |
 | `pagos.cuenta-mp.vinculada.v1` / `.desvinculada.v1` | pagos | profesionales | Requisito para aparecer en el buscador |
 | `suscripciones.suscripcion.cambio-estado.v1` | suscripciones | profesionales, notificaciones | Visibilidad en el buscador; mails de pago, vencimiento y cancelación |
 | `calendario.meet.creado.v1` | calendario | turnos, notificaciones | Guardar el link de Meet en el turno; mandárselo al paciente |

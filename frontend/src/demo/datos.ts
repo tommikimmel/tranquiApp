@@ -5,6 +5,8 @@
  * SubscriptionResponseDto, etc.), que es lo que el panel lee.
  */
 
+import { fechaLocal } from '../utils/dashboardHelpers'
+
 export const ID_MEDICO_DEMO = 900001
 export const EMAIL_MEDICO_DEMO = 'laura.demo@demo.tranqui.app'
 
@@ -19,8 +21,12 @@ const FOTO_DEMO = 'data:image/svg+xml,' + encodeURIComponent(
   '</svg>')
 
 function fecha(desplazamientoDias: number, base = new Date()): string {
-  const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + desplazamientoDias)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return fechaLocal(new Date(base.getFullYear(), base.getMonth(), base.getDate() + desplazamientoDias))
+}
+
+/** Fecha y hora local sin zona, igual que el resto de las fechas de la demo. */
+export function fechaHoraLocal(d = new Date()): string {
+  return `${fechaLocal(d)}T${d.toTimeString().slice(0, 8)}`
 }
 
 function fechaHora(desplazamientoDias: number, hora = '10:00', base = new Date()): string {
@@ -339,7 +345,7 @@ export function crearMensajes(pacientes: PacienteDemo[], ahora = new Date()) {
         remitente: { id: delPaciente ? Number(pacienteId) : ID_MEDICO_DEMO },
         destinatario: { id: delPaciente ? ID_MEDICO_DEMO : Number(pacienteId) },
         contenido,
-        fechaEnvio: cuando.toISOString().slice(0, 19),
+        fechaEnvio: fechaHoraLocal(cuando),
         leido: !(delPaciente && i >= total - 2 && Number(pacienteId) === pacientes[0].id),
       })
     })
