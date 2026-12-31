@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../api/api'
 import DateInputDDMMYYYY from './DateInputDDMMYYYY'
 import { useAlert } from '../context/AlertContext'
+import { fechaLocal } from '../utils/dashboardHelpers'
 
 interface CompleteProfileModalProps {
   user: any
@@ -98,7 +99,7 @@ export default function CompleteProfileModal({ user, onComplete, onLogout }: Com
               <DateInputDDMMYYYY
                 className="form-input"
                 min="1900-01-01"
-                max={new Date().toISOString().split('T')[0]}
+                max={fechaLocal()}
                 value={fechaNacimiento}
                 onChange={setFechaNacimiento}
                 required

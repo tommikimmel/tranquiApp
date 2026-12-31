@@ -210,7 +210,7 @@ class NotificacionesIntegracionTest {
     void pagoDeMasDevuelto_mandaUnSoloMailAunqueElEventoLlegueDosVeces() throws Exception {
         UUID id = UUID.randomUUID();
         ReembolsoRealizadoData d = new ReembolsoRealizadoData(1L, 1L, 50L, new BigDecimal("45000"), "x", 1L, 2L,
-                LocalDate.of(2026, 10, 30), "10:00", true, "mp-2", true);
+                LocalDate.of(2026, 10, 30), "10:00", true, "mp-2", true, null);
         publicar(id, Topicos.PAGOS_REEMBOLSO_REALIZADO_V1, "1", 2, d);
         publicar(id, Topicos.PAGOS_REEMBOLSO_REALIZADO_V1, "1", 2, d);
 

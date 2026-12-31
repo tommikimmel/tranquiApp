@@ -680,14 +680,14 @@ class TurnosIntegracionTest {
     void elReembolsoDelPagoDeMas_noCambiaElTurno_yElDelTurnoSi() {
         Turno t = turnoGuardado(50, Turno.CONFIRMADO, LocalDate.now().plusDays(4), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
 
-        cobros.reembolsado(new ReembolsoRealizadoData(1L, 2L, t.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-otro", true));
+        cobros.reembolsado(new ReembolsoRealizadoData(1L, 2L, t.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-otro", true, null));
         assertThat(turnos.porId(t.id).orElseThrow()).satisfies(igual -> {
             assertThat(igual.estado).isEqualTo(Turno.CONFIRMADO);
             assertThat(igual.pagoEstado).isEqualTo("APROBADO");
             assertThat(igual.version).isEqualTo(5);
         });
 
-        cobros.reembolsado(new ReembolsoRealizadoData(1L, 1L, t.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-50", null));
+        cobros.reembolsado(new ReembolsoRealizadoData(1L, 1L, t.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-50", null, null));
         assertThat(turnos.porId(t.id).orElseThrow().pagoEstado).isEqualTo("REEMBOLSADO");
     }
 
@@ -704,7 +704,7 @@ class TurnosIntegracionTest {
         for (Turno t : List.of(sinPagar, pago, vencido)) {
             assertThat(pedir(HttpMethod.POST, "/api/turnos/" + t.id + "/cancelar", paciente, null).getStatusCode()).isEqualTo(HttpStatus.OK);
         }
-        cobros.reembolsado(new ReembolsoRealizadoData(1L, 1L, pago.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-51", null));
+        cobros.reembolsado(new ReembolsoRealizadoData(1L, 1L, pago.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-51", null, null));
 
         for (Turno t : List.of(sinPagar, pago, viejo, vencido)) {
             pagar(t, "nuevo-" + t.id);

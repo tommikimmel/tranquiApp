@@ -7,6 +7,7 @@ import {
   calcAge,
   formatDetalleDomicilio,
   formatDateDDMMYYYY,
+  fechaLocal,
 } from './dashboardHelpers'
 import { Icon } from '../components/Icon'
 
@@ -197,5 +198,19 @@ describe('formatDateDDMMYYYY', () => {
   it('falls back to String(dateVal) for a shape it does not recognize', () => {
     expect(formatDateDDMMYYYY(12345)).toBe('12345')
     expect(formatDateDDMMYYYY('not-a-date-at-all')).toBe('not-a-date-at-all')
+  })
+})
+
+describe('fechaLocal', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs() })
+
+  it.each([
+    ['2027-01-01T02:30:00Z', '2026-12-31'], // 23:30 en Argentina
+    ['2027-01-01T03:30:00Z', '2027-01-01'], // 00:30 en Argentina
+  ])('con el reloj en %s da el día de Argentina, %s', (ahora, hoy) => {
+    vi.stubEnv('TZ', 'America/Argentina/Buenos_Aires')
+    vi.useFakeTimers({ now: new Date(ahora) })
+    expect(fechaLocal()).toBe(hoy)
+    expect(fechaLocal(new Date(ahora))).toBe(hoy)
   })
 })

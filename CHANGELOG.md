@@ -6,6 +6,13 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Corregido
+
+- **Pagos:** un pago menor al precio de un turno o de un documento ya no lo confirma. Se devuelve, el paciente recibe un mail con
+  el motivo y puede volver a pagar el total. Si se pagó en partes con dos medios de pago, se devuelven las dos.
+- **Fechas:** después de las 21 h, "Hoy" y "Mañana" del buscador, los cobros manuales y el máximo de la fecha de nacimiento usan
+  el día correcto.
+
 ## [v2.4.2] - 2026-12-31
 
 ### Cambiado

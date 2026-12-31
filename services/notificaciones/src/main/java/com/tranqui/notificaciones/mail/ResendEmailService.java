@@ -410,6 +410,13 @@ public class ResendEmailService {
                 "Recibimos un pago que no correspondía cobrarte y ya lo devolvimos. Esta devolución no cambia el estado de tu turno.");
     }
 
+    /** Se devolvió un pago que no cubría el precio de un turno o de un documento (sin fecha ni hora). */
+    public void enviarPagoInsuficienteDevueltoPaciente(String toEmail, String nombrePaciente, String nombreProfesional,
+                                                       LocalDate fecha, LocalTime hora, BigDecimal monto) {
+        enviarReembolso(toEmail, nombrePaciente, nombreProfesional, fecha, hora, monto, "Te devolvimos un pago que no cubría el total",
+                "Recibimos un pago menor al precio: no se confirmó y ya lo devolvimos. Para confirmar, pagá el total con un solo medio de pago.");
+    }
+
     private void enviarReembolso(String toEmail, String nombrePaciente, String nombreProfesional, LocalDate fecha, LocalTime hora,
                                  BigDecimal monto, String asunto, String explicacion) {
         String cuerpo = "<p>" + explicacion + " Se devuelve al mismo medio "

@@ -97,18 +97,51 @@ class CobrosTest {
         Turno t = turno(10L, Turno.CONFIRMADO);
         t.pagoEstado = Turno.PAGO_APROBADO;
         t.pagoTransactionId = "mp-1";
-        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", BigDecimal.ONE, "x"));
+        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", new BigDecimal("15000"), "x"));
         verifyNoInteractions(publicador);
     }
 
     @Test
     void pagoAprobado_confirmadoSinPagoRegistrado_loTomaSinVolverAAvisar() {
         Turno t = turno(10L, Turno.CONFIRMADO);
-        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", BigDecimal.ONE, "x"));
+        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", new BigDecimal("15000"), "x"));
         assertThat(t.pagoTransactionId).isEqualTo("mp-1");
         verify(publicador).actualizado(t);
         verify(publicador, never()).confirmado(any(), any(), any(), any());
-        verify(publicador, never()).pagoSobrante(any(), any(), any());
+        verify(publicador, never()).pagoSobrante(any(), any(), any(), any());
+    }
+
+    @Test
+    void pagoMenorAlPrecio_seDevuelveYElTurnoQuedaIgual_despuesElCorrectoLoConfirma() {
+        for (String estado : List.of(Turno.PENDIENTE_PAGO, Turno.EXPIRADO, Turno.CONFIRMADO)) {
+            Turno t = turno(10L, estado);
+            cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-" + estado, new BigDecimal("14999.99"), "x"));
+            assertThat(t.estado).isEqualTo(estado);
+            assertThat(t.pagoEstado).isNull();
+            assertThat(t.pagoTransactionId).isNull();
+            verify(publicador).pagoSobrante(eq(t), eq("mp-" + estado), anyString(), eq(true));
+        }
+        verify(publicador, never()).actualizado(any());
+
+        Turno t = turno(10L, Turno.PENDIENTE_PAGO);
+        cobros.pagoAprobado(new PagoAprobadoData(2L, 10L, "mp-2", new BigDecimal("15000.00"), "x"));
+        assertThat(t.estado).isEqualTo(Turno.CONFIRMADO);
+        assertThat(t.pagoTransactionId).isEqualTo("mp-2");
+    }
+
+    @Test
+    void pagoMenorDeUnTurnoYaPago_seDevuelveComoPagoDeMas() {
+        Turno t = turno(10L, Turno.CONFIRMADO);
+        t.pagoEstado = Turno.PAGO_APROBADO;
+        t.pagoTransactionId = "mp-1";
+        cobros.pagoAprobado(new PagoAprobadoData(2L, 10L, "mp-2", BigDecimal.ONE, "x"));
+        verify(publicador).pagoSobrante(eq(t), eq("mp-2"), anyString(), isNull());
+    }
+
+    @Test
+    void reembolsoDeUnDocumento_noTocaNingunTurno() {
+        cobros.reembolsado(new ReembolsoRealizadoData(1L, 1L, null, BigDecimal.ONE, "x", 1L, 2L, null, null, true, "mp-1", true, true));
+        verifyNoInteractions(turnos, publicador);
     }
 
     @Test
@@ -120,7 +153,7 @@ class CobrosTest {
         otro.horaInicio = LocalTime.of(10, 30);
         otro.horaFin = LocalTime.of(11, 30);
         when(turnos.delDia(2L, FECHA)).thenReturn(List.of(vencido, otro));
-        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", BigDecimal.ONE, "x"));
+        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", new BigDecimal("15000"), "x"));
         assertThat(vencido.estado).isEqualTo(Turno.CANCELADO);
         verify(publicador).cancelado(eq(vencido), eq("SISTEMA"), anyString(), eq("EN_PROCESO"));
         verify(publicador, never()).confirmado(any(), any(), any(), any());
@@ -145,7 +178,7 @@ class CobrosTest {
         otroHorario.horaInicio = LocalTime.of(12, 0);
         otroHorario.horaFin = LocalTime.of(13, 0);
         when(turnos.delDia(2L, FECHA)).thenReturn(List.of(pendienteViejo, expirado, otroHorario));
-        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", BigDecimal.ONE, "x"));
+        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", new BigDecimal("15000"), "x"));
         assertThat(cancelado.estado).isEqualTo(Turno.CONFIRMADO);
     }
 
@@ -154,7 +187,7 @@ class CobrosTest {
         Turno t = turno(10L, Turno.CANCELADO);
         t.canceladoPor = "SISTEMA";
         t.ocupaAgenda = false;
-        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", BigDecimal.ONE, "x"));
+        cobros.pagoAprobado(new PagoAprobadoData(1L, 10L, "mp-1", new BigDecimal("15000"), "x"));
         assertThat(t.estado).isEqualTo(Turno.CONFIRMADO);
         verify(turnos, never()).delDia(any(), any());
     }

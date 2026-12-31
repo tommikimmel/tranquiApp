@@ -11,6 +11,7 @@ import java.time.LocalDate;
  * Datos del evento turnos.pago.sobrante.v1.
  * Un pago aprobado que no es el del turno: el turno no cambia y pagos devuelve ese pago ({@code mpPaymentId}, su id en
  * Mercado Pago). Consumido por pagos. No es una cancelación: por eso no viaja en turnos.turno.cancelado.
+ * {@code montoInsuficiente} (opcional): se devuelve porque no cubría el precio del turno.
  */
 public record PagoSobranteData(
     @NotNull @Positive Long turnoId,
@@ -20,5 +21,6 @@ public record PagoSobranteData(
     String motivo,
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     LocalDate fecha,
-    String horaInicio
+    String horaInicio,
+    Boolean montoInsuficiente
 ) {}

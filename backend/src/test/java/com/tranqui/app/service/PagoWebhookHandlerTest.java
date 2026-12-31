@@ -337,6 +337,13 @@ class PagoWebhookHandlerTest {
     }
 
     @Test
+    void aplicarReembolsoRealizado_sinTurno_noTocaNada() {
+        handler.aplicarReembolsoRealizado(new com.tranqui.eventos.data.ReembolsoRealizadoData(1L, 1L, null, BigDecimal.TEN, "x"));
+
+        org.mockito.Mockito.verifyNoInteractions(turnoRepository, pagoRepository);
+    }
+
+    @Test
     void aplicarConceptoAprobado_marcaLaSolicitudSinPublicarNiEmpujar() {
         SolicitudDocumento solicitud = SolicitudDocumento.builder()
                 .id(5L).paciente(paciente()).medico(medico()).tipoConcepto(TipoConcepto.CERTIFICADO)
