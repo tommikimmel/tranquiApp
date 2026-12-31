@@ -6,6 +6,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.4.4] - 2026-12-31
+
 ### Agregado
 
 - **Asistencia:** el profesional marca si el paciente llegó, faltó o terminó la sesión desde la ficha del turno. Los ausentes suman
