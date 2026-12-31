@@ -189,7 +189,6 @@ class ReservasTest {
         assertThat(t.estado).isEqualTo(Turno.PENDIENTE_PAGO);
         verify(personas).guardar(any());
         verify(publicador).reservado(any(), anyString());
-        verify(publicador, never()).documentoSolicitado(any(), any(), any());
         verify(publicador).actualizado(any());
     }
 
@@ -281,7 +280,6 @@ class ReservasTest {
         verify(turnos, org.mockito.Mockito.times(3)).crear(captor.capture());
         assertThat(captor.getAllValues()).extracting(t -> t.precio.intValue()).containsExactly(45000, 55000, 10500);
         assertThat(captor.getAllValues()).extracting(t -> t.servicioId).containsExactly("receta-fuera", "certificado", "obra_social");
-        verify(publicador).documentoSolicitado(any(), eq("receta-fuera"), eq("RECETA"));
     }
 
     @Test
@@ -314,7 +312,6 @@ class ReservasTest {
         assertThat(t.modalidad).isNull();
         assertThat(t.precio).isEqualByComparingTo("30000");
         verify(horarios, never()).disponibles(any(), any(), any());
-        verify(publicador).documentoSolicitado(any(), eq("informe-x"), eq("PARTICULAR"));
     }
 
     @Test

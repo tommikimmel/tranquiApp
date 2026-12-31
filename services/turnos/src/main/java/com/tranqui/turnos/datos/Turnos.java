@@ -161,9 +161,9 @@ public class Turnos {
                 mapeo, medicoId, Date.valueOf(desde), Date.valueOf(hasta));
     }
 
-    /** Primera fecha de turno no cancelado por cada paciente del médico (para pacientes nuevos). */
+    /** Primera fecha de turno de agenda no cancelado por cada paciente del médico (para pacientes nuevos). */
     public Map<Long, LocalDate> primeraFechaPorPaciente(Long medicoId) {
-        return jdbc.query("SELECT paciente_id, MIN(fecha) AS primera_fecha FROM turno WHERE medico_id = ? AND estado <> 'CANCELADO' GROUP BY paciente_id",
+        return jdbc.query("SELECT paciente_id, MIN(fecha) AS primera_fecha FROM turno WHERE medico_id = ? AND estado <> 'CANCELADO' AND ocupa_agenda GROUP BY paciente_id",
                 (rs, i) -> Map.entry(rs.getLong("paciente_id"), rs.getObject("primera_fecha", LocalDate.class)),
                 medicoId)
                 .stream()

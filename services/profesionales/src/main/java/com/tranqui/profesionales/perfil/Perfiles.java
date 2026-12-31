@@ -64,12 +64,12 @@ public class Perfiles {
     }
 
     /** El buscador público: perfil completo, verificado por el administrador y con la suscripción al día. */
-    public List<MedicoDto> buscador() {
+    public List<MedicoPublicoDto> buscador() {
         LocalDateTime ahora = LocalDateTime.now();
         return profesionales.profesionales().stream()
                 .filter(this::estaVerificado)
                 .filter(p -> tieneAcceso(p, ahora))
-                .map(this::dto)
+                .map(p -> MedicoPublicoDto.de(dto(p)))
                 .toList();
     }
 

@@ -3,13 +3,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import LandingPage from './LandingPage'
 import { api } from '../api/api'
 
-const ws = vi.hoisted(() => ({ avisos: [] as ((m: { body: string }) => void)[], mensajes: [] as ((m: { body: string }) => void)[] }))
+const ws = vi.hoisted(() => ({ avisos: [] as ((m: { body: string }) => void)[], mensajes: [] as ((m: { body: string }) => void)[], errores: [] as ((m: { body: string }) => void)[], publish: vi.fn() }))
 vi.mock('@stomp/stompjs', () => ({
   Client: class {
     onConnect?: () => void
+    connected = true
+    publish = ws.publish
     constructor(opciones: { onConnect?: () => void }) { this.onConnect = opciones.onConnect }
     subscribe(destino: string, alLlegar: (m: { body: string }) => void) {
-      (destino.startsWith('/topic') ? ws.avisos : ws.mensajes).push(alLlegar)
+      (destino.startsWith('/topic') ? ws.avisos : destino.endsWith('/errores') ? ws.errores : ws.mensajes).push(alLlegar)
     }
     activate() { setTimeout(() => this.onConnect?.()) }
     deactivate() {}
@@ -37,6 +39,8 @@ const volverALaPestana = () => act(async () => { window.dispatchEvent(new Event(
 beforeEach(() => {
   ws.avisos.length = 0
   ws.mensajes.length = 0
+  ws.errores.length = 0
+  ws.publish.mockReset()
   Element.prototype.scrollIntoView = vi.fn()
   vi.spyOn(console, 'log').mockImplementation(() => {})
   mock.getMedicos.mockReset().mockResolvedValue([medico(1, 'Lic. Uno')])
@@ -142,4 +146,31 @@ it('el botón del chat avisa los mensajes sin leer sin abrirlo, y deja de avisar
   fireEvent.click(screen.getByRole('button', { name: 'Abrir chat con profesionales' }))
   fireEvent.click(await screen.findByRole('button', { name: /dos@x.com/ }))
   await waitFor(() => expect(mock.getChatHistorial).toHaveBeenCalledTimes(3))
+})
+
+it('la tarjeta muestra la duración del profesional y la pasa a la reserva', async () => {
+  mock.getMedicos.mockResolvedValue([{ ...medico(1, 'Lic. Uno'), duracionTurnoMinutos: 30 }])
+  const onBook = vi.fn()
+  render(<LandingPage currentUser={null} onBook={onBook} onNavigateToDashboard={() => {}} onLogout={() => {}} onGoToDashboard={() => {}} />)
+  expect(await screen.findByText(/^30 min ·/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('heading', { name: 'Lic. Uno' }))
+  expect(onBook).toHaveBeenCalledWith(expect.objectContaining({ duracionTurnoMinutos: 30 }))
+})
+
+it('el chat limita el largo, no envía vacíos y si el mensaje se rechaza muestra el motivo con el texto', async () => {
+  abrir()
+  fireEvent.click(await screen.findByRole('button', { name: 'Chatear' }))
+  await waitFor(() => expect(ws.errores.length).toBeGreaterThan(0))
+  const campo = screen.getByRole('textbox', { name: 'Mensaje' })
+  expect(campo).toHaveAttribute('maxLength', '2000')
+  fireEvent.change(campo, { target: { value: '  ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+  expect(ws.publish).not.toHaveBeenCalled()
+
+  fireEvent.change(campo, { target: { value: 'Hola' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar' }))
+  expect(campo).toHaveValue('')
+  await act(async () => ws.errores[0]({ body: JSON.stringify({ destinatarioId: 1, mensaje: 'El mensaje no se pudo entregar.' }) }))
+  expect(screen.getByRole('alert')).toHaveTextContent('El mensaje no se pudo entregar.')
+  expect(campo).toHaveValue('Hola')
 })

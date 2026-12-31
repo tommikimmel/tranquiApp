@@ -263,7 +263,6 @@ Reglas:
 | `turnos.turno.expirado.v1` | turnos | pagos | Invalidar el checkout pendiente |
 | `turnos.pago.sobrante.v1` | turnos | pagos | Devolver un pago que no es el del turno; el turno no cambia |
 | `turnos.recordatorio.programado.v1` | turnos | notificaciones | Mail de confirmar asistencia (1-2 días antes) |
-| `turnos.documento.solicitado.v1` | turnos | notificaciones | Aviso al profesional |
 | `pagos.pago.aprobado.v1` | pagos | turnos, notificaciones | Confirmar el turno |
 | `pagos.pago.rechazado.v1` | pagos | turnos | Liberar el horario |
 | `pagos.reembolso.realizado.v1` | pagos | turnos, notificaciones | Marcar el reembolso; mail |
@@ -271,7 +270,6 @@ Reglas:
 | `suscripciones.suscripcion.cambio-estado.v1` | suscripciones | profesionales, notificaciones | Visibilidad en el buscador; mails de pago, vencimiento y cancelación |
 | `calendario.meet.creado.v1` | calendario | turnos, notificaciones | Guardar el link de Meet en el turno; mandárselo al paciente |
 | `calendario.horario.bloqueado.v1` | calendario | turnos | Eventos personales de Google que bloquean horarios |
-| `chat.mensaje.enviado.v1` | chat | notificaciones | Notificación de mensaje nuevo |
 
 ## 6. Patrones de confiabilidad
 

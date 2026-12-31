@@ -18,7 +18,13 @@ import java.util.Optional;
 public class Copias {
 
     /** Un usuario de la copia local. */
-    public record Participante(Long id, String email, String nombre, String rol) {}
+    public record Participante(Long id, String email, String nombre, String rol) {
+
+        /** La carga inicial también copia las cuentas ya eliminadas, con el mail anonimizado por identidad. */
+        public boolean eliminado() {
+            return email.equals("deleted-" + id + "@tranquiapp.local");
+        }
+    }
 
     private final JdbcTemplate jdbc;
 

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { usePatients, getMissingPatientFields, getInitials, calcAge, formatDomicilio, type Patient } from './usePatients'
+import { usePatients, getMissingPatientFields, getInitials, formatDomicilio, type Patient } from './usePatients'
 import { api } from '../api/api'
 
 vi.mock('../api/api', () => ({
@@ -123,6 +123,20 @@ describe('usePatients', () => {
     expect(result.current.filteredPatients).toHaveLength(0)
   })
 
+  it('busca por documento aunque solo venga en numeroDocumento', async () => {
+    mockedApi.getPacientesAtendidos.mockResolvedValue([
+      makePatient({ id: 1, dni: '', numeroDocumento: 30111222 }),
+      makePatient({ id: 2, dni: '30333444' }),
+      makePatient({ id: 3, dni: '', numeroDocumento: null }),
+    ])
+    mockedApi.getChatCanales.mockResolvedValue([])
+    const { result } = renderHook(() => usePatients())
+    await waitFor(() => expect(result.current.loadingPatients).toBe(false))
+
+    act(() => result.current.setSearchQuery('30111'))
+    expect(result.current.filteredPatients.map(p => p.id)).toEqual([1])
+  })
+
   it('fetchPatients can be called again manually to refresh the list', async () => {
     mockedApi.getPacientesAtendidos.mockResolvedValueOnce([makePatient({ id: 1, nombre: 'Primero' })])
     mockedApi.getChatCanales.mockResolvedValue([])
@@ -190,14 +204,6 @@ describe('getInitials', () => {
     expect(getInitials('juan perez')).toBe('JP')
     expect(getInitials('madonna')).toBe('M')
     expect(getInitials('Juan Carlos Perez')).toBe('JC')
-  })
-})
-
-describe('calcAge (usePatients copy)', () => {
-  it('returns null for missing/invalid dates and a plausible age otherwise', () => {
-    expect(calcAge(undefined)).toBeNull()
-    expect(calcAge('garbage')).toBeNull()
-    expect(calcAge('2000-01-01')).toBeGreaterThan(0)
   })
 })
 

@@ -51,7 +51,7 @@ public class RecetaController {
 
     @GetMapping("/diagnosticos")
     public ResponseEntity<Qbi2CatalogoDtos.DiagnosticoResponse> buscarDiagnosticos(
-            @RequestParam(defaultValue = "") String texto,
+            @RequestParam(name = "texto", defaultValue = "") String texto,
             HttpServletRequest request) {
         String email = profesional(request);
         if (email == null) {
@@ -62,8 +62,8 @@ public class RecetaController {
 
     @GetMapping("/medicamentos")
     public ResponseEntity<Qbi2CatalogoDtos.MedicamentoResponse> buscarMedicamentos(
-            @RequestParam(defaultValue = "") String texto,
-            @RequestParam(defaultValue = "1") int pagina,
+            @RequestParam(name = "texto", defaultValue = "") String texto,
+            @RequestParam(name = "pagina", defaultValue = "1") int pagina,
             HttpServletRequest request) {
         String email = profesional(request);
         if (email == null) {

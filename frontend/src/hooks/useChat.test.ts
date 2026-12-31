@@ -269,6 +269,59 @@ describe('useChat', () => {
     })
   })
 
+  describe('borrador y mensajes rechazados', () => {
+    const rechazar = (destinatarioId: number | null, mensaje = 'Motivo') =>
+      act(() => { lastClient().subscriptions.get('/user/queue/errores')?.({ body: JSON.stringify({ destinatarioId, mensaje }) }) })
+    const montar = () => {
+      const r = renderHook(({ id }) => useChat(id), { initialProps: { id: 1 } })
+      act(() => { lastClient().simulateConnect() })
+      return r
+    }
+    const enviar = (result: ReturnType<typeof montar>['result'], texto: string) => {
+      act(() => result.current.setBorrador(texto))
+      act(() => result.current.enviarBorrador())
+    }
+
+    it('devuelve el texto rechazado a su conversación, aunque ya se esté mirando otra', () => {
+      const { result, rerender } = montar()
+      enviar(result, 'para el uno')
+      rerender({ id: 2 })
+      rechazar(1)
+      expect(result.current.borrador).toBe('')
+      expect(result.current.error).toBe('')
+      rerender({ id: 1 })
+      expect(result.current.borrador).toBe('para el uno')
+      expect(result.current.error).toBe('Motivo')
+    })
+
+    it('conserva lo que se escribió mientras tanto y borra el motivo al volver a enviar', () => {
+      const { result } = montar()
+      enviar(result, 'primero')
+      act(() => result.current.setBorrador('segundo'))
+      rechazar(null)
+      expect(result.current.borrador).toBe('primero segundo')
+      act(() => result.current.enviarBorrador())
+      expect(result.current.error).toBe('')
+      expect(result.current.borrador).toBe('')
+    })
+
+    it('no devuelve un mensaje que el servidor ya confirmó', () => {
+      const { result } = montar()
+      enviar(result, 'llegó')
+      enviar(result, 'no llegó')
+      act(() => { lastClient().simulateIncoming({ id: 5, remitenteId: 9, destinatarioId: 1, contenido: 'llegó' }) })
+      rechazar(1)
+      expect(result.current.borrador).toBe('no llegó')
+    })
+
+    it('sin conexión avisa y no borra lo escrito', () => {
+      const { result } = renderHook(() => useChat(1))
+      enviar(result, 'hola')
+      expect(result.current.borrador).toBe('hola')
+      expect(result.current.error).toMatch(/No pudimos enviar el mensaje/)
+    })
+  })
+
   describe('chat history loading', () => {
     it('fetches and reverses history (backend returns DESC) into chronological order on contact change', async () => {
       mockedApi.getChatHistorial.mockResolvedValueOnce({

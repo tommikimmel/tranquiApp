@@ -154,7 +154,7 @@ public class RateLimiterTest {
         assertThat(internalConfig.getReplenishRate()).isCloseTo(10.0, org.assertj.core.data.Offset.offset(0.001));
 
         // Default API: 120/min, burst 60
-        TranquiRateLimiter.Config defaultConfig = rateLimiter.resolveConfigForRoute("monolito-fallback");
+        TranquiRateLimiter.Config defaultConfig = rateLimiter.resolveConfigForRoute("clinica");
         assertThat(defaultConfig.getBurstCapacity()).isEqualTo(60);
         assertThat(defaultConfig.getReplenishRate()).isCloseTo(2.0, org.assertj.core.data.Offset.offset(0.001));
     }

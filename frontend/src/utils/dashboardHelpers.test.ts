@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   getDoctorSlug,
   normalizeToIsoDate,
@@ -134,6 +134,23 @@ describe('calcAge', () => {
     const today = new Date()
     const tooOld = new Date(today.getFullYear() - 131, today.getMonth(), today.getDate())
     expect(calcAge(tooOld.toISOString())).toBeNull()
+  })
+})
+
+describe('calcAge en la zona horaria de Argentina', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+  })
+
+  it.each(['1990-05-04', '04/05/1990'])('%s: cumple años el mismo día del cumpleaños, no el anterior', (nacimiento) => {
+    vi.stubEnv('TZ', 'America/Argentina/Buenos_Aires')
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-05-03T23:59:00-03:00'))
+    expect(new Date().getDate()).toBe(3) // la zona quedó aplicada
+    expect(calcAge(nacimiento)).toBe(35)
+    vi.setSystemTime(new Date('2026-05-04T00:01:00-03:00'))
+    expect(calcAge(nacimiento)).toBe(36)
   })
 })
 

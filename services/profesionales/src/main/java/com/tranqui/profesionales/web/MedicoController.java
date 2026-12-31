@@ -2,6 +2,7 @@ package com.tranqui.profesionales.web;
 
 import com.tranqui.profesionales.perfil.Disponibilidades;
 import com.tranqui.profesionales.perfil.MedicoDto;
+import com.tranqui.profesionales.perfil.MedicoPublicoDto;
 import com.tranqui.profesionales.perfil.Perfiles;
 import com.tranqui.profesionales.seguridad.FiltroAutenticacionUsuario;
 import com.tranqui.profesionales.seguridad.UsuarioJwt;
@@ -39,7 +40,7 @@ public class MedicoController {
     }
 
     @GetMapping
-    public List<MedicoDto> buscador() {
+    public List<MedicoPublicoDto> buscador() {
         return perfiles.buscador();
     }
 

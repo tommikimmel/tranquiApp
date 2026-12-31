@@ -9,8 +9,8 @@ import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateDeserializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateSerializer;
 
 /**
- * El mismo JSON que {@code MedicoDto} del monolito (el buscador, "Mi perfil" y lo que manda el frontend al
- * guardarlo): el frontend no cambia con la Fase 5.
+ * El mismo JSON que {@code MedicoDto} del monolito ("Mi perfil" y lo que manda el frontend al guardarlo): el
+ * frontend no cambia con la Fase 5. El buscador responde {@link MedicoPublicoDto}.
  */
 public record MedicoDto(
         Long id,

@@ -7,6 +7,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.reactive.AutoConfigureWebTestClient;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,6 +24,7 @@ import java.time.Duration;
 import java.util.Base64;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -57,6 +60,7 @@ class PaywallServiciosTest {
     private static WireMockServer monolito;
     private static WireMockServer chat;
     private static WireMockServer suscripciones;
+    private static WireMockServer soporte;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -69,6 +73,8 @@ class PaywallServiciosTest {
         suscripciones = new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());
         chat.start();
         suscripciones.start();
+        soporte = new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());
+        soporte.start();
     }
 
     @BeforeEach
@@ -76,6 +82,10 @@ class PaywallServiciosTest {
         monolito.resetAll();
         chat.resetAll();
         suscripciones.resetAll();
+        soporte.resetAll();
+        soporte.stubFor(any(urlPathMatching("/.*")).willReturn(json("{\"desde\":\"soporte\"}")));
+        soporte.stubFor(any(urlPathMatching("/.*")).withCookie("SESSION-TOKEN", absent()).willReturn(aResponse().withStatus(401)));
+        soporte.stubFor(get(urlPathEqualTo("/internal/identidad/sesiones/1")).willReturn(json("{\"vigente\":true}")));
         chat.stubFor(any(urlPathMatching("/.*")).willReturn(json("{\"desde\":\"chat\"}")));
         suscripciones.stubFor(any(urlPathMatching("/.*")).willReturn(json("{\"desde\":\"suscripciones\"}")));
         monolito.stubFor(any(urlPathMatching("/api/.*")).willReturn(json("{\"desde\":\"monolito\"}")));
@@ -92,6 +102,7 @@ class PaywallServiciosTest {
         monolito.stop();
         chat.stop();
         suscripciones.stop();
+        soporte.stop();
     }
 
     @DynamicPropertySource
@@ -99,6 +110,8 @@ class PaywallServiciosTest {
         registry.add("tranqui.services.monolito.uri", () -> "http://localhost:" + monolito.port());
         registry.add("tranqui.services.chat.uri", () -> "http://localhost:" + chat.port());
         registry.add("tranqui.services.suscripciones.uri", () -> "http://localhost:" + suscripciones.port());
+        registry.add("tranqui.services.identidad.uri", () -> "http://localhost:" + soporte.port());
+        registry.add("tranqui.services.notificaciones.uri", () -> "http://localhost:" + soporte.port());
         registry.add("jwt.public-key", () -> Base64.getEncoder().encodeToString(KEY_PAIR.getPublic().getEncoded()));
     }
 
@@ -107,7 +120,7 @@ class PaywallServiciosTest {
     }
 
     private static String sesion(String email, String rol) {
-        return EMISOR.emitir(email, rol, "Usuario Test", 1L);
+        return EMISOR.emitir(email, rol, "Usuario Test", 1L, "sesion-1");
     }
 
     private WebTestClient.ResponseSpec pedir(String ruta, String token) {
@@ -170,6 +183,22 @@ class PaywallServiciosTest {
                 .exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.desde").isEqualTo("suscripciones");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/tickets", "/api/tickets/7/mensajes", "/api/soporte/solicitud-datos", "/api/notificaciones",
+            "/api/notificaciones/marcar-leidas"})
+    void psiquiatraSinSuscripcion_usaSoporteYNotificacionesConSuSesion(String ruta) {
+        pedir(ruta, sesion("sin@mail.com", "PSIQUIATRA"))
+                .expectStatus().isOk().expectBody().jsonPath("$.desde").isEqualTo("soporte");
+        pedir(ruta, null).expectStatus().isUnauthorized();
+        monolito.verify(0, getRequestedFor(urlPathEqualTo(ACCESO)));
+    }
+
+    @Test
+    void psiquiatraSinSuscripcion_elRestoDeIdentidadSigueConPaywall() {
+        pedir("/api/admin/tickets", sesion("sin@mail.com", "PSIQUIATRA")).expectStatus().isForbidden()
+                .expectBody().jsonPath("$.error").isEqualTo("SUBSCRIPTION_REQUIRED");
     }
 
     @Test

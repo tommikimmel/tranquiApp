@@ -1,15 +1,14 @@
 import { useState, useEffect, useRef } from 'react'
 import { api } from '../api/api'
-import { useChat } from '../hooks/useChat'
+import { MAX_MENSAJE, useChat } from '../hooks/useChat'
 
 export default function VisitorsView() {
   const [canales, setCanales] = useState<any[]>([])
   const [selectedCanal, setSelectedCanal] = useState<any | null>(null)
-  const [inputText, setInputText] = useState('')
   const [loadingCanales, setLoadingCanales] = useState(true)
 
   // Real-time WebSocket hook for visitors
-  const { messages, sendMessage } = useChat(selectedCanal ? selectedCanal.id : null)
+  const { messages, borrador, setBorrador, enviarBorrador, error } = useChat(selectedCanal ? selectedCanal.id : null)
   const messagesEndRef = useRef<HTMLDivElement | null>(null)
 
   // Fetch active visitador channels
@@ -34,12 +33,7 @@ export default function VisitorsView() {
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!inputText.trim() || !selectedCanal) return
-
-    const sent = sendMessage(selectedCanal.id, inputText.trim())
-    if (sent) {
-      setInputText('')
-    }
+    enviarBorrador()
   }
 
   // Color de la píldora según el laboratorio
@@ -156,12 +150,14 @@ export default function VisitorsView() {
               </div>
 
               {/* Chat Input */}
+              {error && <p className="form-error chat-error" role="alert">{error}</p>}
               <form onSubmit={handleSend} className="chat-panel__form">
                 <input
                   type="text"
                   className="form-input chat-panel__input chat-reply-input"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
+                  value={borrador}
+                  onChange={(e) => setBorrador(e.target.value)}
+                  maxLength={MAX_MENSAJE}
                   placeholder={`Responder a ${selectedCanal.nombre}...`}
                   aria-label={`Responder a ${selectedCanal.nombre}`}
                 />

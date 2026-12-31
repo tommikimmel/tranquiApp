@@ -73,7 +73,7 @@ public class RoutingAndCorrelationIdTest {
 
     @Test
     void testCorrelationIdPropagadoSiViene() {
-        wireMockServer.stubFor(get(urlEqualTo("/api/medicos/1"))
+        wireMockServer.stubFor(get(urlEqualTo("/api/medicos/perfil"))
                 .willReturn(aResponse()
                         .withStatus(200)
                         .withHeader("Content-Type", "application/json")
@@ -81,13 +81,13 @@ public class RoutingAndCorrelationIdTest {
 
         String customCorrId = "custom-correlation-id-xyz-123";
 
-        webTestClient.get().uri("/api/medicos/1")
+        webTestClient.get().uri("/api/medicos/perfil")
                 .header("X-Correlation-Id", customCorrId)
                 .exchange()
                 .expectStatus().isOk()
                 .expectHeader().valueEquals("X-Correlation-Id", customCorrId);
 
-        wireMockServer.verify(getRequestedFor(urlEqualTo("/api/medicos/1"))
+        wireMockServer.verify(getRequestedFor(urlEqualTo("/api/medicos/perfil"))
                 .withHeader("X-Correlation-Id", equalTo(customCorrId)));
     }
 
@@ -110,14 +110,14 @@ public class RoutingAndCorrelationIdTest {
 
     @Test
     void encabezadosDeIdentidadQueVienenDeAfuera_noLleganAlDestino() {
-        wireMockServer.stubFor(get(urlEqualTo("/api/medicos/2")).willReturn(aResponse().withStatus(200)));
+        wireMockServer.stubFor(get(urlEqualTo("/api/medicos/perfil")).willReturn(aResponse().withStatus(200)));
 
-        webTestClient.get().uri("/api/medicos/2")
+        webTestClient.get().uri("/api/medicos/perfil")
                 .header("X-User-Id", "1")
                 .header("X-Service-Name", "identidad")
                 .exchange().expectStatus().isOk();
 
-        wireMockServer.verify(getRequestedFor(urlEqualTo("/api/medicos/2"))
+        wireMockServer.verify(getRequestedFor(urlEqualTo("/api/medicos/perfil"))
                 .withoutHeader("X-User-Id").withoutHeader("X-Service-Name"));
     }
 }

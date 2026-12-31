@@ -130,6 +130,28 @@ class EstadisticasTest {
     }
 
     @Test
+    void documentos_sumanIngresosPeroNoSonSesiones() {
+        LocalDate hoy = LocalDate.now();
+        List<Turno> documentos = List.of(
+                crearTurno(1L, 101L, hoy, Turno.CONFIRMADO, "ESPERANDO", new BigDecimal("10000"), Turno.PAGO_APROBADO),
+                crearTurno(2L, 102L, hoy, Turno.CONFIRMADO, "AUSENTE", new BigDecimal("5000"), Turno.PAGO_APROBADO),
+                crearTurno(3L, 103L, hoy, Turno.CANCELADO, "ESPERANDO", new BigDecimal("2000"), Turno.PAGO_APROBADO),
+                crearTurno(4L, 104L, hoy.minusDays(1), Turno.CONFIRMADO, "AUSENTE", new BigDecimal("17000"), Turno.PAGO_APROBADO));
+        documentos.forEach(t -> t.ocupaAgenda = false);
+        when(turnos.entreFechas(any(), any(), any())).thenReturn(documentos);
+
+        Dtos.DashboardStatsDto stats = estadisticas.obtenerStats(MEDICO_EMAIL, "DIARIO");
+
+        assertThat(stats.sessionsToday()).isZero();
+        assertThat(stats.sessionsTodayChange()).isEqualTo("igual que ayer");
+        assertThat(stats.activePatients()).isZero();
+        assertThat(stats.noShowsThisMonth()).isZero();
+        assertThat(stats.noShowsChange()).isEqualTo("igual que ayer");
+        assertThat(stats.earningsThisWeek()).isEqualByComparingTo("17000");
+        assertThat(stats.earningsThisWeekChange()).isEqualTo("0% vs ayer");
+    }
+
+    @Test
     void statsSemanal_yMensual_defaultMensual() {
         LocalDate hoy = LocalDate.now();
         LocalDate inicioMes = hoy.with(TemporalAdjusters.firstDayOfMonth());

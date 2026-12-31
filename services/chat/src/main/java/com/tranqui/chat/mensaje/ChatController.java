@@ -8,9 +8,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
+import org.springframework.messaging.MessagingException;
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -63,14 +66,36 @@ public class ChatController {
 
     // ------------------------------------------------------------------ STOMP
 
+    /** Lo que recibe el remitente en /user/queue/errores cuando su mensaje no se envió. */
+    public record ErrorChat(Long destinatarioId, String mensaje) {}
+
+    // broadcast = false: el error llega solo a la pestaña que mandó el mensaje.
+    @MessageExceptionHandler
+    @SendToUser(destinations = "/queue/errores", broadcast = false)
+    public ErrorChat rechazado(MensajeService.MensajeRechazadoException e, @Payload MensajeDto entrada) {
+        return new ErrorChat(entrada.destinatarioId(), e.getMessage());
+    }
+
+    @MessageExceptionHandler
+    @SendToUser(destinations = "/queue/errores", broadcast = false)
+    public ErrorChat noEnviado(Exception e) {
+        if (e instanceof MessagingException) {
+            // Solo el tipo: el detalle puede incluir el contenido del mensaje.
+            log.warn("Mensaje de chat no procesado: {}", e.getClass().getSimpleName());
+        } else {
+            log.error("Error al enviar un mensaje de chat", e);
+        }
+        return new ErrorChat(null, "No pudimos enviar el mensaje. Probá de nuevo.");
+    }
+
     @MessageMapping("/chat.enviar")
     public void enviar(@Payload MensajeDto entrada, Principal principal) {
         if (principal == null) {
-            throw new IllegalStateException("Acceso no autorizado: no se encuentra autenticado");
+            throw new MensajeService.MensajeRechazadoException("Iniciá sesión para enviar mensajes.");
         }
         Copias.Participante remitente = copias.participantePorEmail(principal.getName())
-                .orElseThrow(() -> new IllegalStateException("Remitente no encontrado"));
-        Mensaje mensaje = servicio.guardar(remitente.id(), entrada.destinatarioId(), entrada.contenido());
+                .orElseThrow(() -> new MensajeService.MensajeRechazadoException("No podés enviar mensajes con esta cuenta."));
+        Mensaje mensaje = servicio.guardar(remitente, entrada.destinatarioId(), entrada.contenido());
         Copias.Participante destinatario = copias.participante(mensaje.getDestinatarioId()).orElseThrow();
 
         MensajeDto salida = new MensajeDto(mensaje.getId(), remitente.id(), destinatario.id(), mensaje.getContenido(),
@@ -107,10 +132,15 @@ public class ChatController {
         if (!ROLES_CHAT.contains(jwt.rol())) {
             return ResponseEntity.status(403).build();
         }
-        return usuario(jwt)
-                .map(u -> ResponseEntity.ok(servicio.historial(u.id(), destinatarioId, PageRequest.of(page, size))
-                        .map(MensajeHistorial::de)))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        Optional<Copias.Participante> usuario = usuario(jwt);
+        if (usuario.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!servicio.puedenHablar(usuario.get(), destinatarioId)) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok(servicio.historial(usuario.get().id(), destinatarioId, PageRequest.of(page, size))
+                .map(MensajeHistorial::de));
     }
 
     @GetMapping("/api/chat/tiene-no-leidos")

@@ -9,6 +9,7 @@ import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageDeliveryException;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -27,7 +28,8 @@ import java.util.Optional;
 
 /**
  * Chat en vivo por STOMP en {@code /ws-tranqui} (con SockJS), igual que el monolito: el frontend manda a
- * {@code /app/chat.enviar} y recibe en {@code /user/queue/mensajes}; el aviso de mensaje nuevo sale por
+ * {@code /app/chat.enviar} y recibe en {@code /user/queue/mensajes} (y los rechazos en
+ * {@code /user/queue/errores}); el aviso de mensaje nuevo sale por
  * {@code /topic/notificaciones/{id}}. El CONNECT necesita un JWT válido y cada usuario solo puede
  * suscribirse a su propio canal de avisos.
  */
@@ -89,6 +91,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     autenticar(accessor);
                 } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
                     autorizarSuscripcion(accessor);
+                } else if (SimpMessageType.MESSAGE.equals(accessor.getMessageType())
+                        && (accessor.getDestination() == null || !accessor.getDestination().startsWith("/app/"))) {
+                    // A las colas y los avisos solo escribe el servicio, después de validar.
+                    throw new MessageDeliveryException("Destino no permitido");
                 }
                 return message;
             }

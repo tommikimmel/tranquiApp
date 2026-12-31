@@ -1531,6 +1531,8 @@ class IdentidadIntegracionTest {
         Object[][] casos = {
                 {"nombre", " ", "el nombre es obligatorio"},
                 {"apellido", "", "el apellido es obligatorio"},
+                {"nombre", "Ana <Paz", "el nombre no puede tener los signos < ni >"},
+                {"apellido", "Paz>", "el apellido no puede tener los signos < ni >"},
                 {"fechaNacimiento", "2090-01-01", "la fecha de nacimiento"},
                 {"fechaNacimiento", LocalDate.now().toString(), "la fecha de nacimiento"},
                 {"fechaNacimiento", "1899-12-31", "la fecha de nacimiento"},
@@ -1554,11 +1556,14 @@ class IdentidadIntegracionTest {
 
         assertThat(guardarMiCuenta(u, Map.of("tipoDocumento", "PASAPORTE", "numeroDocumento", 123456, "sexo", "X",
                 "fechaNacimiento", "1900-01-01", "telefono", "351 599-8822")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Los nombres reales se aceptan.
+        assertThat(guardarMiCuenta(u, Map.of("nombre", "María-José D'Ángelo Jr.", "apellido", "Núñez O’Brien"))
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
     void miCuenta_unaCuentaViejaIncompleta_guardaDeAPartes() {
-        Long id = usuarios.insertarNuevo(Usuario.builder().email("vieja@tranqui.com").rol("PACIENTE").nombre("Vieja")
+        Long id = usuarios.insertarNuevo(Usuario.builder().email("vieja@tranqui.com").rol("PACIENTE").nombre("Vieja <3")
                 .emailVerificado(true).tipoDocumento("DNI").numeroDocumento(-5).telefono("abc").sexo("libre")
                 .fechaNacimiento(LocalDate.of(2090, 1, 1)).build());
         Usuario u = usuarios.buscarPorId(id).orElseThrow();
@@ -1585,6 +1590,85 @@ class IdentidadIntegracionTest {
         ResponseEntity<String> r = restTemplate.exchange("/api/auth/complete-profile", HttpMethod.POST, new HttpEntity<>(cuerpo, headers), String.class);
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(r.getBody()).contains("la fecha de nacimiento").contains("el número de documento");
+    }
+
+    @Test
+    void registroYCompletarPerfil_nombreOApellidoConSignosDeEtiqueta_400() {
+        Long id = usuarios.insertarNuevo(Usuario.builder().email("signos@tranqui.com").rol("PACIENTE").nombre("Ana").emailVerificado(true).build());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(emisorJwtUsuario.emitir("signos@tranqui.com", "PACIENTE", "Ana", id));
+        for (String campo : List.of("nombre", "apellido")) {
+            for (String valor : List.of("Ana <Paz", "Ana> Paz")) {
+                Map<String, Object> alta = registro("signos.nuevo@tranqui.com", "Tranqui123");
+                alta.put(campo, valor);
+                Map<String, Object> perfil = new HashMap<>(Map.of("nombre", "Ana", "apellido", "Paz", "sexo", "F",
+                        "fechaNacimiento", "1995-03-04", "tipoDocumento", "DNI", "numeroDocumento", 40111222, "telefono", "1155556666"));
+                perfil.put(campo, valor);
+                for (ResponseEntity<String> r : List.of(publicar("/api/auth/register", alta), restTemplate.exchange(
+                        "/api/auth/complete-profile", HttpMethod.POST, new HttpEntity<>(perfil, headers), String.class))) {
+                    assertThat(r.getStatusCode()).as(campo + "=" + valor).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(r.getBody()).contains("el " + campo + " no puede tener los signos < ni >");
+                }
+            }
+        }
+        assertThat(usuarios.buscarPorEmail("signos.nuevo@tranqui.com")).isEmpty();
+    }
+
+    @Test
+    void google_primerosIngresosSimultaneos_unaSolaCuentaYTodosEntran() throws Exception {
+        var hilos = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            for (int i = 0; i < 10; i++) {
+                String email = "google.simultaneo" + i + "@tranqui.com";
+                // Las rondas impares parten de la cuenta que dejó una reserva.
+                if (i % 2 == 1) cuentaDeReserva(email);
+                var largada = new java.util.concurrent.CyclicBarrier(4);
+                List<java.util.concurrent.Future<ResponseEntity<String>>> pedidos = new ArrayList<>();
+                for (int j = 0; j < 4; j++) {
+                    pedidos.add(hilos.submit(() -> {
+                        largada.await();
+                        return publicar("/api/auth/google", new GoogleLoginDto("mock-" + email));
+                    }));
+                }
+                Long id = null;
+                for (var p : pedidos) {
+                    ResponseEntity<String> r = p.get();
+                    assertThat(r.getStatusCode()).as(email).isEqualTo(HttpStatus.OK);
+                    if (id == null) id = usuarios.buscarPorEmail(email).orElseThrow().id();
+                    assertThat(mapper.readTree(r.getBody()).get("id").asLong()).isEqualTo(id);
+                    assertThat(mapper.readTree(r.getBody()).get("requiereAceptarTerminos").asBoolean()).isTrue();
+                }
+            }
+            assertThat(buscarEventosOutbox(Topicos.IDENTIDAD_USUARIO_REGISTRADO_V1)).hasSize(5);
+        } finally {
+            hilos.shutdownNow();
+        }
+    }
+
+    @Test
+    void google_sinToken_400() {
+        for (String token : new String[] {null, "", "  "}) {
+            assertThat(publicar("/api/auth/google", new GoogleLoginDto(token)).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        assertThat(publicar("/api/auth/google", Map.of()).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void eliminarCuenta_elUnicoAdministradorNoPuede() {
+        Long id = usuarios.insertarNuevo(Usuario.builder().email("unico.admin@tranqui.com").rol("ADMIN").nombre("Ana")
+                .password(passwordEncoder.encode("Pass1234")).emailVerificado(true).build());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(emisorJwtUsuario.emitir("unico.admin@tranqui.com", "ADMIN", "Ana", id));
+        HttpEntity<EliminarCuentaDto> pedido = new HttpEntity<>(new EliminarCuentaDto("Pass1234"), headers);
+
+        ResponseEntity<String> r = restTemplate.exchange("/api/auth/mi-cuenta/eliminar", HttpMethod.POST, pedido, String.class);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(r.getBody()).contains("único administrador");
+        assertThat(usuarios.buscarPorId(id).orElseThrow().isCuentaEliminada()).isFalse();
+
+        usuarios.insertarNuevo(Usuario.builder().email("otro.admin@tranqui.com").rol("ADMIN").nombre("Eva").emailVerificado(true).build());
+        assertThat(restTemplate.exchange("/api/auth/mi-cuenta/eliminar", HttpMethod.POST, pedido, String.class).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
     }
 
     @Test

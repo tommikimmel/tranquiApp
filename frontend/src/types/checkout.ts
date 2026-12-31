@@ -22,6 +22,7 @@ export interface CheckoutTarget {
   pacientesAtiende?: string[]
   institucionFormacion?: string
   aniosExperiencia?: number | null
+  duracionTurnoMinutos?: number | null
   tags?: string[]
   experiencia?: string
   redesSociales?: {

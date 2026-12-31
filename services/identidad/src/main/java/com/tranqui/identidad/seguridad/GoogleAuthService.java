@@ -10,6 +10,7 @@ import com.tranqui.eventos.outbox.OutboxPublisher;
 import com.tranqui.identidad.datos.Usuario;
 import com.tranqui.identidad.datos.Usuarios;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,7 +86,7 @@ public class GoogleAuthService {
             throw new IllegalArgumentException("El token de Google no contiene email.");
         }
 
-        Optional<Usuario> existente = usuarios.buscarPorEmail(email);
+        Optional<Usuario> existente = usuarios.bloquearPorEmail(email);
         if (existente.isPresent()) {
             Usuario u = existente.get();
             // Google probó que el mail es suyo: la cuenta que había creado una reserva ya tiene dueño.
@@ -115,7 +116,13 @@ public class GoogleAuthService {
                 .recibirNovedades(true)
                 .build();
 
-        Long id = usuarios.insertarNuevo(nuevo);
+        Long id;
+        try {
+            id = usuarios.insertarNuevo(nuevo);
+        } catch (DuplicateKeyException e) {
+            // Otro pedido la creó recién: sigue como una cuenta que ya existía.
+            return getOrCreateUsuario(payload);
+        }
         Usuario guardado = usuarios.buscarPorId(id)
                 .orElseThrow(() -> new IllegalStateException("Usuario recién creado no encontrado: " + id));
 

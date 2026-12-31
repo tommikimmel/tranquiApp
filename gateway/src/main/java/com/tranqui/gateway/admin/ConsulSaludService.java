@@ -22,8 +22,8 @@ public class ConsulSaludService {
     private static final Logger log = LoggerFactory.getLogger(ConsulSaludService.class);
 
     public static final List<String> SERVICIOS_ESPERADOS = List.of(
+            // Sin "backend": el monolito no se registra en Consul y figuraría siempre caído (si se registra, aparece igual)
             "gateway",
-            "backend",
             "identidad",
             "profesionales",
             "turnos",
