@@ -89,8 +89,7 @@ const carga = [
     + 'AND (d.pago_transaction_id IS NULL OR NOT EXISTS (SELECT 1 FROM pago p WHERE p.transaction_id = d.pago_transaction_id));',
   "SELECT setval(pg_get_serial_sequence('turno', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM turno), 1));",
   'COMMIT;',
-  '',
-].join('\n');
+].filter((linea) => linea !== '').join('\n') + '\n'; // una tabla vacía no puede dejar una línea en blanco en el COPY
 psql(base, ['-q', '-f', '-'], carga);
 
 console.log(`Listo: el monolito tiene ${numero(base, 'SELECT count(*) FROM turno')} turnos y ${numero(base, 'SELECT count(*) FROM pago')} pagos.`);

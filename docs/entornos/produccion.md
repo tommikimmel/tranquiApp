@@ -168,6 +168,19 @@ Para revisar la semana: `docker compose -p app logs --since 168h | grep "data in
 aparece se corrigió), poner `EVENTOS_VALIDACION_MODO=rechazar` en `/srv/tranqui/.env` y reiniciar el monolito y los
 servicios.
 
+## Antes de cualquier corte o vuelta atrás (fases 7, 8 y 9)
+
+- **Fijar la versión en la sesión del VPS.** Sin esto, los `docker compose -p app up -d ...` de abajo instalan la imagen
+  `latest` en vez de la que está en producción:
+  ```bash
+  cd /srv/tranqui && export TRANQUI_VERSION=$(cat version-actual)
+  ```
+- **Copia de las bases y del `.env`** con el mantenimiento ya prendido (`pg_dump -Fc` de `tranqui_app`, `identidad`, `pagos`,
+  `profesionales` y `turnos`), en una carpeta del VPS que solo lea root.
+- **Tablas de destino vacías.** La carga inicial no corre si ya tienen filas. En la Fase 8, además,
+  `carga_inicial_suscripciones` tiene que estar vacía (los planes sembrados no molestan: la carga los reemplaza).
+- **Orden:** se corta 7, 8 y 9; se vuelve atrás 9, 8 y 7.
+
 ## Fase 9: identidad en su propio servicio
 
 La cuenta y la sesión (`/api/auth/**`, incluida Mi Cuenta), los tickets (`/api/tickets/**`, `/api/admin/tickets/**`),
@@ -177,8 +190,9 @@ soporte (`/api/soporte/**`), la administración de usuarios (`/api/admin/users/*
 
 - **Requisito:** la Fase 8 tiene que estar cortada antes (el paywall del gateway pasa a preguntarle a pagos).
 - **JWT RS256:** solo identidad firma los tokens de usuario (`JWT_PRIVATE_KEY`); el gateway, los servicios y el
-  monolito los validan con la clave pública (`JWT_PUBLIC_KEY`). Durante siete días después del corte se aceptan también
-  los tokens HS256 que emitía el monolito (`JWT_HS256_ACEPTADO=true`), así nadie pierde la sesión.
+  monolito los validan con la clave pública (`JWT_PUBLIC_KEY`). Los tokens HS256 que emitía el monolito se siguen aceptando
+  (`JWT_HS256_ACEPTADO=true`), pero no traen sesión: con la sesión única (v2.2.0) el gateway los rechaza y **todos tienen que
+  volver a ingresar una vez** después del corte.
 - **Fuentes de datos:** con `TRANQUI_FUENTE_IDENTIDAD=identidad`, pagos, profesionales y turnos leen los datos de usuario de
   `/internal/identidad/...` y lo que no es de identidad de su dueño (Mercado Pago y la suscripción de pagos, los turnos de
   turnos, la agenda de profesionales).
@@ -198,7 +212,8 @@ falta `IDENTIDAD_DB_PASSWORD` (`openssl rand -hex 24`) antes del primer `up`, pa
 
 **Primer arranque / carga inicial:** con `IDENTIDAD_CARGA=true`, el servicio copia del monolito `usuario` (solo las 57
 columnas de identidad), `ticket`, `ticket_mensaje` y `novedades_envio`, con los mismos ids, hashes y versiones,
-únicamente si las cuatro tablas están vacías. Antes de insertar valida cada fila (ids y mails sin repetir, roles, fechas,
+únicamente si las cuatro tablas están vacías. `registro_pendiente` (registros sin verificar, valen 15 minutos) no se copia: esas
+personas se registran de nuevo. Antes de insertar valida cada fila (ids y mails sin repetir, roles, fechas,
 claves del contrato): si algo no cumple, aborta sin insertar nada y lo dice en el log con los ids.
 
 **El corte va con la app en mantenimiento** (hay contraseñas y sesiones):
@@ -277,7 +292,7 @@ que no existen ahí.
 La carga inicial de identidad solo corre con las cuatro tablas vacías: después de haber devuelto y conciliado sin
 diferencias, y con la app en mantenimiento, vaciarlas en la base `identidad` y repetir el corte:
 ```bash
-docker compose -p app exec tranqui-db psql -U <DB_USER> -d identidad -c "TRUNCATE TABLE ticket_mensaje, ticket, perfil_registro, usuario, novedades_envio RESTART IDENTITY CASCADE;"
+docker compose -p app exec tranqui-db psql -U <DB_USER> -d identidad -c "TRUNCATE TABLE ticket_mensaje, ticket, perfil_registro, registro_pendiente, usuario, novedades_envio RESTART IDENTITY CASCADE;"
 ```
 
 ## Fase 8: suscripciones, planes y facturación en el servicio de pagos
@@ -326,6 +341,12 @@ vacías. Antes de insertar nada, verifica unicidad por profesional: si existen d
    > **Si la carga aborta por duplicados:** revisar los logs de `pagos` para identificar el `profesionalId` y
    > los ids de suscripción involucrados. Para resolverlo hay que volver `SUSCRIPCIONES_EXTERNO=false` mientras
    > se corrige en el monolito (o corregirlo por SQL en el monolito con aprobación), y repetir desde el paso 2.
+   Después, copiar los checkouts de Mercado Pago pendientes, que la carga inicial no trae:
+   ```bash
+   C=preapproval_id,subscription_id,plan_id,billing_cycle,amount_ars,estado,cancelar,cancelado_en,created_at
+   docker exec tranqui-db psql -U <DB_USER> -d tranqui_app -c "COPY subscription_checkouts($C) TO STDOUT" \
+     | docker exec -i tranqui-db psql -U <DB_USER> -d pagos -c "COPY subscription_checkouts($C) FROM STDIN"
+   ```
 5. Reiniciar el monolito otra vez para que resincronice su copia del acceso ya con el servicio listo
    (se usa `restart` porque `up -d` no reinicia el contenedor si su configuración no cambió en el `.env`):
    ```bash
@@ -375,12 +396,12 @@ vacías. Antes de insertar nada, verifica unicidad por profesional: si existen d
 
 **Volver a cortar después de una vuelta atrás:**
 Como la carga inicial de suscripciones solo corre con las ocho tablas vacías, antes de volver a cortar hay que vaciar
-en la base `pagos` las ocho tablas (después de haber devuelto y conciliado sin diferencias). La copia `suscriptor`
+en la base `pagos` las ocho tablas, los checkouts y la marca de carga hecha (después de haber devuelto y conciliado sin diferencias). La copia `suscriptor`
 **no se vacía** (es una copia de identidad que se mantiene sola).
 > **Advertencia:** ejecutar este vaciado (`TRUNCATE`) únicamente si la conciliación anterior finalizó sin
 > diferencias y con la app en mantenimiento (`npm run mantenimiento -- on`):
 ```bash
-docker compose -p app exec tranqui-db psql -U <DB_USER> -d pagos -c "TRUNCATE TABLE plans, features, plan_features, subscriptions, subscription_events, subscription_payments, invoices, invoice_sequences RESTART IDENTITY CASCADE;"
+docker compose -p app exec tranqui-db psql -U <DB_USER> -d pagos -c "TRUNCATE TABLE plans, features, plan_features, subscriptions, subscription_events, subscription_payments, invoices, invoice_sequences, subscription_checkouts, carga_inicial_suscripciones RESTART IDENTITY CASCADE;"
 ```
 Luego repetir los pasos del corte.
 
