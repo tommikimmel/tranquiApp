@@ -7,6 +7,8 @@ import com.tranqui.turnos.datos.Turnos;
 import com.tranqui.turnos.interno.ClienteInterno;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.client.ResourceAccessException;
 
 import java.time.LocalDate;
@@ -128,6 +130,29 @@ class GestionTest {
         assertThat(t.tokenConfirmacionAsistencia).isNull();
         assertThat(t.asistenciaConfirmadaPaciente).isFalse();
         verify(publicador).reprogramado(eq(t), any(), eq(LocalTime.of(10, 0)), any());
+    }
+
+    private void duracion(Integer minutos) {
+        when(profesionales.porId(2L)).thenReturn(Optional.of(new Profesionales.Agenda(2L, minutos, 0, true, true, null,
+                null, null, null, null, null, null, null)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"30, 09:30", "45, 09:45", "60, 10:00", ", 09:45"})
+    void reprogramar_usaLaDuracionDelProfesional(Integer minutos, LocalTime fin) {
+        duracion(minutos);
+        gestion.reprogramar(10L, "2030-01-07", "09:00", "lucia@mail.com");
+        assertThat(t.horaFin).isEqualTo(fin);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"60, 23:00", "60, 23:30", "30, 23:30", ", 23:15"})
+    void reprogramar_aUnTurnoQueTerminaAMedianocheODespues_seRechaza(Integer minutos, String hora) {
+        duracion(minutos);
+        assertThatThrownBy(() -> gestion.reprogramar(10L, "2030-01-07", hora, "lucia@mail.com"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("medianoche");
+        assertThat(t.horaInicio).isEqualTo(LocalTime.of(10, 0));
+        verify(turnos, never()).guardar(any());
     }
 
     @Test

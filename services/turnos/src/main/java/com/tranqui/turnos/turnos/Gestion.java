@@ -187,9 +187,13 @@ public class Gestion {
         LocalTime nuevaHora = LocalTime.parse(horaTexto);
         Profesionales.Agenda agenda = profesionales.porId(t.medicoId).orElse(null);
         int duracion = agenda != null && agenda.duracionTurnoMinutos() != null ? agenda.duracionTurnoMinutos() : 45;
+        LocalTime nuevaHoraFin = nuevaHora.plusMinutes(duracion);
+        if (!nuevaHoraFin.isAfter(nuevaHora)) {
+            throw new IllegalStateException("El turno terminaría a la medianoche o después. Elegí un horario más temprano.");
+        }
         t.fecha = nuevaFecha;
         t.horaInicio = nuevaHora;
-        t.horaFin = nuevaHora.plusMinutes(duracion);
+        t.horaFin = nuevaHoraFin;
         // La fecha nueva invalida el recordatorio y la confirmación de la fecha vieja: se vuelve a mandar.
         t.confirmacionAsistenciaEmailEnviado = false;
         t.asistenciaConfirmadaPaciente = false;

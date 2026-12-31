@@ -1,5 +1,6 @@
 package com.tranqui.turnos.turnos;
 
+import com.tranqui.eventos.data.DisponibilidadProfesionalData.Franja;
 import com.tranqui.eventos.data.TarifasProfesionalData.Tarifa;
 import com.tranqui.turnos.agenda.Horarios;
 import com.tranqui.turnos.datos.Personas;
@@ -10,6 +11,8 @@ import com.tranqui.turnos.interno.ClienteInterno;
 import com.tranqui.turnos.web.Dtos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -63,7 +66,11 @@ class ReservasTest {
     }
 
     private void agenda(boolean online, boolean presencial, BigDecimal precio) {
-        when(profesionales.porId(2L)).thenReturn(Optional.of(new Profesionales.Agenda(2L, 45, 0, online, presencial, precio,
+        agenda(45, online, presencial, precio);
+    }
+
+    private void agenda(Integer duracion, boolean online, boolean presencial, BigDecimal precio) {
+        when(profesionales.porId(2L)).thenReturn(Optional.of(new Profesionales.Agenda(2L, duracion, 0, online, presencial, precio,
                 "Consultorio 4", null, null, null, null, null, null)));
     }
 
@@ -172,6 +179,44 @@ class ReservasTest {
         Turno t = creado();
         assertThat(t.servicioId).isEqualTo("sobreturno");
         assertThat(t.precio).isEqualByComparingTo("90000");
+    }
+
+    private void reservarA(String tipo, LocalDate fecha, LocalTime hora) {
+        when(horarios.disponibles(2L, fecha, "ONLINE")).thenReturn(List.of(hora));
+        reservas(false, false).reservar(new Dtos.ReservaTurnoDto(2L, fecha, hora, tipo, "ONLINE", null, null, null, null, "Ana",
+                "ana@mail.com", "1155556666"), null);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PARTICULAR, 30, 09:30", "PARTICULAR, 45, 09:45", "PARTICULAR, 60, 10:00", "PARTICULAR, , 09:45",
+            "SOBRETUNO, 30, 09:30", "SOBRETUNO, 45, 09:45", "SOBRETUNO, 60, 10:00", "SOBRETUNO, , 09:45",
+    })
+    void laHoraDeFinSaleDeLaDuracionDelProfesional(String tipo, Integer duracion, LocalTime fin) {
+        agenda(duracion, true, true, BigDecimal.TEN);
+        reservarA(tipo, LocalDate.of(2030, 1, 7), LocalTime.of(9, 0));
+        assertThat(creado().horaFin).isEqualTo(fin);
+    }
+
+    @Test
+    void conTurnosDe30_laReservaDeLas9NoTapaLas9y30() {
+        LocalDate fecha = LocalDate.of(2030, 1, 7);
+        agenda(30, true, true, BigDecimal.TEN);
+        reservarA("PARTICULAR", fecha, LocalTime.of(9, 0));
+        Turno t = creado();
+        t.estado = Turno.CONFIRMADO;
+        when(turnos.delDia(2L, fecha)).thenReturn(List.of(t));
+        when(profesionales.franjas(2L, "ONLINE")).thenReturn(List.of(new Franja(fecha.getDayOfWeek().getValue(), "09:00", "10:00", "ONLINE")));
+        assertThat(new Horarios(turnos, profesionales, interno).disponibles(2L, fecha, "ONLINE")).containsExactly(LocalTime.of(9, 30));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"60, 23:00", "60, 23:30", "30, 23:30", ", 23:15"})
+    void sobreturnoQueTerminaAMedianocheODespues_seRechaza(Integer duracion, LocalTime hora) {
+        agenda(duracion, true, true, BigDecimal.TEN);
+        assertThatThrownBy(() -> reservarA("SOBRETUNO", LocalDate.of(2030, 1, 7), hora))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("medianoche");
+        verify(turnos, never()).crear(any());
     }
 
     @Test
