@@ -5,7 +5,7 @@ import '../styles/privacy.css'
 const CONTACT_EMAIL = 'soporte@tranquisalud.com'
 const RESPONSABLE_NOMBRE = 'Enso Tomás García Criscuolo'
 const RESPONSABLE_CUIT = '20-47473505-3'
-const LAST_UPDATED = '6 de octubre de 2026'
+const LAST_UPDATED = '31 de diciembre de 2026'
 
 const SECTIONS: { id: string; title: string }[] = [
   { id: 'aceptacion', title: '1. Aceptación de los términos' },
@@ -321,15 +321,11 @@ export default function TermsPage({ currentUser }: { currentUser?: any }) {
             </p>
             <p>
               <strong>Responsabilidad por fallas propias de la Plataforma:</strong> en la medida permitida
-              por la ley aplicable, nuestra responsabilidad frente a cualquier reclamo derivado de fallas
-              atribuibles directamente a Tranqui Salud (por ejemplo, errores de nuestro software,
+              por la ley aplicable, nuestra responsabilidad frente a los profesionales por cualquier reclamo derivado
+              de fallas atribuibles directamente a Tranqui Salud (por ejemplo, errores de nuestro software,
               indisponibilidad del servicio o incidentes de seguridad de nuestra infraestructura) se limita
-              a{' '}
-              <em>
-                [COMPLETAR: monto fijo razonable, o el equivalente a X meses de suscripción abonada por el
-                profesional, según corresponda — pendiente de definición]
-              </em>
-              . Esta limitación no aplica en casos de dolo o culpa grave de Tranqui Salud, ni en aquellos
+              al total que hayan abonado de suscripción en los 12 meses anteriores al hecho. Esta limitación
+              no se aplica a los pacientes, ni en casos de dolo o culpa grave de Tranqui Salud, ni en aquellos
               supuestos en que la ley no permita su limitación.
             </p>
           </Section>
