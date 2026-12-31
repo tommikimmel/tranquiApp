@@ -416,7 +416,7 @@ class TurnosIntegracionTest {
         assertThat(codigos(r)).containsExactly(200, 200, 200, 200);
         assertThat(turnos.cantidad()).isEqualTo(2);
         assertThat(contar(Topicos.TURNOS_TURNO_RESERVADO_V1)).isEqualTo(1);
-        assertThat(contar(Topicos.TURNOS_DOCUMENTO_SOLICITADO_V1)).isEqualTo(1);
+        assertThat(contar(Topicos.TURNOS_DOCUMENTO_SOLICITADO_V1)).isZero();
         for (ResponseEntity<String> uno : r) {
             assertThat(mapper.readTree(uno.getBody()).get("turnoId")).isEqualTo(mapper.readTree(r.get(0).getBody()).get("turnoId"));
         }

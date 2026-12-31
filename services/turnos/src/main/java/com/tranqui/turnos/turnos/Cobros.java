@@ -92,9 +92,6 @@ public class Cobros {
             String direccion = "ONLINE".equals(t.modalidad) ? null : gestion.direccion(t);
             publicador.confirmado(t, t.ocupaAgenda ? Etiquetas.tipoTurno(t) : null, t.ocupaAgenda ? null : Etiquetas.tipoDocumento(t),
                     direccion);
-            if (!t.ocupaAgenda) {
-                publicador.documentoSolicitado(t, Etiquetas.tipoDocumento(t), "DOCUMENTO");
-            }
             publicador.actualizado(t);
         });
     }
