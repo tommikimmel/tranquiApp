@@ -604,6 +604,31 @@ class IdentidadI2cIntegracionTest {
     }
 
     @Test
+    void internas_buscarOCrearPaciente_simultaneos_devuelvenLaMismaCuentaConUnSoloAviso() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            Map<String, String> pedido = Map.of("email", "simultaneo" + i + "@tranqui.com", "nombre", "Nuevo",
+                    "obraSocial", "OSDE", "numAfiliado", "123456");
+            var largada = new java.util.concurrent.CyclicBarrier(4);
+            List<CompletableFuture<JsonNode>> pedidos = new ArrayList<>();
+            for (int j = 0; j < 4; j++) {
+                pedidos.add(CompletableFuture.supplyAsync(() -> {
+                    try {
+                        largada.await();
+                        return interna(HttpMethod.POST, "/internal/identidad/pacientes", pedido, HttpStatus.OK);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                }, r -> new Thread(r).start()));
+            }
+            Set<Long> ids = new java.util.HashSet<>();
+            for (var p : pedidos) ids.add(p.get(20, TimeUnit.SECONDS).get("id").asLong());
+            assertThat(ids).hasSize(1);
+        }
+        assertThat(eventos(Topicos.IDENTIDAD_USUARIO_REGISTRADO_V1)).hasSize(10);
+        assertThat(eventos(Topicos.IDENTIDAD_USUARIO_ACTUALIZADO_V1)).isEmpty();
+    }
+
+    @Test
     void internas_fichaDelPaciente_validaYBorraLaCredencialSiNoViene() throws Exception {
         Usuario u = usuarios.buscarPorId(usuarios.insertarNuevo(Usuario.builder()
                 .email("ficha2@tranqui.com").rol("PACIENTE").nombre("Luis").obraSocial("OSDE").credencialCodEntidad(3)
