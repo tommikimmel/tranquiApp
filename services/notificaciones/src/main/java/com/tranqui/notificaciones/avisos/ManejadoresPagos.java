@@ -56,6 +56,11 @@ public class ManejadoresPagos {
                 return;
             }
             Contacto medico = avisos.contacto(d.profesionalId());
+            if (Boolean.TRUE.equals(d.montoInsuficiente())) {
+                avisos.mail(e, consumidor, () -> mails.enviarPagoInsuficienteDevueltoPaciente(paciente.getEmail(),
+                        paciente.getNombre(), medico.getNombre(), d.fecha(), Avisos.hora(d.horaInicio()), d.monto()));
+                return;
+            }
             if (Boolean.TRUE.equals(d.pagoSobrante())) {
                 avisos.mail(e, consumidor, () -> mails.enviarPagoDeMasDevueltoPaciente(paciente.getEmail(),
                         paciente.getNombre(), medico.getNombre(), d.fecha(), Avisos.hora(d.horaInicio()), d.monto()));

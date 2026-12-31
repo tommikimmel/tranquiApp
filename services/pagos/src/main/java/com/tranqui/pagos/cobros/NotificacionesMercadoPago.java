@@ -217,7 +217,8 @@ public class NotificacionesMercadoPago {
             // El simulador de local siempre aprueba pagos de turnos/documentos.
             String transactionId = nodo.has("transaction_id") ? nodo.get("transaction_id").asText() : "mock-tx-123";
             log.info("Webhook simulado de local para {}", referencia);
-            aprobaciones.aplicar(referencia, transactionId, "approved", null);
+            BigDecimal monto = nodo.hasNonNull("amount") ? new BigDecimal(nodo.get("amount").asText()) : null;
+            aprobaciones.aplicar(referencia, transactionId, "approved", monto);
             return Resultado.PROCESADO;
         }
 

@@ -375,6 +375,9 @@ public class PagoWebhookHandler {
     /** Fase 4: pagos.reembolso.realizado que publicó el servicio de pagos: la copia del pago queda reembolsada. */
     @Transactional
     public void aplicarReembolsoRealizado(ReembolsoRealizadoData d) {
+        if (d.turnoId() == null) {
+            return; // el pago de un documento de la API de conceptos: no es de un turno
+        }
         turnoRepository.findById(d.turnoId()).map(Turno::getPago).ifPresent(pago -> {
             if (pago.getEstado() != EstadoPago.REEMBOLSADO) {
                 pago.setEstado(EstadoPago.REEMBOLSADO);

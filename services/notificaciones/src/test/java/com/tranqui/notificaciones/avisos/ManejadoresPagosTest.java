@@ -88,9 +88,25 @@ class ManejadoresPagosTest {
         LocalDate fecha = LocalDate.now().plusDays(5);
 
         new ManejadoresPagos().mailReembolsoRealizado(avisos, mails).manejar(evento(new ReembolsoRealizadoData(
-                9L, 9L, 30L, BigDecimal.TEN, "x", 1L, 2L, fecha, "10:00", true, "mp-2", true)));
+                9L, 9L, 30L, BigDecimal.TEN, "x", 1L, 2L, fecha, "10:00", true, "mp-2", true, null)));
 
         verify(mails).enviarPagoDeMasDevueltoPaciente("ana@mail.com", "Ana", "Lucía", fecha, java.time.LocalTime.of(10, 0), BigDecimal.TEN);
+        org.mockito.Mockito.verifyNoMoreInteractions(mails);
+    }
+
+    @Test
+    void reembolsoDeUnPagoMenorAlPrecio_mandaSoloSuMail_tambienSinTurno() {
+        Avisos avisos = avisosConContactos();
+        ResendEmailService mails = mock(ResendEmailService.class);
+        LocalDate fecha = LocalDate.now().plusDays(5);
+
+        new ManejadoresPagos().mailReembolsoRealizado(avisos, mails).manejar(evento(new ReembolsoRealizadoData(
+                9L, 9L, 30L, BigDecimal.ONE, "x", 1L, 2L, fecha, "10:00", true, "mp-2", true, true)));
+        new ManejadoresPagos().mailReembolsoRealizado(avisos, mails).manejar(evento(new ReembolsoRealizadoData(
+                10L, 10L, null, BigDecimal.ONE, "x", 1L, 2L, null, null, true, "mp-3", true, true)));
+
+        verify(mails).enviarPagoInsuficienteDevueltoPaciente("ana@mail.com", "Ana", "Lucía", fecha, java.time.LocalTime.of(10, 0), BigDecimal.ONE);
+        verify(mails).enviarPagoInsuficienteDevueltoPaciente("ana@mail.com", "Ana", "Lucía", null, null, BigDecimal.ONE);
         org.mockito.Mockito.verifyNoMoreInteractions(mails);
     }
 
