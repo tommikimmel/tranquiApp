@@ -10,6 +10,7 @@ import com.tranqui.eventos.outbox.OutboxPublisher;
 import com.tranqui.identidad.cuenta.AccountService;
 import com.tranqui.identidad.cuenta.DatosPersonales;
 import com.tranqui.identidad.cuenta.ImageUtils;
+import com.tranqui.identidad.datos.Consentimientos;
 import com.tranqui.identidad.datos.PerfilesRegistro;
 import com.tranqui.identidad.datos.RegistrosPendientes;
 import com.tranqui.identidad.datos.Usuario;
@@ -51,6 +52,7 @@ public class AuthController {
     private final OutboxPublisher outboxPublisher;
     private final Environment env;
     private final NovedadesService novedadesService;
+    private final Consentimientos consentimientos;
     private final String clientId;
     private final SecureRandom secureRandom = new SecureRandom();
 
@@ -65,6 +67,7 @@ public class AuthController {
             OutboxPublisher outboxPublisher,
             Environment env,
             NovedadesService novedadesService,
+            Consentimientos consentimientos,
             @Value("${google.client-id:dummy-client-id}") String clientId) {
         this.usuarios = usuarios;
         this.perfilesRegistro = perfilesRegistro;
@@ -76,6 +79,7 @@ public class AuthController {
         this.outboxPublisher = outboxPublisher;
         this.env = env;
         this.novedadesService = novedadesService;
+        this.consentimientos = consentimientos;
         this.clientId = clientId;
     }
 
@@ -367,6 +371,7 @@ public class AuthController {
                         guardado.rol()
                 )
         );
+        accountService.permisoAnalisisDelAlta(guardado, dto.getAceptaAnalisis());
     }
 
     @Transactional
@@ -617,7 +622,8 @@ public class AuthController {
                         actualizado.apellido(),
                         actualizado.telefono(),
                         actualizado.rol(),
-                        actualizado.isNotificacionesEmailHabilitadas()
+                        actualizado.isNotificacionesEmailHabilitadas(),
+                        consentimientos.aceptado(usuario.id())
                 )
         );
 
@@ -697,6 +703,29 @@ public class AuthController {
         boolean recibir = body != null && Boolean.TRUE.equals(body.get("recibir"));
         novedadesService.cambiarSuscripcion(usuario, recibir);
         return ResponseEntity.ok(java.util.Map.of("recibir", recibir));
+    }
+
+    /** El permiso para usar turnos y pagos en estadísticas. No condiciona nada. */
+    @GetMapping("/mi-cuenta/analisis")
+    public ResponseEntity<?> obtenerPermisoAnalisis(HttpServletRequest request) {
+        Usuario usuario = usuarioAutenticado(request);
+        if (usuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        return ResponseEntity.ok(new PermisoAnalisisDto(accountService.permisoAnalisis(usuario.id())));
+    }
+
+    @PutMapping("/mi-cuenta/analisis")
+    public ResponseEntity<?> decidirPermisoAnalisis(@RequestBody PermisoAnalisisDto dto, HttpServletRequest request) {
+        Usuario usuario = usuarioAutenticado(request);
+        if (usuario == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        if (dto.acepta() == null) {
+            return ResponseEntity.badRequest().body("Falta indicar si aceptás o no.");
+        }
+        accountService.decidirPermisoAnalisis(usuario.email(), dto.acepta());
+        return ResponseEntity.ok(dto);
     }
 
     @PostMapping("/mi-cuenta/password")

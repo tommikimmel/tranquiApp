@@ -508,6 +508,20 @@ estados ni montos y no manda avisos. Se puede cortar y repetir. **Correrlo en pr
 2. Buscar en el log "Medio de pago de los pagos anteriores".
 3. Sacar la variable y volver a recrearlo.
 
+## Prender el embudo web
+
+El embudo mide las visitas, los perfiles vistos y los clics en reservar, y los une con la reserva y el pago. Está apagado con dos
+llaves. **Prenderlo en producción necesita el OK del dueño** y, antes, la revisión de un abogado
+(incluido si falta inscribir la base de datos en la AAIP).
+
+1. Poner la fecha del día en `LAST_UPDATED` de `PrivacyPolicyPage.tsx`: al compilar con la llave se publica la política nueva.
+2. `EMBUDO_WEB_HABILITADO=true` en `/srv/tranqui/.env` y recrear el contenedor `turnos`.
+3. Crear la variable de repositorio `VITE_EMBUDO_WEB=true` en GitHub (Settings, Secrets and variables, Actions, Variables) y publicar
+   una versión: el valor queda fijo en la imagen del frontend.
+
+Para apagarlo rápido alcanza con sacar `EMBUDO_WEB_HABILITADO` y recrear `turnos`: la ruta sigue respondiendo 204 sin guardar nada. Los
+avisos y los permisos se ocultan recién al publicar el frontend con la llave apagada. Lo guardado se borra solo a los 13 meses.
+
 ## Fase 6: servicio de turnos
 
 Las reservas, la agenda, la cancelación, la reprogramación, la asistencia y los documentos viven en el

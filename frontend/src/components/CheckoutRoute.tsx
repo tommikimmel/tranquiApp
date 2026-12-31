@@ -2,6 +2,7 @@ import { useState, useEffect, lazy } from 'react'
 import { Navigate, useNavigate, useLocation, useParams } from 'react-router-dom'
 import { api } from '../api/api'
 import { getDoctorSlug } from '../utils/dashboardHelpers'
+import { registrarEvento } from '../utils/embudo'
 import type { CheckoutTarget } from '../types/checkout'
 
 const CheckoutFlow = lazy(() => import('./CheckoutFlow'))
@@ -74,6 +75,11 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [proId])
 
+  const profesionalId = target ? Number(target.id) : undefined
+  useEffect(() => {
+    if (!loadingSession && profesionalId) registrarEvento('perfil_visto', currentUser, profesionalId)
+  }, [loadingSession, profesionalId, currentUser])
+
   if (loadingSession || loading) {
     return (
       <div className="checkout-cargando checkout-cargando--pagina" role="status" aria-label="Cargando">
@@ -90,6 +96,7 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
       professional={target}
       onBack={() => navigate('/')}
       onComplete={() => navigate('/')}
+      onClicReservar={() => registrarEvento('clic_reservar', currentUser, profesionalId)}
       // Sin sesión solo se mira la disponibilidad; después de entrar se vuelve a este profesional.
       onIniciarSesion={currentUser ? undefined : (registro) => navigate(registro ? '/login?registro' : '/login', { state: { volverA: location.pathname } })}
     />

@@ -51,9 +51,11 @@ import type { Appointment, ExternalEvent, NavSection } from './types/dashboard'
 import type { CheckoutTarget } from './types/checkout'
 import { formatDateDDMMYYYY, getNotificationVisual, getDoctorSlug } from './utils/dashboardHelpers'
 import { estaEnDemo } from './demo/modoDemo'
-import { DEMO_ACTIVA } from './constants/features'
+import { DEMO_ACTIVA, EMBUDO_WEB } from './constants/features'
 import EntrarDemo from './demo/EntrarDemo'
 import AvisoPolitica from './components/AvisoPolitica'
+import AvisosEmbudo from './components/AvisosEmbudo'
+import { registrarEvento } from './utils/embudo'
 
 // Mirrors the backend's SubscriptionAccessFilter check (status ACTIVE + currentPeriodEnd still
 // in the future) — the single source of truth for whether the dashboard should render or the
@@ -118,6 +120,11 @@ export default function App() {
   const statsPeriodRef = useRef(statsPeriod)
   const [loadingDashboard, setLoadingDashboard] = useState(true)
   const [loadingSession, setLoadingSession] = useState(true)
+
+  // Embudo: la primera página pública de la pestaña (registrarEvento manda cada evento una sola vez).
+  useEffect(() => {
+    if (!loadingSession && !/^\/(panel|mi-cuenta|demo)/.test(location.pathname)) registrarEvento('visita', currentUser)
+  }, [loadingSession, location.pathname, currentUser])
   const [hasUnreadChats, setHasUnreadChats] = useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
 
@@ -1183,6 +1190,8 @@ export default function App() {
     </>
   )
 
+  const avisosEmbudo = EMBUDO_WEB && <AvisosEmbudo usuario={currentUser} />
+
   return (
     <Suspense fallback={
       <div className="app-suspense">
@@ -1247,7 +1256,9 @@ export default function App() {
         />
         <Route path="*" element={<NotFoundView currentUser={currentUser} />} />
       </Routes>
-      {currentUser && !currentUser.requiereAceptarTerminos && !estaEnDemo() && location.pathname !== '/privacidad' && <AvisoPolitica />}
+      {!loadingSession && !currentUser?.requiereAceptarTerminos && !estaEnDemo() && location.pathname !== '/privacidad' && (
+        currentUser ? <AvisoPolitica>{avisosEmbudo}</AvisoPolitica> : avisosEmbudo
+      )}
       {pestanaBloqueada && <PestanaBloqueada />}
       {currentUser && currentUser.mustChangePassword ? (
         <SetNewPasswordModal

@@ -93,6 +93,7 @@ import static org.mockito.Mockito.when;
         "management.server.port=0",
         "turnos.carga-inicial.habilitada=false",
         "turnos.resincronizacion-profesionales-minutos=600",
+        "turnos.embudo-web.habilitado=true",
         "app.public-url=https://tranqui.test",
         "jwt.secret=" + TurnosIntegracionTest.CLAVE_JWT,
         "tranqui.jwt.service-secret=" + TurnosIntegracionTest.CLAVE_SERVICIO,
@@ -125,6 +126,7 @@ class TurnosIntegracionTest {
     @Autowired Profesionales profesionales;
     @Autowired Cobros cobros;
     @Autowired Programadas programadas;
+    @Autowired com.tranqui.turnos.datos.EmbudoWeb embudo;
     @Autowired CargaInicial cargaInicial;
     @Autowired com.tranqui.turnos.interno.Copias copias;
     @Autowired JdbcTemplate jdbc;
@@ -140,7 +142,7 @@ class TurnosIntegracionTest {
             var info = admin.getQueueInfo(RabbitMQConstantes.colaEventos("turnos"));
             return info != null && info.getConsumerCount() > 0;
         });
-        for (String tabla : List.of("turno_historial", "turno", "persona", "profesional", "disponibilidad", "tarifa", "outbox", "eventos_procesados",
+        for (String tabla : List.of("evento_web", "turno_historial", "turno", "persona", "profesional", "disponibilidad", "tarifa", "outbox", "eventos_procesados",
                 "versiones_aplicadas")) {
             jdbc.update("DELETE FROM " + tabla);
         }
@@ -912,6 +914,108 @@ class TurnosIntegracionTest {
                 + recordado.tokenConfirmacionAsistencia, null, null);
         assertThat(pagina.getBody()).contains("¡Asistencia confirmada!");
         assertThat(contar(Topicos.TURNOS_ASISTENCIA_CONFIRMADA_V1)).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------ embudo web
+
+    private static final String SESION = "11111111-2222-4333-8444-555555555555";
+
+    private HttpStatus eventoWeb(String evento, Object profesional, String fuente, String campania, String dispositivo) {
+        return (HttpStatus) pedir(HttpMethod.POST, "/api/eventos-web", null, "{\"sesion\":\"" + SESION + "\",\"evento\":\"" + evento
+                + "\",\"profesionalId\":" + profesional + ",\"fuente\":\"" + fuente + "\",\"campania\":" + campania
+                + ",\"dispositivo\":\"" + dispositivo + "\"}").getStatusCode();
+    }
+
+    private Turno reservarConSesion(LocalDate fecha, String sesion) throws Exception {
+        String cuerpo = reserva(fecha, "09:00").replace("}", ",\"sesionWeb\":\"" + sesion + "\"}");
+        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), cuerpo);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return turnos.porId(mapper.readTree(r.getBody()).get("turnoId").asLong()).orElseThrow();
+    }
+
+    private List<String> eventosWeb() {
+        return jdbc.queryForList("SELECT evento FROM evento_web WHERE sesion_id = CAST(? AS uuid) ORDER BY id", String.class, SESION);
+    }
+
+    private long vinculados() {
+        return jdbc.queryForObject("SELECT count(*) FROM turno WHERE sesion_web IS NOT NULL", Long.class);
+    }
+
+    @Test
+    void embudo_recorridoCompleto_unaVezCadaEvento_yAlRetirarElPermisoSeBorra() throws Exception {
+        embudo.permiso(PACIENTE, true);
+        for (int i = 0; i < 2; i++) {
+            assertThat(eventoWeb("visita", null, "instagram", "\"promo_1\"", "celular")).isEqualTo(HttpStatus.NO_CONTENT);
+            assertThat(eventoWeb("perfil_visto", MEDICO, "instagram", null, "celular")).isEqualTo(HttpStatus.NO_CONTENT);
+            assertThat(eventoWeb("clic_reservar", MEDICO, "instagram", null, "celular")).isEqualTo(HttpStatus.NO_CONTENT);
+        }
+        // Un profesional que no existe no se guarda.
+        assertThat(eventoWeb("perfil_visto", 999, "directo", null, "celular")).isEqualTo(HttpStatus.NO_CONTENT);
+        Turno t = reservarConSesion(LocalDate.now().plusDays(5), SESION);
+        pagar(t, "mp-1");
+        pagar(t, "mp-1");
+        pagar(t, "mp-2");
+
+        assertThat(eventosWeb()).containsExactly("visita", "perfil_visto", "clic_reservar", "turno_reservado", "pago_realizado");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM evento_web WHERE turno_id = ? AND profesional_id = ?", Long.class, t.id, MEDICO))
+                .isEqualTo(2);
+
+        assertThat(embudo.permiso(PACIENTE, false)).isTrue();
+        assertThat(eventosWeb()).isEmpty();
+        assertThat(vinculados()).isZero();
+        assertThat(turnos.porId(t.id).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+        assertThat(embudo.permiso(9999L, true)).isFalse();
+    }
+
+    @Test
+    void embudo_sinPermisoOConSesionInvalida_reservaYPagaSinDejarNada() throws Exception {
+        Turno t = reservarConSesion(LocalDate.now().plusDays(5), SESION);
+        pagar(t, "mp-1");
+        assertThat(turnos.porId(t.id).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+        jdbc.update("DELETE FROM turno_historial");
+        jdbc.update("DELETE FROM turno");
+        embudo.permiso(PACIENTE, true);
+        reservarConSesion(LocalDate.now().plusDays(6), "no-es-un-uuid");
+        assertThat(eventosWeb()).isEmpty();
+        assertThat(vinculados()).isZero();
+    }
+
+    @Test
+    void embudo_siFallaLaTabla_seReservaYSePagaIgual() throws Exception {
+        embudo.permiso(PACIENTE, true);
+        jdbc.execute("ALTER TABLE evento_web RENAME TO evento_web_rota");
+        try {
+            Turno t = reservarConSesion(LocalDate.now().plusDays(5), SESION);
+            assertThat(vinculados()).isZero();
+            jdbc.update("UPDATE turno SET sesion_web = CAST(? AS uuid) WHERE id = ?", SESION, t.id);
+            pagar(t, "mp-1");
+            assertThat(turnos.porId(t.id).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+            assertThat(contar(Topicos.TURNOS_TURNO_CONFIRMADO_V1)).isEqualTo(1);
+        } finally {
+            jdbc.execute("ALTER TABLE evento_web_rota RENAME TO evento_web");
+        }
+    }
+
+    @Test
+    void embudo_fueraDeLaLista400_yElVencimiento() {
+        assertThat(eventoWeb("pago_realizado", MEDICO, "google", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("turno_reservado", MEDICO, "google", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("visita", MEDICO, "google", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("perfil_visto", null, "google", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("visita", null, "tiktok", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("visita", null, "google", null, "heladera")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("visita", null, "google", "\"a@b.com\"", "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventosWeb()).isEmpty();
+
+        eventoWeb("visita", null, "google", null, "computadora");
+        eventoWeb("perfil_visto", MEDICO, "google", null, "computadora");
+        jdbc.update("UPDATE evento_web SET ocurrido_en = now() - interval '14 months' WHERE evento = 'visita'");
+        turnoGuardado(50, Turno.CONFIRMADO, LocalDate.now().minusMonths(14), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now().minusMonths(14));
+        turnoGuardado(51, Turno.CONFIRMADO, LocalDate.now(), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        jdbc.update("UPDATE turno SET sesion_web = CAST(? AS uuid)", SESION);
+        programadas.vencerEmbudoWeb();
+        assertThat(eventosWeb()).containsExactly("perfil_visto");
+        assertThat(jdbc.queryForList("SELECT id FROM turno WHERE sesion_web IS NOT NULL", Long.class)).containsExactly(51L);
     }
 
     // ------------------------------------------------------------------ historia de los turnos

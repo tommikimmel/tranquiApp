@@ -4,6 +4,7 @@ import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.UsuarioActualizadoData;
 import com.tranqui.eventos.data.UsuarioEliminadoData;
 import com.tranqui.eventos.outbox.OutboxPublisher;
+import com.tranqui.identidad.datos.Consentimientos;
 import com.tranqui.identidad.datos.Usuario;
 import com.tranqui.identidad.datos.Usuarios;
 import com.tranqui.identidad.interno.ClienteInterno;
@@ -26,12 +27,15 @@ public class AccountService {
     private final OutboxPublisher outboxPublisher;
     private final BorradorContactoNovedades borradorContactoNovedades;
     private final ClienteInterno clienteInterno;
+    private final Consentimientos consentimientos;
 
     public AccountService(Usuarios usuarios,
                           PasswordEncoder passwordEncoder,
                           OutboxPublisher outboxPublisher,
                           BorradorContactoNovedades borradorContactoNovedades,
-                          ClienteInterno clienteInterno) {
+                          ClienteInterno clienteInterno,
+                          Consentimientos consentimientos) {
+        this.consentimientos = consentimientos;
         this.clienteInterno = clienteInterno;
         this.usuarios = usuarios;
         this.passwordEncoder = passwordEncoder;
@@ -102,6 +106,28 @@ public class AccountService {
         return construirDto(actualizado);
     }
 
+    /** null: todavía no decidió. */
+    public Boolean permisoAnalisis(Long usuarioId) {
+        return consentimientos.decision(usuarioId).orElse(null);
+    }
+
+    @Transactional
+    public void decidirPermisoAnalisis(String email, boolean acepta) {
+        Usuario u = usuarios.buscarPorEmail(email)
+                .orElseThrow(() -> new NoEncontradoException("Usuario no encontrado"));
+        consentimientos.registrar(u.id(), acepta);
+        // Sin cambios en los datos: sube la versión, para que las copias no descarten el evento.
+        publicarUsuarioActualizado(usuarios.actualizar(u));
+    }
+
+    /** La casilla del registro. Sin ella (null) no hay decisión que guardar. */
+    public void permisoAnalisisDelAlta(Usuario u, Boolean acepta) {
+        if (acepta != null) {
+            consentimientos.registrar(u.id(), acepta);
+            publicarUsuarioActualizado(u);
+        }
+    }
+
     private void publicarUsuarioActualizado(Usuario u) {
         outboxPublisher.publicar(
                 Topicos.IDENTIDAD_USUARIO_ACTUALIZADO_V1,
@@ -115,7 +141,8 @@ public class AccountService {
                         u.apellido(),
                         u.telefono(),
                         u.rol(),
-                        u.isNotificacionesEmailHabilitadas()
+                        u.isNotificacionesEmailHabilitadas(),
+                        consentimientos.aceptado(u.id())
                 )
         );
     }
@@ -200,6 +227,9 @@ public class AccountService {
                 .build();
 
         actualizado = usuarios.actualizar(actualizado);
+        if (consentimientos.aceptado(u.id())) {
+            consentimientos.registrar(u.id(), false);
+        }
         outboxPublisher.publicar(
                 Topicos.IDENTIDAD_USUARIO_ELIMINADO_V1,
                 "usuario",

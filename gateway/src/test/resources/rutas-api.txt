@@ -26,6 +26,7 @@
 /api/auth/logout identidad
 /api/auth/me identidad
 /api/auth/mi-cuenta identidad
+/api/auth/mi-cuenta/analisis identidad
 /api/auth/mi-cuenta/eliminar identidad
 /api/auth/mi-cuenta/notificaciones identidad
 /api/auth/mi-cuenta/novedades identidad
@@ -42,6 +43,7 @@
 /api/conceptos/7/emitir clinica
 /api/conceptos/pendientes clinica
 /api/conceptos/solicitar clinica
+/api/eventos-web eventos-web
 /api/internal/novedades novedades
 /api/internal/novedades/7 novedades
 /api/medicos profesionales

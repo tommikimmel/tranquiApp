@@ -75,6 +75,7 @@ class RuteoTurnosTest {
         va("GET", "/api/medicos/turnos-disponibles-conteo?medicoIds=16&fecha=2026-10-30", "turnos");
         va("POST", "/api/turnos/reservar", "turnos");
         va("GET", "/api/medicos/turnos", "turnos");
+        va("POST", "/api/eventos-web", "turnos");
         va("GET", "/api/medicos/turnos/hoy", "turnos");
         va("GET", "/api/pacientes/me/turnos", "turnos");
         va("POST", "/api/turnos/7/cancelar", "turnos");

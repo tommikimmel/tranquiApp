@@ -2,6 +2,7 @@ package com.tranqui.turnos.turnos;
 
 import com.tranqui.eventos.data.TarifasProfesionalData.Tarifa;
 import com.tranqui.turnos.agenda.Horarios;
+import com.tranqui.turnos.datos.EmbudoWeb;
 import com.tranqui.turnos.datos.Personas;
 import com.tranqui.turnos.datos.Profesionales;
 import com.tranqui.turnos.datos.Turno;
@@ -45,12 +46,14 @@ public class Reservas {
     private final Horarios horarios;
     private final ClienteInterno interno;
     private final Publicador publicador;
+    private final EmbudoWeb embudo;
     private final TransactionTemplate tx;
     private final boolean mercadoPagoHabilitado;
     private final boolean pagoSimulado;
 
     public Reservas(Turnos turnos, Personas personas, Profesionales profesionales, Horarios horarios, ClienteInterno interno,
-                    Publicador publicador, TransactionTemplate tx, @Value("${mercadopago.enabled:false}") boolean mercadoPagoHabilitado,
+                    Publicador publicador, EmbudoWeb embudo, TransactionTemplate tx,
+                    @Value("${mercadopago.enabled:false}") boolean mercadoPagoHabilitado,
                     @Value("${payment.simulation.enabled:false}") boolean pagoSimulado) {
         this.turnos = turnos;
         this.personas = personas;
@@ -58,6 +61,7 @@ public class Reservas {
         this.horarios = horarios;
         this.interno = interno;
         this.publicador = publicador;
+        this.embudo = embudo;
         this.tx = tx;
         this.mercadoPagoHabilitado = mercadoPagoHabilitado;
         this.pagoSimulado = pagoSimulado;
@@ -225,6 +229,9 @@ public class Reservas {
                 }
             }
             Turno nuevo = turnos.crear(t);
+            if ("PACIENTE".equals(sesion.rol())) {
+                embudo.turnoReservado(nuevo.id, dto.sesionWeb());
+            }
             publicador.reservado(nuevo, Etiquetas.tituloCobro(medico.nombre()));
             publicador.actualizado(nuevo);
             return nuevo;

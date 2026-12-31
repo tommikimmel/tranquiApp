@@ -4,6 +4,8 @@ import EstadoGuardado from './EstadoGuardado'
 import ConfirmDialog from './ConfirmDialog'
 import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
+import { usePermisoAnalisis } from '../hooks/usePermisoAnalisis'
+import { PERMISO_ANALISIS_TITULO, textoPermisoAnalisis } from '../constants/permisoAnalisis'
 import { Icon } from './Icon'
 import AddressMapPicker from './AddressMapPicker'
 import BuscadorEspecialidad from './BuscadorEspecialidad'
@@ -247,6 +249,7 @@ export default function SettingsView({
   }
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab)
+  const permisoAnalisis = usePermisoAnalisis()
   // Novedades de Tranqui (Broadcasts de Resend). El estado real vive en Resend.
   const [novedades, setNovedades] = useState(true)
   const [savingNovedades, setSavingNovedades] = useState(false)
@@ -268,12 +271,6 @@ export default function SettingsView({
       setSavingNovedades(false)
     }
   }
-
-  useEffect(() => {
-    if (initialTab) {
-      setActiveTab(initialTab)
-    }
-  }, [initialTab])
 
   // Suscripción — mismo endpoint que ya usa Mi Cuenta (paciente), portado
   // acá porque el profesional gestiona su perfil desde Configuración, no desde /mi-cuenta.
@@ -1261,6 +1258,18 @@ export default function SettingsView({
               <div className="nota">Un mail breve cuando sumamos mejoras a la app. Podés darte de baja cuando quieras.</div>
             </div>
           </div>
+          {permisoAnalisis.visible && (
+            <div className="fila fila--centro fila--4">
+              <label className="toggle">
+                <input type="checkbox" checked={permisoAnalisis.acepta} disabled={permisoAnalisis.guardando} onChange={(e) => permisoAnalisis.cambiar(e.target.checked)} aria-label={PERMISO_ANALISIS_TITULO} />
+                <span className="toggle__track" />
+              </label>
+              <div>
+                <div className="texto-sm-medio">{PERMISO_ANALISIS_TITULO}</div>
+                <div className="nota">{textoPermisoAnalisis(true)}</div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
       )}

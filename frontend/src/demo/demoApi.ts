@@ -136,6 +136,8 @@ const RUTAS: Array<[string, RegExp, Manejador]> = [
   ['PUT', /^\/auth\/mi-cuenta\/notificaciones$/, (_m, b) => (estado.miCuenta = { ...estado.miCuenta, notificacionesEmailHabilitadas: b.emailHabilitado })],
   ['GET', /^\/auth\/mi-cuenta\/novedades$/, () => ({ recibir: estado.novedades })],
   ['PUT', /^\/auth\/mi-cuenta\/novedades$/, (_m, b) => ({ recibir: (estado.novedades = !!b.recibir) })],
+  ['GET', /^\/auth\/mi-cuenta\/analisis$/, () => ({ acepta: false })],
+  ['PUT', /^\/auth\/mi-cuenta\/analisis$/, (_m, b) => ({ acepta: !!b.acepta })],
   ['POST', /^\/auth\/mi-cuenta\/password$/, () => bloquear('En la demo no se puede cambiar la contraseña.')],
   ['POST', /^\/auth\/set-new-password$/, () => bloquear('En la demo no se puede cambiar la contraseña.')],
   ['POST', /^\/auth\/mi-cuenta\/eliminar$/, () => bloquear('En la demo no se puede eliminar la cuenta.')],

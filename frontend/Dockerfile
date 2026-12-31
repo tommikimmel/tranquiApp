@@ -4,6 +4,9 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install
 COPY . .
+# Embudo web: "true" lo prende (también hace falta EMBUDO_WEB_HABILITADO en turnos).
+ARG VITE_EMBUDO_WEB=false
+ENV VITE_EMBUDO_WEB=$VITE_EMBUDO_WEB
 RUN npm run build
 
 # Servidor Web Nginx para servir estáticos

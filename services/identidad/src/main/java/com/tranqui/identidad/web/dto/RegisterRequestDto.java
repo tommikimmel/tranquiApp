@@ -53,6 +53,8 @@ public class RegisterRequestDto {
     private String fiscalAddress;
 
     private Boolean aceptaTerminos;
+    // Permiso de análisis, opcional: null si el registro no lo preguntó.
+    private Boolean aceptaAnalisis;
 
     public RegisterRequestDto() {}
 
@@ -175,6 +177,9 @@ public class RegisterRequestDto {
 
     public String getFiscalAddress() { return fiscalAddress; }
     public void setFiscalAddress(String fiscalAddress) { this.fiscalAddress = fiscalAddress; }
+
+    public Boolean getAceptaAnalisis() { return aceptaAnalisis; }
+    public void setAceptaAnalisis(Boolean aceptaAnalisis) { this.aceptaAnalisis = aceptaAnalisis; }
 
     public Boolean getAceptaTerminos() { return aceptaTerminos; }
     public void setAceptaTerminos(Boolean aceptaTerminos) { this.aceptaTerminos = aceptaTerminos; }

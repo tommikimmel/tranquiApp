@@ -4,7 +4,8 @@ import { api } from '../api/api'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useAlert } from '../context/AlertContext'
 import ChoosePlanView from './ChoosePlanView'
-import { GOOGLE_LOGIN_ENABLED, DEMO_ACTIVA } from '../constants/features'
+import { GOOGLE_LOGIN_ENABLED, DEMO_ACTIVA, EMBUDO_WEB } from '../constants/features'
+import { textoPermisoAnalisis } from '../constants/permisoAnalisis'
 import { entrarDemo } from '../demo/modoDemo'
 
 interface LoginPageProps {
@@ -138,6 +139,7 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
   const [nombre, setNombre] = useState('')
   const [apellido, setApellido] = useState('')
   const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [aceptaAnalisis, setAceptaAnalisis] = useState(false)
   const [erroresReg, setErroresReg] = useState<Partial<Record<CampoRegistro, string>>>({})
   const limpiarError = (campo: CampoRegistro) =>
     setErroresReg(prev => (prev[campo] ? { ...prev, [campo]: undefined } : prev))
@@ -278,6 +280,7 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
         nombre: nombre.trim(),
         apellido: apellido.trim(),
         aceptaTerminos: true,
+        ...(EMBUDO_WEB ? { aceptaAnalisis } : {}),
         // Define el plan (psicólogo: Consultorio; psiquiatra: Clínico, con recetas) y cómo aparece en el
         // buscador. Sin esto el backend asume psiquiatra.
         ...(role === 'PSIQUIATRA' && profesion ? {
@@ -667,6 +670,13 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
               </label>
             </div>
             {erroresReg.terminos && <span id="registro-terminos-error" className="registro-error-campo registro-error-campo--terminos">{erroresReg.terminos}</span>}
+
+            {EMBUDO_WEB && (
+              <div className="form-group form-group--checkbox registro-terminos">
+                <input id="aceptaAnalisisRegister" type="checkbox" checked={aceptaAnalisis} onChange={(e) => setAceptaAnalisis(e.target.checked)} />
+                <label htmlFor="aceptaAnalisisRegister">{textoPermisoAnalisis(role === 'PSIQUIATRA')}</label>
+              </div>
+            )}
 
             <button type="submit" disabled={loading} className="btn btn--primary btn--bloque">
               {loading ? 'Creando cuenta...' : 'Crear cuenta'}

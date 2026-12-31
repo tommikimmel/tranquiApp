@@ -6,6 +6,7 @@ import com.tranqui.eventos.data.PagoAprobadoData;
 import com.tranqui.eventos.data.PagoRechazadoData;
 import com.tranqui.eventos.data.ReembolsoRealizadoData;
 import com.tranqui.turnos.agenda.Horarios;
+import com.tranqui.turnos.datos.EmbudoWeb;
 import com.tranqui.turnos.datos.Profesionales;
 import com.tranqui.turnos.datos.Turno;
 import com.tranqui.turnos.datos.Turnos;
@@ -39,8 +40,9 @@ class CobrosTest {
     private final Turnos turnos = mock(Turnos.class);
     private final Publicador publicador = mock(Publicador.class);
     private final Gestion gestion = mock(Gestion.class);
+    private final EmbudoWeb embudo = mock(EmbudoWeb.class);
     private final Cobros cobros = new Cobros(turnos, publicador, gestion,
-            new Horarios(turnos, mock(Profesionales.class), mock(ClienteInterno.class)));
+            new Horarios(turnos, mock(Profesionales.class), mock(ClienteInterno.class)), embudo);
 
     @BeforeEach
     void setUp() {
@@ -81,6 +83,7 @@ class CobrosTest {
         assertThat(t.pagoTransactionId).isEqualTo("mp-1");
         verify(publicador).confirmado(eq(t), any(), isNull(), eq("Consultorio 4"));
         verify(publicador).actualizado(t);
+        verify(embudo).pagoRealizado(10L);
     }
 
     @Test

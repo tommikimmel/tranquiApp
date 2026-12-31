@@ -15,6 +15,13 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 - **Medio de pago:** cada pago guarda con qué se pagó, el neto que recibió el profesional y cuándo se aprobó. Los anteriores se
   completan con `PAGOS_COMPLETAR_MEDIO`, apagado por defecto.
 - **Política de Privacidad:** la sección 3 detalla los datos de turnos y pagos que se guardan. Quien tiene la sesión iniciada ve un aviso.
+- **Embudo web (apagado):** con permiso, mide el recorrido desde la visita hasta el pago, sin terceros, IP ni navegador, y lo borra a los
+  13 meses. Hay dos permisos opcionales: medir la navegación y usar turnos y pagos para estadísticas. Se cambian en la Política de
+  Privacidad, Mi Cuenta y Configuración. Para prenderlo, ver `docs/entornos/produccion.md`.
+
+### Corregido
+
+- **Configuración:** al cambiar de sección apenas se abría, a veces volvía sola a "Mi perfil".
 
 ## [v2.4.4] - 2026-12-31
 

@@ -14,7 +14,9 @@ import com.tranqui.eventos.data.RecetaEmitidaData;
 import com.tranqui.eventos.data.ReembolsoRealizadoData;
 import com.tranqui.eventos.data.TarifasProfesionalData;
 import com.tranqui.eventos.data.UsuarioActualizadoData;
+import com.tranqui.eventos.data.UsuarioEliminadoData;
 import com.tranqui.eventos.data.UsuarioRegistradoData;
+import com.tranqui.turnos.datos.EmbudoWeb;
 import com.tranqui.turnos.datos.Personas;
 import com.tranqui.turnos.datos.Profesionales;
 import com.tranqui.turnos.turnos.Cobros;
@@ -120,6 +122,28 @@ public class Manejadores {
     ManejadorEvento<UsuarioActualizadoData> usuarioActualizado(Copias copias) {
         return ManejadorEvento.de("usuario-actualizado", Topicos.IDENTIDAD_USUARIO_ACTUALIZADO_V1, UsuarioActualizadoData.class,
                 e -> refrescar(copias, e.data().usuarioId()));
+    }
+
+    /** Aparte de la copia, para no aplicar un permiso viejo después de que lo retiró. */
+    @Bean
+    ManejadorEvento<UsuarioActualizadoData> permisoAnalisis(EmbudoWeb embudo, Copias copias) {
+        return ManejadorEvento.conVersion("permiso-analisis", Topicos.IDENTIDAD_USUARIO_ACTUALIZADO_V1, UsuarioActualizadoData.class, e -> {
+            Boolean acepta = e.data().analisisAceptado();
+            if (acepta == null) {
+                return; // lo publicó alguien que no conoce el permiso
+            }
+            if (!embudo.permiso(e.data().usuarioId(), acepta) && acepta) {
+                refrescar(copias, e.data().usuarioId());
+                embudo.permiso(e.data().usuarioId(), true);
+            }
+        });
+    }
+
+    /** El mismo consumidor que el permiso: comparten la última versión aplicada. */
+    @Bean
+    ManejadorEvento<UsuarioEliminadoData> permisoAnalisisDeCuentaEliminada(EmbudoWeb embudo) {
+        return ManejadorEvento.conVersion("permiso-analisis", Topicos.IDENTIDAD_USUARIO_ELIMINADO_V1, UsuarioEliminadoData.class,
+                e -> embudo.permiso(e.data().usuarioId(), false));
     }
 
     /** El evento de identidad no trae el documento ni la obra social: se pide el usuario al monolito. */

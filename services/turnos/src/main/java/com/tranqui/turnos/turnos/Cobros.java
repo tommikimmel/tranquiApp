@@ -6,6 +6,7 @@ import com.tranqui.eventos.data.PagoAprobadoData;
 import com.tranqui.eventos.data.PagoRechazadoData;
 import com.tranqui.eventos.data.ReembolsoRealizadoData;
 import com.tranqui.turnos.agenda.Horarios;
+import com.tranqui.turnos.datos.EmbudoWeb;
 import com.tranqui.turnos.datos.Turno;
 import com.tranqui.turnos.datos.Turnos;
 import org.slf4j.Logger;
@@ -30,12 +31,14 @@ public class Cobros {
     private final Publicador publicador;
     private final Gestion gestion;
     private final Horarios horarios;
+    private final EmbudoWeb embudo;
 
-    public Cobros(Turnos turnos, Publicador publicador, Gestion gestion, Horarios horarios) {
+    public Cobros(Turnos turnos, Publicador publicador, Gestion gestion, Horarios horarios, EmbudoWeb embudo) {
         this.turnos = turnos;
         this.publicador = publicador;
         this.gestion = gestion;
         this.horarios = horarios;
+        this.embudo = embudo;
     }
 
     private Optional<Turno> turno(Long id, String evento) {
@@ -99,6 +102,7 @@ public class Cobros {
             publicador.confirmado(t, t.ocupaAgenda ? Etiquetas.tipoTurno(t) : null, t.ocupaAgenda ? null : Etiquetas.tipoDocumento(t),
                     direccion);
             publicador.actualizado(t);
+            embudo.pagoRealizado(t.id);
         });
     }
 

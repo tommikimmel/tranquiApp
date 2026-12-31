@@ -14,7 +14,9 @@ import com.tranqui.eventos.data.RecetaEmitidaData;
 import com.tranqui.eventos.data.ReembolsoRealizadoData;
 import com.tranqui.eventos.data.TarifasProfesionalData;
 import com.tranqui.eventos.data.UsuarioActualizadoData;
+import com.tranqui.eventos.data.UsuarioEliminadoData;
 import com.tranqui.eventos.data.UsuarioRegistradoData;
+import com.tranqui.turnos.datos.EmbudoWeb;
 import com.tranqui.turnos.datos.Personas;
 import com.tranqui.turnos.datos.Profesionales;
 import com.tranqui.turnos.turnos.Cobros;
@@ -103,6 +105,32 @@ class ManejadoresTest {
         when(receta.pacienteId()).thenReturn(1L);
         manejadores.recetaEmitida(gestion).manejar(evento(receta));
         verify(gestion).recetasEmitidas(2L, 1L);
+    }
+
+    private static UsuarioActualizadoData conPermiso(Long id, Boolean acepta) {
+        return new UsuarioActualizadoData(id, "a@b.com", "Ana", "Paz", null, "PACIENTE", true, acepta);
+    }
+
+    @Test
+    void permisoDeAnalisis_siNoYSinDato() {
+        EmbudoWeb embudo = mock(EmbudoWeb.class);
+        when(embudo.permiso(1L, true)).thenReturn(true);
+        var manejador = manejadores.permisoAnalisis(embudo, copias);
+        manejador.manejar(evento(conPermiso(9L, null)));
+        org.mockito.Mockito.verifyNoInteractions(embudo);
+
+        manejador.manejar(evento(conPermiso(1L, true)));
+        manejador.manejar(evento(conPermiso(1L, false)));
+        verify(embudo).permiso(1L, false);
+        verify(copias, never()).refrescarPersona(any());
+
+        // La copia todavía no la tiene: se trae y se vuelve a guardar.
+        manejador.manejar(evento(conPermiso(2L, true)));
+        verify(copias).refrescarPersona(2L);
+        verify(embudo, org.mockito.Mockito.times(2)).permiso(2L, true);
+
+        manejadores.permisoAnalisisDeCuentaEliminada(embudo).manejar(evento(new UsuarioEliminadoData(3L, "baja")));
+        verify(embudo).permiso(3L, false);
     }
 
     @Test

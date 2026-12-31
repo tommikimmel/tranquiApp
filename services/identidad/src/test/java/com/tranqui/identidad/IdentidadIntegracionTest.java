@@ -1209,11 +1209,75 @@ class IdentidadIntegracionTest {
         assertThat(elimEvents.get(0).get("aggregateVersion").asInt()).isEqualTo(4);
     }
 
+    /** Las decisiones de una cuenta, en orden; todas llevan la versión del texto y la fecha. */
+    private List<Boolean> decisiones(Long id) {
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM consentimiento_analisis WHERE version_texto <> ? OR decidido_en IS NULL",
+                Integer.class, Consentimientos.VERSION_TEXTO)).isZero();
+        return jdbc.queryForList("SELECT aceptado FROM consentimiento_analisis WHERE usuario_id = ? ORDER BY id", Boolean.class, id);
+    }
+
+    private JsonNode ultimoActualizado() {
+        List<JsonNode> eventos = buscarEventosOutbox(Topicos.IDENTIDAD_USUARIO_ACTUALIZADO_V1);
+        return eventos.get(eventos.size() - 1);
+    }
+
+    @Test
+    void permisoDeAnalisis_cadaDecisionQuedaYLasCopiasSeEnteran() {
+        Long uid = usuarios.insertarNuevo(Usuario.builder().email("permiso@tranqui.com").password(passwordEncoder.encode("Pass1234"))
+                .rol("PACIENTE").nombre("Clara").emailVerificado(true).perfilCompleto(true).build());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(emisorJwtUsuario.emitir("permiso@tranqui.com", "PACIENTE", "Clara", uid));
+        String ruta = "/api/auth/mi-cuenta/analisis";
+        assertThat(restTemplate.exchange(ruta, HttpMethod.GET, new HttpEntity<>(headers), PermisoAnalisisDto.class).getBody().acepta()).isNull();
+        assertThat(restTemplate.exchange(ruta, HttpMethod.PUT, new HttpEntity<>(new PermisoAnalisisDto(null), headers), String.class)
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        restTemplate.exchange(ruta, HttpMethod.PUT, new HttpEntity<>(new PermisoAnalisisDto(true), headers), String.class);
+        assertThat(restTemplate.exchange(ruta, HttpMethod.GET, new HttpEntity<>(headers), PermisoAnalisisDto.class).getBody().acepta()).isTrue();
+        JsonNode primero = ultimoActualizado();
+        assertThat(primero.get("data").get("analisisAceptado").asBoolean()).isTrue();
+
+        // Otro cambio de la cuenta no lo pierde, y retirarlo sube la versión.
+        restTemplate.exchange("/api/auth/mi-cuenta/notificaciones", HttpMethod.PUT, new HttpEntity<>(new PreferenciasNotificacionDto(false), headers), String.class);
+        assertThat(ultimoActualizado().get("data").get("analisisAceptado").asBoolean()).isTrue();
+        restTemplate.exchange(ruta, HttpMethod.PUT, new HttpEntity<>(new PermisoAnalisisDto(false), headers), String.class);
+        assertThat(ultimoActualizado().get("data").get("analisisAceptado").asBoolean()).isFalse();
+        assertThat(ultimoActualizado().get("aggregateVersion").asInt()).isGreaterThan(primero.get("aggregateVersion").asInt());
+
+        restTemplate.exchange(ruta, HttpMethod.PUT, new HttpEntity<>(new PermisoAnalisisDto(true), headers), String.class);
+        restTemplate.exchange("/api/auth/mi-cuenta/eliminar", HttpMethod.POST, new HttpEntity<>(new EliminarCuentaDto("Pass1234"), headers), String.class);
+        assertThat(decisiones(uid)).containsExactly(true, false, true, false);
+    }
+
+    @Test
+    void permisoDeAnalisis_enElRegistro() {
+        Map<String, Object> sinPregunta = registro("sinpregunta@tranqui.com", "Tranqui123");
+        publicar("/api/auth/register", sinPregunta);
+        assertThat(decisiones(usuarios.buscarPorEmail("sinpregunta@tranqui.com").orElseThrow().id())).isEmpty();
+        assertThat(buscarEventosOutbox(Topicos.IDENTIDAD_USUARIO_ACTUALIZADO_V1)).isEmpty();
+
+        Map<String, Object> acepta = registro("acepta@tranqui.com", "Tranqui123");
+        acepta.put("aceptaAnalisis", true);
+        publicar("/api/auth/register", acepta);
+        assertThat(decisiones(usuarios.buscarPorEmail("acepta@tranqui.com").orElseThrow().id())).containsExactly(true);
+        assertThat(ultimoActualizado().get("data").get("analisisAceptado").asBoolean()).isTrue();
+
+        // Sobre una cuenta creada por una reserva vale recién al verificar el mail.
+        Long id = cuentaDeReserva("reservada@tranqui.com");
+        Map<String, Object> pendiente = registro("reservada@tranqui.com", "Tranqui123");
+        pendiente.put("aceptaAnalisis", true);
+        publicar("/api/auth/register", pendiente);
+        assertThat(decisiones(id)).isEmpty();
+        publicar("/api/auth/verify-email", new VerifyEmailDto("reservada@tranqui.com", codigoDe(id)));
+        assertThat(decisiones(id)).containsExactly(true);
+    }
+
     @Test
     void rutasDeCuenta_sinSesion_responden401() {
         for (String[] ruta : new String[][]{{"GET", "/api/auth/me"}, {"POST", "/api/auth/aceptar-terminos"},
                 {"GET", "/api/auth/mi-cuenta"}, {"PUT", "/api/auth/mi-cuenta"}, {"PUT", "/api/auth/mi-cuenta/notificaciones"},
                 {"GET", "/api/auth/mi-cuenta/novedades"}, {"PUT", "/api/auth/mi-cuenta/novedades"},
+                {"GET", "/api/auth/mi-cuenta/analisis"}, {"PUT", "/api/auth/mi-cuenta/analisis"},
                 {"POST", "/api/auth/mi-cuenta/password"}, {"POST", "/api/auth/set-new-password"},
                 {"POST", "/api/auth/mi-cuenta/eliminar"}, {"POST", "/api/auth/complete-profile"}}) {
             HttpHeaders headers = new HttpHeaders();

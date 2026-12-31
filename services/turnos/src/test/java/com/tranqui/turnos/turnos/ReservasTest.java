@@ -3,6 +3,7 @@ package com.tranqui.turnos.turnos;
 import com.tranqui.eventos.data.DisponibilidadProfesionalData.Franja;
 import com.tranqui.eventos.data.TarifasProfesionalData.Tarifa;
 import com.tranqui.turnos.agenda.Horarios;
+import com.tranqui.turnos.datos.EmbudoWeb;
 import com.tranqui.turnos.datos.Personas;
 import com.tranqui.turnos.datos.Profesionales;
 import com.tranqui.turnos.datos.Turno;
@@ -57,6 +58,7 @@ class ReservasTest {
     private final Horarios horarios = mock(Horarios.class);
     private final ClienteInterno interno = mock(ClienteInterno.class);
     private final Publicador publicador = mock(Publicador.class);
+    private final EmbudoWeb embudo = mock(EmbudoWeb.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
 
     @BeforeEach
@@ -103,12 +105,12 @@ class ReservasTest {
     }
 
     private Reservas reservas(boolean mp, boolean simulado) {
-        return new Reservas(turnos, personas, profesionales, horarios, interno, publicador, tx, mp, simulado);
+        return new Reservas(turnos, personas, profesionales, horarios, interno, publicador, embudo, tx, mp, simulado);
     }
 
     private static Dtos.ReservaTurnoDto dto(String tipo, String modalidad, String servicioId, String obraSocial, String afiliado) {
         return new Dtos.ReservaTurnoDto(2L, FECHA, HORA, tipo, modalidad, servicioId, obraSocial, null, afiliado, "Ana",
-                " Ana@Mail.com ", "1155556666");
+                " Ana@Mail.com ", "1155556666", "sesion-web");
     }
 
     private Turno creado() {
@@ -166,8 +168,16 @@ class ReservasTest {
     void sobreturnoEnElPasado_400() {
         ofrece("sobreturno", "90000");
         Dtos.ReservaTurnoDto ayer = new Dtos.ReservaTurnoDto(2L, LocalDate.now().minusDays(1), HORA, "SOBRETUNO", "ONLINE", null, null, null,
-                null, "Ana", "ana@mail.com", "1155556666");
+                null, "Ana", "ana@mail.com", "1155556666", null);
         assertThatThrownBy(() -> reservas(false, false).reservar(ayer, ANA)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void laSesionDelEmbudo_soloSiReservaElPaciente() {
+        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), LUCIA);
+        verify(embudo, never()).turnoReservado(any(), any());
+        reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA);
+        verify(embudo).turnoReservado(50L, "sesion-web");
     }
 
     @Test
@@ -175,7 +185,7 @@ class ReservasTest {
         when(profesionales.porId(2L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> reservas(false, false).reservar(dto("PARTICULAR", "ONLINE", null, null, null), ANA))
                 .isInstanceOf(NoEncontradoException.class);
-        Dtos.ReservaTurnoDto sinMedico = new Dtos.ReservaTurnoDto(null, FECHA, HORA, null, null, null, null, null, null, null, null, null);
+        Dtos.ReservaTurnoDto sinMedico = new Dtos.ReservaTurnoDto(null, FECHA, HORA, null, null, null, null, null, null, null, null, null, null);
         assertThatThrownBy(() -> reservas(false, false).reservar(sinMedico, ANA)).isInstanceOf(NoEncontradoException.class);
     }
 
@@ -233,7 +243,7 @@ class ReservasTest {
         ofrece("sobreturno", "90000");
         when(horarios.disponibles(2L, fecha, "ONLINE")).thenReturn(List.of(hora));
         reservas(false, false).reservar(new Dtos.ReservaTurnoDto(2L, fecha, hora, tipo, "ONLINE", null, null, null, null, "Ana",
-                "ana@mail.com", "1155556666"), ANA);
+                "ana@mail.com", "1155556666", null), ANA);
     }
 
     @ParameterizedTest

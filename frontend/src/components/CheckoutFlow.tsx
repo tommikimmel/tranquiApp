@@ -8,6 +8,7 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { OBRAS_SOCIALES } from '../constants/obrasSociales'
 import { fechaLocal, formatDetalleDomicilio } from '../utils/dashboardHelpers'
 import { esperarCheckout } from '../utils/esperarCheckout'
+import { sesionWeb } from '../utils/embudo'
 import { useDatosFaltantesPaciente } from '../hooks/useDatosFaltantesPaciente'
 
 let leafletLoadingPromise: Promise<void> | null = null
@@ -230,12 +231,15 @@ function StepSelect({
   paymentStatus,
   errorMessage,
   onIniciarSesion,
+  onClicReservar,
 }: {
   professional: Professional
   onSelect: (day: DayOption, slot: TimeSlot, patientData: PatientBookingData) => void
   paymentStatus: PaymentStatus
   errorMessage?: string | null
   onIniciarSesion?: (registro: boolean) => void
+  /** Para el embudo web: tocó reservar, o ingresar para reservar. */
+  onClicReservar?: () => void
 }) {
   const getCachedUserData = () => {
     try {
@@ -1020,8 +1024,8 @@ function StepSelect({
               <div className="checkout-alert checkout-alert--info checkout-sin-sesion__aviso">
                 Podés ver la disponibilidad sin cuenta. Para reservar, iniciá sesión.
               </div>
-              <button type="button" className="pay" onClick={() => onIniciarSesion(false)}>Iniciar sesión para reservar</button>
-              <button type="button" className="checkout-sin-sesion__crear" onClick={() => onIniciarSesion(true)}>Crear cuenta</button>
+              <button type="button" className="pay" onClick={() => { onClicReservar?.(); onIniciarSesion(false) }}>Iniciar sesión para reservar</button>
+              <button type="button" className="checkout-sin-sesion__crear" onClick={() => { onClicReservar?.(); onIniciarSesion(true) }}>Crear cuenta</button>
             </div>
           )}
 
@@ -1703,12 +1707,15 @@ export default function CheckoutFlow({
   onBack,
   onComplete,
   onIniciarSesion,
+  onClicReservar,
 }: {
   professional: Professional
   onBack: () => void
   onComplete: () => void
   /** Solo cuando no hay sesión: se ve la disponibilidad, pero no se puede reservar. */
   onIniciarSesion?: (registro: boolean) => void
+  /** Para el embudo web: tocó reservar, o ingresar para reservar. */
+  onClicReservar?: () => void
 }) {
   useDocumentTitle(`Reservar turno con ${professional.name} — Tranqui App`)
   const { showAlert } = useAlert()
@@ -1762,6 +1769,7 @@ export default function CheckoutFlow({
     patientData: PatientBookingData
   ) => {
     setPaymentStatus('processing')
+    onClicReservar?.()
     const finalTime = patientData.tipo === 'SOBRETUNO' && patientData.customTime 
       ? patientData.customTime 
       : slot.time;
@@ -1778,7 +1786,8 @@ export default function CheckoutFlow({
       metadataAfiliado: patientData.afiliado,
       nombrePaciente: patientData.name,
       emailPaciente: patientData.email,
-      telefonoPaciente: patientData.phone
+      telefonoPaciente: patientData.phone,
+      sesionWeb: sesionWeb(),
     })
     .then(async (res: any) => {
       // Fase 4: el link lo crea el servicio de pagos un instante después de la reserva; mientras se
@@ -1856,6 +1865,7 @@ export default function CheckoutFlow({
           paymentStatus={paymentStatus}
           errorMessage={errorMessage}
           onIniciarSesion={onIniciarSesion}
+          onClicReservar={onClicReservar}
         />
       )}
 

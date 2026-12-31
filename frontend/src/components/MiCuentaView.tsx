@@ -4,6 +4,8 @@ import { api } from '../api/api'
 import { useAlert } from '../context/AlertContext'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import { useAutoguardado } from '../hooks/useAutoguardado'
+import { usePermisoAnalisis } from '../hooks/usePermisoAnalisis'
+import { PERMISO_ANALISIS_TITULO, textoPermisoAnalisis } from '../constants/permisoAnalisis'
 import EstadoGuardado from './EstadoGuardado'
 import Desplegable from './Desplegable'
 import { normalizeToIsoDate } from '../utils/dashboardHelpers'
@@ -28,6 +30,7 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
   useDocumentTitle('Mi Cuenta — Tranqui App')
   const navigate = useNavigate()
   const { showAlert } = useAlert()
+  const permisoAnalisis = usePermisoAnalisis()
 
   const [loading, setLoading] = useState(true)
   const [cuenta, setCuenta] = useState<any>(null)
@@ -317,6 +320,9 @@ export default function MiCuentaView({ onLogout, onUserUpdated }: {
           <section className="card" aria-labelledby="mc-seguridad">
             <h2 className="card__title" id="mc-seguridad">Seguridad y privacidad</h2>
             <div className="mi-cuenta__filas">
+              {permisoAnalisis.visible && (
+                <Interruptor titulo={PERMISO_ANALISIS_TITULO} detalle={textoPermisoAnalisis(false)} checked={permisoAnalisis.acepta} disabled={permisoAnalisis.guardando} onChange={permisoAnalisis.cambiar} />
+              )}
               <Desplegable
                 titulo={cuenta?.tienePassword ? 'Cambiar contraseña' : 'Crear una contraseña'}
                 detalle={cuenta?.tienePassword ? 'La que usás para entrar con tu mail.' : 'Hoy entrás con Google. Con una contraseña también podés entrar con tu mail.'}

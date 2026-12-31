@@ -33,7 +33,7 @@ class FichaPacienteTest {
 
     private final Usuarios usuarios = mock(Usuarios.class);
     private final OutboxPublisher outbox = mock(OutboxPublisher.class);
-    private final FichaPaciente ficha = new FichaPaciente(usuarios, outbox);
+    private final FichaPaciente ficha = new FichaPaciente(usuarios, outbox, mock(com.tranqui.identidad.datos.Consentimientos.class));
 
     private static Ficha ficha(String nombre, String tipoDoc, Integer nroDoc, String nacimiento, String telefono,
                                Domicilio domicilio, Credencial credencial, String obraSocial) {

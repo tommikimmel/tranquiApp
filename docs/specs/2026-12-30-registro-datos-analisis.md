@@ -446,7 +446,25 @@ Las preguntas 4 a 6 las delegó: valen las respuestas de "Criterio legal".
 
 ## Resultado (completar al cerrar)
 
-Pendiente. Anotar la fecha de deploy de cada parte: desde ahí cada dato es confiable.
+Implementada el 2026-12-31, sin deploy. Falta anotar la fecha de deploy de cada parte: desde ahí cada dato es confiable.
+
+| Parte | PR | Se mergea después de |
+|---|---|---|
+| 1. Turnos sin marcar | #155 | — |
+| 2. Historia de turnos y medio de pago | #156 | #155 |
+| 3. Historia de la agenda | #157 | — |
+| 4A. Horas administrativas | #158 | #157 |
+| 4B. Permisos y embudo web, apagado | rama `feature/full-embudo-web` | #156 |
+
+Precisiones de la 4B:
+
+- Lo que pasa antes de responder el aviso del sitio queda en memoria: se manda si la persona acepta y se descarta si rechaza.
+- La decisión sobre la navegación se guarda en `localStorage` y se cambia en la sección 14 de la política.
+- Los profesionales tienen el permiso de análisis en Configuración, con el texto adaptado. Solo se vincula al embudo la reserva que hace un
+  paciente con su sesión.
+- La casilla del registro se guarda al confirmar el mail, cuando la cuenta empieza a existir.
+- Falta en producción, cada cosa con su OK: publicar, completar los pagos viejos (`PAGOS_COMPLETAR_MEDIO`) y prender el embudo
+  (`docs/entornos/produccion.md`), que además espera la revisión de un abogado.
 
 | Dato | Confiable desde |
 |---|---|

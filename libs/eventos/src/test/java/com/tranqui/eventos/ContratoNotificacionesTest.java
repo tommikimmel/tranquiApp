@@ -81,7 +81,7 @@ class ContratoNotificacionesTest {
                 LocalDate.of(2026, 10, 12), "11:00", "ONLINE", null, "https://meet.google.com/abc"));
         roundtrip(new TurnoRecordatorioData(1L, 2L, 3L, LocalDate.of(2026, 10, 10), "10:00",
                 "Presencial", "Consulta", "Av. Siempre Viva 742"));
-        roundtrip(new UsuarioActualizadoData(1L, "a@b.com", "Ana", "Paz", "11", "PACIENTE", false));
+        roundtrip(new UsuarioActualizadoData(1L, "a@b.com", "Ana", "Paz", "11", "PACIENTE", false, true));
         roundtrip(new MeetCreadoData(1L, "https://meet.google.com/abc", "g-1", 2L, 3L,
                 LocalDate.of(2026, 10, 10), "10:00", true));
         roundtrip(new CodigoVerificacionGeneradoData(1L, "a@b.com", "123456", "REGISTRO", "Ana"));

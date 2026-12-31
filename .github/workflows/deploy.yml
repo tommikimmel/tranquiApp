@@ -88,6 +88,9 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           push: true
+          # Solo lo usa la imagen del frontend. Apagado mientras no exista la variable del repositorio.
+          build-args: |
+            VITE_EMBUDO_WEB=${{ vars.VITE_EMBUDO_WEB || 'false' }}
           tags: |
             ghcr.io/tommikimmel/tranqui-${{ matrix.servicio }}:${{ github.ref_name }}
             ghcr.io/tommikimmel/tranqui-${{ matrix.servicio }}:latest
