@@ -146,17 +146,6 @@ export function getInitials(name: string) {
   return parts.map(p => p[0]).join('').substring(0, 2).toUpperCase()
 }
 
-export function calcAge(fechaNacimiento?: string | null): number | null {
-  if (!fechaNacimiento) return null
-  const birth = new Date(fechaNacimiento)
-  if (isNaN(birth.getTime())) return null
-  const today = new Date()
-  let age = today.getFullYear() - birth.getFullYear()
-  const m = today.getMonth() - birth.getMonth()
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--
-  return age >= 0 && age < 130 ? age : null
-}
-
 // Structured domicilio (calle/numero/piso/dpto/localidad/provincia/CP) reads better than the
 // free-text `direccion` field when it's present — falls back to `direccion` otherwise.
 export function formatDomicilio(patient: Patient): string | null {

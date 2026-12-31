@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { usePatients, getMissingPatientFields, getInitials, calcAge, formatDomicilio, type Patient } from './usePatients'
+import { usePatients, getMissingPatientFields, getInitials, formatDomicilio, type Patient } from './usePatients'
 import { api } from '../api/api'
 
 vi.mock('../api/api', () => ({
@@ -204,14 +204,6 @@ describe('getInitials', () => {
     expect(getInitials('juan perez')).toBe('JP')
     expect(getInitials('madonna')).toBe('M')
     expect(getInitials('Juan Carlos Perez')).toBe('JC')
-  })
-})
-
-describe('calcAge (usePatients copy)', () => {
-  it('returns null for missing/invalid dates and a plausible age otherwise', () => {
-    expect(calcAge(undefined)).toBeNull()
-    expect(calcAge('garbage')).toBeNull()
-    expect(calcAge('2000-01-01')).toBeGreaterThan(0)
   })
 })
 
