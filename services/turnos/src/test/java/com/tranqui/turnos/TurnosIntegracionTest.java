@@ -998,6 +998,12 @@ class TurnosIntegracionTest {
         assertThat(stats.get("activePatients").asInt()).isEqualTo(1);
         assertThat(stats.get("noShowsThisMonth").asInt()).isEqualTo(0);
         assertThat(stats.get("noShowsChange").asText()).isEqualTo("igual que ayer");
+
+        // 5. El paciente es nuevo desde su primera sesión, no desde un documento que pidió antes
+        Turno documento = turnoGuardado(203, Turno.CONFIRMADO, hoy.minusDays(9), LocalTime.of(10, 0), "APROBADO", LocalDateTime.now());
+        documento.ocupaAgenda = false;
+        turnos.guardar(documento);
+        assertThat(turnos.primeraFechaPorPaciente(MEDICO)).containsEntry(PACIENTE, ayer);
     }
 
     @Test
