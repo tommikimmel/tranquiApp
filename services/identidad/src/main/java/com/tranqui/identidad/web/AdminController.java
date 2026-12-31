@@ -74,6 +74,7 @@ public class AdminController {
         }
 
         List<UsuarioAdminDto> lista = usuarios.todos().stream()
+                .filter(u -> !u.isCuentaEliminada())
                 .map(u -> {
                     PerfilProfesionalData perfil = perfilesRegistro.buscarPorUsuarioId(u.id()).orElse(null);
                     return UsuarioAdminDto.desde(u, perfil);
@@ -137,14 +138,19 @@ public class AdminController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
-        Usuario usuario = usuarios.buscarPorId(id)
-                .orElseThrow(() -> new NoEncontradoException("Usuario no encontrado"));
-
         String rolStr = body.get("rol");
         if (rolStr == null || !ROLES_VALIDOS.contains(rolStr.trim().toUpperCase())) {
             return ResponseEntity.badRequest().body("Rol inválido");
         }
         String nuevoRol = rolStr.trim().toUpperCase();
+        if (!"ADMIN".equals(nuevoRol)) {
+            if (admin.id().equals(id)) {
+                throw new IllegalStateException("No podés cambiar tu propio rol de administrador.");
+            }
+            usuarios.exigirOtroAdmin(id);
+        }
+
+        Usuario usuario = buscarActiva(id);
 
         Boolean verificadoAdmin = usuario.verificadoAdmin();
         if ("PSIQUIATRA".equals(nuevoRol)) {
@@ -174,11 +180,9 @@ public class AdminController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
-        Usuario usuario = usuarios.buscarPorId(id)
-                .orElseThrow(() -> new NoEncontradoException("Usuario no encontrado"));
+        Usuario usuario = buscarProfesional(id);
 
         Usuario actualizado = usuario.toBuilder()
-                .rol("PSIQUIATRA")
                 .verificadoAdmin(true)
                 .licenseVerifiedAt(LocalDateTime.now())
                 .licenseVerifiedBy("admin")
@@ -218,8 +222,7 @@ public class AdminController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
-        Usuario usuario = usuarios.buscarPorId(id)
-                .orElseThrow(() -> new NoEncontradoException("Usuario no encontrado"));
+        Usuario usuario = buscarProfesional(id);
 
         Usuario actualizado = usuario.toBuilder()
                 .verificadoAdmin(false)
@@ -319,6 +322,23 @@ public class AdminController {
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
         }
+    }
+
+    private Usuario buscarActiva(Long id) {
+        Usuario usuario = usuarios.buscarPorId(id)
+                .orElseThrow(() -> new NoEncontradoException("Usuario no encontrado"));
+        if (usuario.isCuentaEliminada()) {
+            throw new IllegalStateException("La cuenta fue eliminada.");
+        }
+        return usuario;
+    }
+
+    private Usuario buscarProfesional(Long id) {
+        Usuario usuario = buscarActiva(id);
+        if (!"PSIQUIATRA".equals(usuario.rol())) {
+            throw new IllegalStateException("Solo se puede verificar o rechazar la cuenta de un profesional.");
+        }
+        return usuario;
     }
 
     private void publicarUsuarioActualizado(Usuario antes, Usuario despues) {

@@ -153,6 +153,9 @@ public class AccountService {
             }
         }
         exigirSinTurnosVigentes(u.id());
+        if ("ADMIN".equals(u.rol())) {
+            usuarios.exigirOtroAdmin(u.id());
+        }
 
         final String emailOriginal = u.email();
         if (borradorContactoNovedades != null) {
