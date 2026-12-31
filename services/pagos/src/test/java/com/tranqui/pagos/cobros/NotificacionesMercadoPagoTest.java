@@ -169,10 +169,12 @@ class NotificacionesMercadoPagoTest {
         n.procesar("{\"external_reference\":\"sub-4\"}", null);
         n.procesar("{\"external_reference\":\"turno-5\"}", null);
         n.procesar("{\"external_reference\":\"turno-6\",\"transaction_id\":\"t2\"}", null);
+        n.procesar("{\"external_reference\":\"turno-7\",\"transaction_id\":\"t3\",\"amount\":1}", null);
         verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-3", "t1", new BigDecimal("100"), "rejected");
         verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-4", "mock-tx-123", null, "approved");
         verify(aprobaciones).aplicar("turno-5", "mock-tx-123", "approved", null);
         verify(aprobaciones).aplicar("turno-6", "t2", "approved", null);
+        verify(aprobaciones).aplicar("turno-7", "t3", "approved", BigDecimal.ONE);
     }
 
     @Test

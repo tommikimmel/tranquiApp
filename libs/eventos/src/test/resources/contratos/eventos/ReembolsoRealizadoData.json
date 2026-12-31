@@ -10,5 +10,6 @@
   "horaInicio" : "texto",
   "avisarPaciente" : false,
   "mpPaymentId" : "texto",
-  "pagoSobrante" : false
+  "pagoSobrante" : false,
+  "montoInsuficiente" : false
 }

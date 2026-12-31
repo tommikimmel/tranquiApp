@@ -174,6 +174,15 @@ class PlantillasYTransporteTest {
     }
 
     @Test
+    void pagoInsuficienteDevuelto_explicaQueHayQuePagarElTotal() throws Exception {
+        service.enviarPagoInsuficienteDevueltoPaciente("p@test.com", "Juan", "Dra. Paz", null, null, MONTO);
+        MimeMessage msg = enviado();
+        assertThat(msg.getSubject()).isEqualTo("Te devolvimos un pago que no cubría el total");
+        assertThat(html(msg)).contains("menor al precio", "no se confirmó", "el total con un solo medio", "15.000")
+                .doesNotContainIgnoringCase("de más").doesNotContainIgnoringCase("cancel").doesNotContain("Fecha del turno");
+    }
+
+    @Test
     void turnoCancelado_cadaResultadoDeReembolso() throws Exception {
         for (ResultadoReembolso r : ResultadoReembolso.values()) {
             service.enviarTurnoCanceladoPaciente("p@test.com", "Juan", "Dra. Paz", FECHA, HORA, r == ResultadoReembolso.PENDIENTE, r);
@@ -412,6 +421,7 @@ class PlantillasYTransporteTest {
         plantillas.put("enviarDocumentoPagadoPaciente", () -> service.enviarDocumentoPagadoPaciente(mail, d, d, d, MONTO));
         plantillas.put("enviarReembolsoRealizadoPaciente", () -> service.enviarReembolsoRealizadoPaciente(mail, d, d, FECHA, HORA, MONTO));
         plantillas.put("enviarPagoDeMasDevueltoPaciente", () -> service.enviarPagoDeMasDevueltoPaciente(mail, d, d, FECHA, HORA, MONTO));
+        plantillas.put("enviarPagoInsuficienteDevueltoPaciente", () -> service.enviarPagoInsuficienteDevueltoPaciente(mail, d, d, FECHA, HORA, MONTO));
         plantillas.put("enviarReembolsoPendientePaciente", () -> service.enviarReembolsoPendientePaciente(mail, d, d, FECHA, HORA));
         plantillas.put("enviarTurnoCanceladoPaciente", () -> service.enviarTurnoCanceladoPaciente(mail, d, d, FECHA, HORA, true, ResultadoReembolso.SIN_PAGO));
         plantillas.put("enviarTurnoCanceladoPaciente propio", () -> service.enviarTurnoCanceladoPaciente(mail, d, d, FECHA, HORA, false, ResultadoReembolso.SIN_PAGO));

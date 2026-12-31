@@ -63,9 +63,9 @@ public class Publicador {
     }
 
     /** Un pago aprobado que no es el del turno: pagos lo devuelve y el turno queda como está. */
-    public void pagoSobrante(Turno t, String mpPaymentId, String motivo) {
+    public void pagoSobrante(Turno t, String mpPaymentId, String motivo, Boolean montoInsuficiente) {
         outbox.publicar(Topicos.TURNOS_PAGO_SOBRANTE_V1, "turno", id(t), t.version, new PagoSobranteData(t.id, t.pacienteId,
-                t.medicoId, mpPaymentId, motivo, t.fecha, hora(t.horaInicio, null)));
+                t.medicoId, mpPaymentId, motivo, t.fecha, hora(t.horaInicio, null), montoInsuficiente));
     }
 
     public void expirado(Turno t) {

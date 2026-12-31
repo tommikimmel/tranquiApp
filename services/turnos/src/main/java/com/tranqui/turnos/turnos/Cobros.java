@@ -51,7 +51,8 @@ public class Cobros {
 
     /**
      * Cada pago aprobado es EL pago del turno o se devuelve. El primero confirma el turno. Es un pago de más si el turno ya
-     * tuvo otro, o si lo canceló una persona (o no se sabe quién): se devuelve y el turno queda como está. El turno que
+     * tuvo otro, o si lo canceló una persona (o no se sabe quién): se devuelve y el turno queda como está. También se devuelve
+     * el que no cubre el precio, y el turno sigue esperando el pago. El turno que
      * venció o cuyo pago se abandonó se confirma si el horario sigue libre; si no, queda cancelado con reembolso.
      */
     @Transactional
@@ -65,7 +66,12 @@ public class Cobros {
             boolean loCanceloUnaPersona = Turno.CANCELADO.equals(t.estado) && !"SISTEMA".equals(t.canceladoPor);
             if (yaTuvoPago || loCanceloUnaPersona) {
                 log.warn("Pago {} de más en el turno {} ({}): se devuelve", d.mpPaymentId(), t.id, t.estado);
-                publicador.pagoSobrante(t, d.mpPaymentId(), yaTuvoPago ? "El turno ya tenía un pago" : "El turno estaba cancelado");
+                publicador.pagoSobrante(t, d.mpPaymentId(), yaTuvoPago ? "El turno ya tenía un pago" : "El turno estaba cancelado", null);
+                return;
+            }
+            if (d.monto() != null && d.monto().compareTo(t.precio) < 0) {
+                log.warn("Pago {} menor al precio del turno {}: se devuelve", d.mpPaymentId(), t.id);
+                publicador.pagoSobrante(t, d.mpPaymentId(), "El pago no cubría el precio", true);
                 return;
             }
             t.pagoTransactionId = d.mpPaymentId();

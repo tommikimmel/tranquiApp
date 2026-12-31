@@ -65,11 +65,20 @@ class CompatibilidadReembolsoTest {
         assertThat(d.avisarPaciente()).isTrue();
         assertThat(d.mpPaymentId()).isNull();
         assertThat(d.pagoSobrante()).isNull();
+        assertThat(d.montoInsuficiente()).isNull();
+    }
+
+    @Test
+    void elReembolsoDeUnDocumento_llegaSinTurno() throws Exception {
+        ReembolsoRealizadoData d = consumir(ReembolsoRealizadoData.class,
+                "\"reembolsoId\":1,\"pagoId\":2,\"monto\":1,\"pacienteId\":4,\"montoInsuficiente\":true");
+        assertThat(d.turnoId()).isNull();
+        assertThat(d.montoInsuficiente()).isTrue();
     }
 
     @Test
     void unConsumidorAnterior_ignoraLosCamposQueNoConoce() throws Exception {
-        ReembolsoAnterior d = consumir(ReembolsoAnterior.class, VIEJO + ",\"mpPaymentId\":\"9\",\"pagoSobrante\":true");
+        ReembolsoAnterior d = consumir(ReembolsoAnterior.class, VIEJO + ",\"mpPaymentId\":\"9\",\"pagoSobrante\":true,\"montoInsuficiente\":true");
         assertThat(d.turnoId()).isEqualTo(30L);
         assertThat(d.avisarPaciente()).isTrue();
     }

@@ -71,7 +71,7 @@ public class ReembolsosTurnos {
         }
         String motivo = "PROFESIONAL".equals(d.canceladoPor()) ? "Cancelado por profesional" : "Cancelación con anticipación > 48hs";
         for (Pagos.Pago pago : aprobados) {
-            reembolsar(pago, turno, motivo, null);
+            reembolsar(pago, turno, motivo, null, null);
         }
     }
 
@@ -86,18 +86,24 @@ public class ReembolsosTurnos {
             return;
         }
         if (Pagos.APROBADO.equals(pago.get().estado())) {
-            reembolsar(pago.get(), turno, d.motivo(), true);
+            reembolsar(pago.get(), turno, d.motivo(), true, d.montoInsuficiente());
         }
     }
 
     /** El segundo pago de un documento de la API de conceptos (sin turno: lo decide pagos). */
     @Transactional
     public void documentoDuplicado(String transactionId) {
-        pagos.porTransaccion(transactionId).ifPresent(p -> reembolsar(p, null, "El documento ya estaba pago", true));
+        pagos.porTransaccion(transactionId).ifPresent(p -> reembolsar(p, null, "El documento ya estaba pago", true, null));
+    }
+
+    /** Un pago que no cubre el precio de un documento (sin turno: lo decide pagos). */
+    @Transactional
+    public void documentoInsuficiente(String transactionId) {
+        pagos.porTransaccion(transactionId).ifPresent(p -> reembolsar(p, null, "El pago no cubría el precio", true, true));
     }
 
     /** Con la fila del pago tomada: una vez por pago aunque el evento se repita o lleguen dos a la vez. */
-    private void reembolsar(Pagos.Pago pago, DatosTurno turno, String motivo, Boolean sobrante) {
+    private void reembolsar(Pagos.Pago pago, DatosTurno turno, String motivo, Boolean sobrante, Boolean insuficiente) {
         if (reembolsos.existeDelPago(pago.id())) {
             return;
         }
@@ -112,7 +118,7 @@ public class ReembolsosTurnos {
             } else {
                 outbox.publicar(Topicos.PAGOS_ALERTA_ADMIN_V1, "alerta", "reembolso:" + pago.id(), 1, new AlertaAdminData(
                         "Reembolso para revisar", "No se pudo devolver el pago " + pago.transactionId() + " de Mercado Pago ("
-                        + pago.referencia() + "): el documento ya estaba pago. Hay que devolverlo a mano."));
+                        + pago.referencia() + "). Motivo de la devolución: " + motivo + ". Hay que devolverlo a mano."));
             }
             return;
         }
@@ -122,7 +128,11 @@ public class ReembolsosTurnos {
         if (turno != null) {
             outbox.publicar(Topicos.PAGOS_REEMBOLSO_REALIZADO_V1, "pago", String.valueOf(pago.id()), 2,
                     new ReembolsoRealizadoData(reembolsoId, pago.id(), turno.id(), pago.monto(), motivo, turno.pacienteId(),
-                            turno.profesionalId(), turno.fecha(), turno.horaInicio(), true, pago.transactionId(), sobrante));
+                            turno.profesionalId(), turno.fecha(), turno.horaInicio(), true, pago.transactionId(), sobrante, insuficiente));
+        } else if (Boolean.TRUE.equals(insuficiente)) {
+            outbox.publicar(Topicos.PAGOS_REEMBOLSO_REALIZADO_V1, "pago", String.valueOf(pago.id()), 2,
+                    new ReembolsoRealizadoData(reembolsoId, pago.id(), null, pago.monto(), motivo, pago.pacienteId(),
+                            pago.profesionalId(), null, null, true, pago.transactionId(), sobrante, true));
         }
     }
 

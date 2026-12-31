@@ -1,6 +1,5 @@
 package com.tranqui.eventos.data;
 
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
@@ -19,12 +18,13 @@ import java.time.LocalDate;
  * cancelación y su mail ya lo dice, por eso no lo marca.
  *
  * <p>También opcionales: {@code mpPaymentId}, el pago devuelto (sin él, es el del turno), y {@code pagoSobrante}: se
- * devolvió un pago que no era el del turno, así que el turno no cambia.
+ * devolvió un pago que no era el del turno, así que el turno no cambia. {@code montoInsuficiente}: ese pago no cubría el
+ * precio. Sin {@code turnoId}, el pago era de un documento de la API de conceptos.
  */
 public record ReembolsoRealizadoData(
     @Positive Long reembolsoId,
     @Positive Long pagoId,
-    @NotNull @Positive Long turnoId,
+    @Positive Long turnoId,
     @PositiveOrZero BigDecimal monto,
     String motivo,
     @Positive Long pacienteId,
@@ -34,15 +34,16 @@ public record ReembolsoRealizadoData(
     String horaInicio,
     Boolean avisarPaciente,
     String mpPaymentId,
-    Boolean pagoSobrante
+    Boolean pagoSobrante,
+    Boolean montoInsuficiente
 ) {
     /** Sin el pago devuelto (los productores anteriores). */
     public ReembolsoRealizadoData(Long reembolsoId, Long pagoId, Long turnoId, BigDecimal monto, String motivo, Long pacienteId,
                                   Long profesionalId, LocalDate fecha, String horaInicio, Boolean avisarPaciente) {
-        this(reembolsoId, pagoId, turnoId, monto, motivo, pacienteId, profesionalId, fecha, horaInicio, avisarPaciente, null, null);
+        this(reembolsoId, pagoId, turnoId, monto, motivo, pacienteId, profesionalId, fecha, horaInicio, avisarPaciente, null, null, null);
     }
 
     public ReembolsoRealizadoData(Long reembolsoId, Long pagoId, Long turnoId, BigDecimal monto, String motivo) {
-        this(reembolsoId, pagoId, turnoId, monto, motivo, null, null, null, null, null, null, null);
+        this(reembolsoId, pagoId, turnoId, monto, motivo, null, null, null, null, null, null, null, null);
     }
 }
