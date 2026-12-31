@@ -82,7 +82,8 @@ management:
       percentiles:
         http.server.requests: 0.5, 0.95, 0.99
 
-# Eventos (libs/eventos): consume chat.eventos (copias de usuarios y turnos) y publica por su outbox.
+# Eventos (libs/eventos): consume chat.eventos (copias de usuarios y turnos). Hoy no publica ninguno;
+# la outbox queda para terminar de mandar lo que haya pendiente.
 eventos:
   consumo:
     servicio: chat

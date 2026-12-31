@@ -73,8 +73,12 @@ public interface MensajeRepository extends JpaRepository<Mensaje, Long> {
                                     @Param("horaActual") LocalTime horaActual, @Param("fechaLimite") LocalDate fechaLimite,
                                     @Param("horaLimite") LocalTime horaLimite);
 
-    /** Canales de un usuario con interlocutores de un rol dado, siempre con prioridad baja. */
-    @Query(value = "SELECT p.id AS id, p.nombre AS nombre, p.email AS email, "
+    /**
+     * Canales de un usuario con interlocutores de un rol dado, siempre con prioridad baja. El mail de un
+     * profesional es el de su cuenta: no se le muestra a los demás.
+     */
+    @Query(value = "SELECT p.id AS id, p.nombre AS nombre, "
+            + "CASE WHEN p.rol = 'PSIQUIATRA' THEN NULL ELSE p.email END AS email, "
             + "'PRIORIDAD_BAJA' AS prioridadClinica, "
             + "MAX(m.fecha_envio) AS ultimoMensaje, "
             + "CAST(COALESCE((SELECT COUNT(m2.id) FROM mensaje m2 WHERE m2.remitente_id = p.id "
