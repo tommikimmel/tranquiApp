@@ -149,7 +149,10 @@ public class Reservas {
             }
             fecha = dto.fecha();
             horaInicio = dto.hora();
-            horaFin = dto.hora().plusMinutes(45);
+            horaFin = dto.hora().plusMinutes(agenda.duracionTurnoMinutos() != null ? agenda.duracionTurnoMinutos() : 45);
+            if (!horaFin.isAfter(horaInicio)) {
+                throw new IllegalStateException("El turno terminaría a la medianoche o después. Elegí un horario más temprano.");
+            }
         }
 
         BigDecimal precio;

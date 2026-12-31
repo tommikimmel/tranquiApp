@@ -7,6 +7,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.lang.ref.Reference;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -92,7 +93,7 @@ class InboxYMantenimientoTest {
         when(jdbc.queryForObject(contains("count(*)"), eq(Long.class))).thenReturn(4L, null).thenThrow(new IllegalStateException("caída"));
         when(jdbc.queryForObject(contains("min(created_at)"), eq(Timestamp.class)))
                 .thenReturn(Timestamp.from(Instant.now().minusSeconds(120)), (Timestamp) null).thenThrow(new IllegalStateException("caída"));
-        new OutboxMantenimiento(jdbc, metricas);
+        OutboxMantenimiento mantenimiento = new OutboxMantenimiento(jdbc, metricas);
 
         assertThat(metricas.get("tranqui.outbox.pendientes").gauge().value()).isEqualTo(4);
         assertThat(metricas.get("tranqui.outbox.pendientes").gauge().value()).isZero();
@@ -100,6 +101,8 @@ class InboxYMantenimientoTest {
         assertThat(metricas.get("tranqui.outbox.antiguedad.segundos").gauge().value()).isGreaterThanOrEqualTo(119);
         assertThat(metricas.get("tranqui.outbox.antiguedad.segundos").gauge().value()).isZero();
         assertThat(metricas.get("tranqui.outbox.antiguedad.segundos").gauge().value()).isZero();
+        // El gauge guarda una referencia débil: sin esto, el recolector puede llevarse el objeto y la métrica da NaN.
+        Reference.reachabilityFence(mantenimiento);
 
         when(jdbc.update(contains("DELETE FROM outbox"))).thenReturn(3, 0);
         OutboxMantenimiento sinMetricas = new OutboxMantenimiento(jdbc, null);

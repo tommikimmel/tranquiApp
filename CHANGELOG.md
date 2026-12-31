@@ -6,6 +6,22 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.3.4] - 2026-12-31
+
+### Corregido
+
+- **Duración de los turnos:** las reservas se guardaban siempre con 45 minutos. Ahora usan la duración que configuró el profesional: con
+  30 minutos, un turno a las 9:00 ya no tapa el de las 9:30. Además, no se aceptan sobreturnos ni reprogramaciones que terminen a la
+  medianoche o después (ver `docs/specs/2026-12-30-turnos-duracion-configurada.md`).
+- **Turno de más a la medianoche:** el servicio de turnos ofrecía un turno que se pasaba del fin de la franja si terminaba a las 24 h
+  o después; por ejemplo, a las 23:00 en una franja hasta las 23:00 con turnos de 60 minutos (ver
+  `docs/specs/2026-12-30-turnos-turno-pasa-medianoche.md`).
+- **Test de las métricas de la outbox:** fallaba de vez en cuando en el CI porque el recolector de memoria podía llevarse el objeto
+  medido antes de leer la métrica. No cambia la app (ver `docs/specs/2026-12-30-test-metricas-outbox.md`).
+- **Eventos de Google Calendar con títulos muy largos:** un título de más de 500 caracteres cortaba la sincronización de toda la
+  agenda del profesional. Ahora se recorta y el resto se sincroniza. Hace falta un deploy (ver
+  `docs/specs/2026-12-30-titulo-evento-google.md`).
+
 ## [v2.3.3] - 2026-12-30
 
 ### Corregido

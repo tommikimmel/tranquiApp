@@ -9,6 +9,7 @@ import com.tranqui.calendario.datos.TurnosAgendados;
 import com.tranqui.calendario.google.GoogleCalendarApi;
 import com.tranqui.calendario.google.TokensGoogle;
 import com.tranqui.eventos.Topicos;
+import com.tranqui.eventos.data.HorarioBloqueadoData;
 import com.tranqui.eventos.outbox.OutboxPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -63,6 +65,35 @@ class SincronizacionTest {
 
         verify(externos).guardar(2L, "ext-1", "Dentista", inicio, inicio.plusHours(1), false, true, "confirmed");
         verify(outbox).publicar(eq(Topicos.CALENDARIO_HORARIO_BLOQUEADO_V1), eq("evento_externo"), eq("5"), eq(1), any());
+    }
+
+    @Test
+    void tituloLargo_seRecortaA500CaracteresSinPartirUnEmoji() {
+        String emoji = "\uD83D\uDE00";
+        String recortado = "a".repeat(499) + emoji;
+        LocalDateTime inicio = LocalDateTime.of(2026, 11, 3, 9, 0);
+
+        sincronizacion.aplicarCambio(2L, evento("ext-1", inicio, inicio.plusHours(1)).setSummary(recortado + emoji + "b"));
+
+        assertThat(recortado.codePointCount(0, recortado.length())).isEqualTo(500);
+        verificarTituloGuardadoYPublicado(recortado, inicio);
+    }
+
+    @Test
+    void tituloDe500CaracteresConEmojis_noCambia() {
+        String titulo = "\uD83D\uDE00".repeat(500);
+        LocalDateTime inicio = LocalDateTime.of(2026, 11, 3, 9, 0);
+
+        sincronizacion.aplicarCambio(2L, evento("ext-1", inicio, inicio.plusHours(1)).setSummary(titulo));
+
+        verificarTituloGuardadoYPublicado(titulo, inicio);
+    }
+
+    private void verificarTituloGuardadoYPublicado(String titulo, LocalDateTime inicio) {
+        verify(externos).guardar(2L, "ext-1", titulo, inicio, inicio.plusHours(1), false, false, "confirmed");
+        verify(outbox).publicar(eq(Topicos.CALENDARIO_HORARIO_BLOQUEADO_V1), eq("evento_externo"), eq("5"), eq(1),
+                eq(new HorarioBloqueadoData(2L, "ext-1", inicio.atZone(ZONA).toOffsetDateTime(),
+                        inicio.plusHours(1).atZone(ZONA).toOffsetDateTime(), titulo)));
     }
 
     @Test

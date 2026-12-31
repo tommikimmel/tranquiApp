@@ -363,7 +363,10 @@ public class TurnoService {
             }
             fechaFinal = dto.getFecha();
             horaInicioFinal = dto.getHora();
-            horaFinFinal = dto.getHora().plusMinutes(45);
+            horaFinFinal = dto.getHora().plusMinutes(medico.getDuracionTurnoMinutos() != null ? medico.getDuracionTurnoMinutos() : 45);
+            if (!horaFinFinal.isAfter(horaInicioFinal)) {
+                throw new IllegalStateException("El turno terminaría a la medianoche o después. Elegí un horario más temprano.");
+            }
         }
 
         String formattedTelefono = dto.getTelefonoPaciente();
@@ -1070,6 +1073,9 @@ public class TurnoService {
         int duracionTurnoMinutos = (medicoDelTurno != null && medicoDelTurno.getDuracionTurnoMinutos() != null)
                 ? medicoDelTurno.getDuracionTurnoMinutos() : 45;
         java.time.LocalTime nuevaHoraFin = nuevaHoraInicio.plusMinutes(duracionTurnoMinutos);
+        if (!nuevaHoraFin.isAfter(nuevaHoraInicio)) {
+            throw new IllegalStateException("El turno terminaría a la medianoche o después. Elegí un horario más temprano.");
+        }
 
         turno.setFecha(nuevaFecha);
         turno.setHoraInicio(nuevaHoraInicio);
