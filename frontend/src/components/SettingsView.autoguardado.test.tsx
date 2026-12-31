@@ -8,6 +8,7 @@ import type { SettingsTab } from '../utils/medicoProfile'
 vi.mock('../api/api', () => ({
   api: {
     getMySubscription: vi.fn().mockResolvedValue(null),
+    getHorasAdmin: vi.fn().mockResolvedValue({ horasSemana: null }),
     obtenerSuscripcionNovedades: vi.fn().mockResolvedValue({ recibir: true }),
     actualizarSuscripcionNovedades: vi.fn().mockResolvedValue(undefined),
   },

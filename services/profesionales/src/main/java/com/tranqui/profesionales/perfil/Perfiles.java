@@ -244,6 +244,17 @@ public class Perfiles {
         return dto(buscar(email));
     }
 
+    public BigDecimal horasAdmin(String email) {
+        return profesionales.horasAdmin(buscar(email).id());
+    }
+
+    public void guardarHorasAdmin(String email, BigDecimal horas) {
+        if (horas == null || horas.signum() < 0 || horas.compareTo(new BigDecimal("100")) > 0 || horas.stripTrailingZeros().scale() > 1) {
+            throw new IllegalArgumentException("Las horas por semana tienen que ser un número de 0 a 100, con un decimal como máximo.");
+        }
+        profesionales.guardarHorasAdmin(buscar(email).id(), horas);
+    }
+
     Profesional buscar(String email) {
         return profesionales.porEmail(email)
                 .orElseThrow(() -> new NoEncontradoException("Médico no encontrado con email: " + email));

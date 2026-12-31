@@ -72,6 +72,8 @@ class RuteoProfesionalesTest {
         va("GET", "/api/medicos/disponibilidad?modalidad=ONLINE", "profesionales");
         va("PUT", "/api/medicos/disponibilidad?modalidad=ONLINE", "profesionales");
         va("PUT", "/api/medicos/disponibilidad-config", "profesionales");
+        va("GET", "/api/medicos/horas-admin", "profesionales");
+        va("PUT", "/api/medicos/horas-admin", "profesionales");
     }
 
     @Test

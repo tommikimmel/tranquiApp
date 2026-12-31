@@ -152,6 +152,8 @@ const RUTAS: Array<[string, RegExp, Manejador]> = [
   ['PUT', /^\/medicos\/disponibilidad-config$/, (_m, b) => (estado.perfil = { ...estado.perfil, duracionTurnoMinutos: b.duracionTurnoMinutos, intervaloEntreTurnosMinutos: b.intervaloEntreTurnosMinutos })],
   ['GET', /^\/medicos\/disponibilidad$/, (_m, _b, q) => estado.disponibilidad[q.get('modalidad') || 'ONLINE'] ?? []],
   ['PUT', /^\/medicos\/disponibilidad$/, (_m, b, q) => (estado.disponibilidad[q.get('modalidad') || 'ONLINE'] = b as unknown as unknown[])],
+  ['GET', /^\/medicos\/horas-admin$/, () => ({ horasSemana: null })],
+  ['PUT', /^\/medicos\/horas-admin$/, (_m, b) => b],
   ['GET', /^\/medicos\/stats$/, (_m, _b, q) => (estado.nueva ? crearEstadisticasNuevas() : crearEstadisticas(q.get('periodo') || 'MENSUAL'))],
   ['GET', /^\/medicos\/turnos\/hoy$/, () => estado.turnos.filter(t => t.fecha === fechaLocal())],
   ['GET', /^\/medicos\/turnos$/, () => estado.turnos],

@@ -386,6 +386,25 @@ class ProfesionalesIntegracionTest {
                 "{\"duracionTurnoMinutos\":0}").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void horasAdmin_soloLasPropias_yConservaLosValoresAnteriores() {
+        alta(1L, "ana@mail.com", "ACTIVE", LocalDateTime.now().plusDays(1), true);
+        String t = token("ana@mail.com", "PSIQUIATRA");
+        String ruta = "/api/medicos/horas-admin";
+        assertThat(pedir(HttpMethod.GET, ruta, t, null).getBody()).isEqualTo("{\"horasSemana\":null}");
+        for (String horas : List.of("6.5", "6.5", "6.50", "8", "0")) {
+            assertThat(pedir(HttpMethod.PUT, ruta, t, "{\"horasSemana\":" + horas + "}").getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+        for (String horas : List.of("-1", "100.1", "2.25", "null", "\"x\"")) {
+            assertThat(pedir(HttpMethod.PUT, ruta, t, "{\"horasSemana\":" + horas + "}").getStatusCode()).as(horas).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        assertThat(pedir(HttpMethod.GET, ruta, t, null).getBody()).isEqualTo("{\"horasSemana\":0.0}");
+        assertThat(jdbc.queryForList("SELECT horas_semana::text FROM horas_admin ORDER BY id", String.class)).containsExactly("6.5", "8.0", "0.0");
+
+        assertThat(pedir(HttpMethod.GET, ruta, null, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(pedir(HttpMethod.PUT, ruta, token("p@mail.com", "PACIENTE"), "{\"horasSemana\":1}").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
     // ------------------------------------------------------------------ historia de la agenda
 
     private List<String> historia(long id) {

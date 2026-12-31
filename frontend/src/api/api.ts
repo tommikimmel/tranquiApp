@@ -273,6 +273,11 @@ export const api = {
   actualizarConfigAgenda: (data: { duracionTurnoMinutos: number; intervaloEntreTurnosMinutos: number }) =>
     apiFetch('/medicos/disponibilidad-config', { method: 'PUT', body: data as any }),
 
+  getHorasAdmin: (): Promise<{ horasSemana: number | null }> => apiFetch('/medicos/horas-admin'),
+
+  guardarHorasAdmin: (horasSemana: number): Promise<unknown> =>
+    apiFetch('/medicos/horas-admin', { method: 'PUT', body: { horasSemana } as unknown as BodyInit }),
+
   getMercadoPagoStatus: (): Promise<{ connected: boolean; mpUserId: string; mercadopagoEnabled: boolean }> =>
     apiFetch('/medicos/mercadopago/status'),
 

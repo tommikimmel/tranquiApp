@@ -54,6 +54,7 @@
 /api/medicos/google-calendar/disconnect medicos-google-calendar
 /api/medicos/google-calendar/eventos medicos-google-calendar
 /api/medicos/google-calendar/status medicos-google-calendar
+/api/medicos/horas-admin profesionales
 /api/medicos/google-calendar/webhook medicos-google-calendar
 /api/medicos/mercadopago/callback medicos-mercadopago
 /api/medicos/mercadopago/connect medicos-mercadopago

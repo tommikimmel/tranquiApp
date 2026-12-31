@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 
@@ -83,6 +84,25 @@ public class MedicoController {
             return prohibido();
         }
         return ResponseEntity.ok(disponibilidades.guardar(email, modalidad(modalidad), dtos));
+    }
+
+    public record HorasAdminDto(BigDecimal horasSemana) {}
+
+    /** Solo las propias: no salen en el perfil ni en el buscador. */
+    @GetMapping("/horas-admin")
+    public ResponseEntity<HorasAdminDto> horasAdmin(HttpServletRequest request) {
+        String email = profesional(request);
+        return email == null ? prohibido() : ResponseEntity.ok(new HorasAdminDto(perfiles.horasAdmin(email)));
+    }
+
+    @PutMapping("/horas-admin")
+    public ResponseEntity<HorasAdminDto> guardarHorasAdmin(HttpServletRequest request, @RequestBody HorasAdminDto dto) {
+        String email = profesional(request);
+        if (email == null) {
+            return prohibido();
+        }
+        perfiles.guardarHorasAdmin(email, dto.horasSemana());
+        return ResponseEntity.ok(dto);
     }
 
     /** El mail del profesional logueado, o null si el rol no es de profesional (el monolito respondía 403). */

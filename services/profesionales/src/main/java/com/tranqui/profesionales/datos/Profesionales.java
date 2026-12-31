@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Date;
 import java.sql.Timestamp;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -230,6 +231,19 @@ public class Profesionales {
                 + "WHERE id = ? RETURNING version", Integer.class, escribirPerfil(perfil), id);
         registrarAgenda(id, "PROFESIONAL");
         return version;
+    }
+
+    /** Las horas administrativas por semana que informó, o null si nunca las cargó. */
+    public BigDecimal horasAdmin(Long id) {
+        return jdbc.queryForList("SELECT horas_semana FROM horas_admin WHERE profesional_id = ? ORDER BY id DESC LIMIT 1", BigDecimal.class, id)
+                .stream().findFirst().orElse(null);
+    }
+
+    /** Conserva los valores anteriores. Repetir el último no agrega nada. */
+    @Transactional
+    public void guardarHorasAdmin(Long id, BigDecimal horas) {
+        jdbc.update("INSERT INTO horas_admin (profesional_id, horas_semana) SELECT ?, ? WHERE ? IS DISTINCT FROM "
+                + "(SELECT horas_semana FROM horas_admin WHERE profesional_id = ? ORDER BY id DESC LIMIT 1)", id, horas, horas, id);
     }
 
     @Transactional
