@@ -3,14 +3,19 @@ package com.tranqui.app.service;
 import com.tranqui.app.model.Disponibilidad;
 import com.tranqui.app.model.Turno;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -122,10 +127,36 @@ class AgendaServiceTest {
                 .diaSemana(LocalDate.now(ZONE_CBA).getDayOfWeek().getValue())
                 .build();
 
-        List<LocalTime> bloques = agendaService.calcularBloquesDisponibles(
-                List.of(disp), new ArrayList<>(), LocalDate.now(ZONE_CBA), 45, 15);
+        // Cerca de la medianoche esta franja (hora real) hacía que el cálculo no terminara nunca.
+        List<LocalTime> bloques = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> agendaService.calcularBloquesDisponibles(
+                List.of(disp), new ArrayList<>(), LocalDate.now(ZONE_CBA), 45, 15));
 
         assertTrue(bloques.isEmpty());
+    }
+
+    // --- Franjas que terminan cerca de la medianoche --------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource({
+            "21:00, 23:00, 60, 0, 21:00 22:00", // la última franja que deja cargar la agenda
+            "20:50, 23:50, 45, 15, 20:50 21:50 22:50",
+            "22:00, 23:59, 45, 0, 22:00 22:45",
+            "23:00, 23:50, 45, 30, 23:00", // el turno entra y el paso siguiente cruza la medianoche
+            "23:15, 23:50, 45, 15, ''", // terminaría justo a las 00:00, después del fin de la franja
+    })
+    void whenDisponibilidadEndsNearMidnight_thenStopsWithoutOfferingSlotsPastTheEnd(
+            LocalTime inicio, LocalTime fin, int duracion, int intervalo, String esperados) {
+        LocalDate fecha = LocalDate.of(2030, 1, 7);
+        Disponibilidad disp = Disponibilidad.builder()
+                .horaInicio(inicio)
+                .horaFin(fin)
+                .diaSemana(fecha.getDayOfWeek().getValue())
+                .build();
+
+        List<LocalTime> bloques = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> agendaService.calcularBloquesDisponibles(
+                List.of(disp), new ArrayList<>(), fecha, duracion, intervalo));
+
+        assertEquals(Arrays.stream(esperados.split(" ")).filter(h -> !h.isEmpty()).map(LocalTime::parse).toList(), bloques);
     }
 
     // --- Filtering by día de semana across multiple Disponibilidad rows -----------------------
