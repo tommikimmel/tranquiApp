@@ -33,6 +33,8 @@ public class Sincronizacion {
 
     private static final Logger log = LoggerFactory.getLogger(Sincronizacion.class);
     private static final ZoneId ZONA = ZoneId.of("America/Argentina/Buenos_Aires");
+    // Largo de evento_externo.titulo, en caracteres Unicode como los cuenta PostgreSQL.
+    private static final int MAX_TITULO = 500;
 
     private final CuentasGoogle cuentas;
     private final EventosExternos externos;
@@ -151,6 +153,9 @@ public class Sincronizacion {
         }
         boolean todoElDia = evento.getStart().getDate() != null && evento.getStart().getDateTime() == null;
         String titulo = evento.getSummary() != null ? evento.getSummary() : "(Sin título)";
+        if (titulo.codePointCount(0, titulo.length()) > MAX_TITULO) {
+            titulo = titulo.substring(0, titulo.offsetByCodePoints(0, MAX_TITULO));
+        }
         EventosExternos.Guardado guardado = externos.guardar(profesionalId, evento.getId(), titulo, inicio, fin, todoElDia,
                 "transparent".equals(evento.getTransparency()), evento.getStatus());
         outbox.publicar(Topicos.CALENDARIO_HORARIO_BLOQUEADO_V1, "evento_externo", String.valueOf(guardado.id()),

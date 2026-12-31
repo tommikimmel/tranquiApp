@@ -23,7 +23,7 @@ del plan de arquitectura de microservicios (`docs/arquitectura/microservicios.md
 | `tranqui-consul` | `consul` | Consul 1.19 (service discovery y catálogo de salud) | 128 MB | 0.5 |
 | `tranqui-redis` | `redis` | Redis 7 (almacenamiento de token bucket para rate limiting) | 64 MB | 0.5 |
 | `tranqui-victoriametrics` | `victoriametrics` | VictoriaMetrics single-node (retención 15d de métricas Prometheus, cachés al 30%) | 192 MB | 0.5 |
-| `tranqui-cadvisor` | `cadvisor` | cAdvisor v0.61.1 (métricas de uso de CPU/RAM por contenedor; Docker 29 necesita v0.54 o posterior) | 128 MB | 0.3 |
+| `tranqui-cadvisor` | `cadvisor` | cAdvisor v0.61.1 (mide solo CPU y RAM por contenedor, cada 10 s; Docker 29 necesita v0.54 o posterior) | 128 MB | 0.3 |
 | `tranqui-node-exporter` | `node-exporter` | Prometheus Node Exporter v1.8.2 (métricas del host VPS) | 32 MB | 0.2 |
 | `tranqui-notificaciones` | `notificaciones` | Servicio de notificaciones (Fase 1): mails y avisos en la app a partir de eventos, base propia `notificaciones` | 288 MB | 0.5 |
 | `tranqui-chat` | `chat` | Servicio de chat (Fase 2): mensajería en vivo por `/ws-tranqui` e historial, base propia `chat` | 288 MB | 0.5 |

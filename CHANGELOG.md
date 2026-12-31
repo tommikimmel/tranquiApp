@@ -6,11 +6,34 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.3.4] - 2026-12-31
+
 ### Corregido
 
+- **Duración de los turnos:** las reservas se guardaban siempre con 45 minutos. Ahora usan la duración que configuró el profesional: con
+  30 minutos, un turno a las 9:00 ya no tapa el de las 9:30. Además, no se aceptan sobreturnos ni reprogramaciones que terminen a la
+  medianoche o después (ver `docs/specs/2026-12-30-turnos-duracion-configurada.md`).
 - **Turno de más a la medianoche:** el servicio de turnos ofrecía un turno que se pasaba del fin de la franja si terminaba a las 24 h
   o después; por ejemplo, a las 23:00 en una franja hasta las 23:00 con turnos de 60 minutos (ver
   `docs/specs/2026-12-30-turnos-turno-pasa-medianoche.md`).
+- **Test de las métricas de la outbox:** fallaba de vez en cuando en el CI porque el recolector de memoria podía llevarse el objeto
+  medido antes de leer la métrica. No cambia la app (ver `docs/specs/2026-12-30-test-metricas-outbox.md`).
+- **Eventos de Google Calendar con títulos muy largos:** un título de más de 500 caracteres cortaba la sincronización de toda la
+  agenda del profesional. Ahora se recorta y el resto se sincroniza. Hace falta un deploy (ver
+  `docs/specs/2026-12-30-titulo-evento-google.md`).
+
+## [v2.3.3] - 2026-12-30
+
+### Corregido
+
+- **Horarios cerca de la medianoche:** si la franja de un profesional terminaba cerca de las 24 h, el cálculo de horarios libres no
+  terminaba nunca y podía agotar la memoria del servidor. Ahora termina y no ofrece turnos que se pasan del fin de la franja (ver
+  `docs/specs/2026-12-30-turnos-bucle-medianoche.md`).
+- **Reinicios de cAdvisor:** el medidor de cada parte se quedaba sin memoria y se reiniciaba (93 veces en menos de dos días).
+  Ahora mide solo procesador y memoria, que es lo que usa el panel. Hace falta un deploy (ver
+  `docs/specs/2026-12-30-cadvisor-solo-cpu-memoria.md`).
+- **Memoria por parte en el panel de observabilidad:** después de un deploy se sumaba la memoria del contenedor viejo a la del
+  nuevo. Ahora se muestra solo la actual (ver `docs/specs/2026-12-30-memoria-por-parte.md`).
 
 ## [v2.3.2] - 2026-12-30
 
@@ -22,8 +45,6 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ### Corregido
 
-- **Memoria por parte en el panel de observabilidad:** después de un deploy se sumaba la memoria del contenedor viejo a la del
-  nuevo. Ahora se muestra solo la actual (ver `docs/specs/2026-12-30-memoria-por-parte.md`).
 - **Contraseña de RabbitMQ:** cada reinicio la reemplazaba por la del entorno local y los servicios quedaban sin conexión a los
   eventos. Ahora sale siempre del `.env`. Hace falta un deploy, con las colas vacías (ver
   `docs/specs/2026-12-30-rabbitmq-credenciales.md`).
