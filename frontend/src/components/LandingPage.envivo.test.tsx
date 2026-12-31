@@ -174,3 +174,50 @@ it('el chat limita el largo, no envía vacíos y si el mensaje se rechaza muestr
   expect(screen.getByRole('alert')).toHaveTextContent('El mensaje no se pudo entregar.')
   expect(campo).toHaveValue('Hola')
 })
+
+it.each([
+  ['23:30', '2027-01-01T02:30:00Z', '2026-12-31', '2027-01-01'],
+  ['00:30', '2027-01-01T03:30:00Z', '2027-01-01', '2027-01-02'],
+])('a las %s de Argentina, "Hoy" y "Mañana" del buscador son el día local y el siguiente', async (_hora, ahora, hoy, manana) => {
+  vi.stubEnv('TZ', 'America/Argentina/Buenos_Aires')
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(ahora) })
+  try {
+    mock.getConteosDisponibilidad.mockClear()
+    abrir()
+    await screen.findByRole('heading', { name: 'Lic. Uno' })
+    for (const [boton, fecha] of [['Hoy', hoy], ['Mañana', manana]]) {
+      fireEvent.click(screen.getByRole('button', { name: 'Filtrar por disponibilidad en una fecha' }))
+      fireEvent.click(screen.getByRole('button', { name: boton }))
+      await waitFor(() => expect(mock.getConteosDisponibilidad).toHaveBeenLastCalledWith(['1'], fecha))
+    }
+    // El campo manual también acepta hoy y rechaza ayer.
+    fireEvent.click(screen.getByRole('button', { name: 'Filtrar por disponibilidad en una fecha' }))
+    const campo = screen.getByLabelText(/O elegí otra fecha/)
+    const ayer = hoy === '2026-12-31' ? '30/12/2026' : '31/12/2026'
+    fireEvent.change(campo, { target: { value: ayer } })
+    expect(screen.getByLabelText(/O elegí otra fecha/)).toBeInTheDocument()
+    fireEvent.change(campo, { target: { value: hoy.split('-').reverse().join('/') } })
+    await waitFor(() => expect(mock.getConteosDisponibilidad).toHaveBeenLastCalledWith(['1'], hoy))
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it.each([
+  ['23:30', '2027-01-01T02:30:00Z', '2026-12-31', '2027-01-01'],
+  ['00:30', '2027-01-01T03:30:00Z', '2027-01-01', '2027-01-02'],
+])('a las %s de Argentina, el botón de la videollamada sale en el turno de hoy y no en el de mañana', async (_hora, ahora, hoy, manana) => {
+  vi.stubEnv('TZ', 'America/Argentina/Buenos_Aires')
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(ahora) })
+  try {
+    mock.getMisTurnos.mockResolvedValue([
+      turno({ id: 5, fecha: hoy, meetLink: 'https://meet.test/hoy' }),
+      turno({ id: 6, fecha: manana, meetLink: 'https://meet.test/manana' }),
+    ])
+    const { container } = abrir()
+    await waitFor(() => expect(container.querySelector('a[href="https://meet.test/hoy"]')).not.toBeNull())
+    expect(container.querySelector('a[href="https://meet.test/manana"]')).toBeNull()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})

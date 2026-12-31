@@ -708,6 +708,31 @@ describe('CheckoutFlow', () => {
       expect(ordenGuardar).toBeLessThan(ordenReservar)
     })
 
+    it.each([
+      ['23:30', '2027-01-01T02:30:00Z', '2026-12-31', '2027-01-01'],
+      ['00:30', '2027-01-01T03:30:00Z', '2027-01-01', '2027-01-02'],
+    ])('a las %s de Argentina, "hoy" es el día local en el nacimiento y en la reserva de un documento', async (_hora, ahora, hoy) => {
+      vi.stubEnv('TZ', 'America/Argentina/Buenos_Aires')
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(ahora) })
+      try {
+        ;vi.mocked(api.getMiCuenta).mockResolvedValue({ ...CUENTA_COMPLETA, fechaNacimiento: null })
+        ;vi.mocked(api.actualizarMiCuenta).mockImplementation(async (c: Record<string, unknown>) => c)
+        ;vi.mocked(api.reservarTurno).mockResolvedValueOnce({ turnoId: 91, precio: 0 })
+        const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+        const { container } = await abrirInforme(user)
+        const nacimiento = await screen.findByLabelText('Fecha de nacimiento *')
+        expect(nacimiento).toHaveAttribute('max', hoy)
+        await user.type(nacimiento, '1990-05-04')
+        await user.type(screen.getByPlaceholderText('Ej: María Gómez'), 'Ana Gómez')
+        await user.click(container.querySelector('#acceptedTerms') as HTMLInputElement)
+        await user.click(getPayButton())
+        await waitFor(() => expect(api.reservarTurno).toHaveBeenCalledWith(expect.objectContaining({ fecha: hoy })))
+      } finally {
+        vi.useRealTimers()
+        vi.unstubAllEnvs()
+      }
+    })
+
     it('si no se pueden guardar los datos, no reserva y muestra el error', async () => {
       ;vi.mocked(api.getMiCuenta).mockResolvedValue({ ...CUENTA_COMPLETA, numeroDocumento: null })
       ;vi.mocked(api.actualizarMiCuenta).mockRejectedValueOnce(new Error('Ese documento ya está registrado.'))
