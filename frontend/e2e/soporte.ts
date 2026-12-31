@@ -127,10 +127,18 @@ export async function codigoDelMail(email: string): Promise<string> {
   }
 }
 
+/** AAAA-MM-DD en Argentina dentro de {@code dias} días, sin depender de la zona de la máquina que corre la suite. */
+export function fechaArgentina(dias = 0) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(Date.now() + dias * 86400000).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day}`
+}
+
 /** El primer horario libre del profesional desde dentro de {@code dias} días. */
 export async function primerHorario(api: APIRequestContext, medicoId: number, modalidad = 'ONLINE', dias = 2) {
   for (let d = dias; d < dias + 21; d++) {
-    const f = new Date(Date.now() + d * 86400000).toISOString().slice(0, 10)
+    const f = fechaArgentina(d)
     const h = await json(await api.get(`/api/medicos/${medicoId}/turnos-disponibles?fecha=${f}&modalidad=${modalidad}`), 'horarios')
     const lista = (Array.isArray(h) ? h : h.horarios ?? []).map((x: Json) => (typeof x === 'string' ? x : x.hora ?? x.horaInicio))
     if (lista.length) return { fecha: f, hora: String(lista[0]).slice(0, 5) }

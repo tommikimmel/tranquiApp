@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { API, CUENTAS, auth, codigoDelMail, json, medicoPorNombre, sesion, type Json } from './soporte'
+import { API, CUENTAS, auth, codigoDelMail, fechaArgentina, json, medicoPorNombre, sesion, type Json } from './soporte'
 import { request } from '@playwright/test'
 
 // Recorridos que la interfaz todavía no expone (historia clínica y recetas están "en construcción") o que
@@ -73,7 +73,7 @@ test('historia clínica: la profesional anota un seguimiento y el paciente lo ve
   const paciente = atendidos.find((p) => p.email === CUENTAS.pacienteConHistoria) ?? atendidos[0]
   const notas = `E2E ${Date.now()}`
   await json(await lucia.post(`/api/pacientes/${paciente.id}/seguimientos`, {
-    data: { fecha: new Date().toISOString().slice(0, 10), estadoAnimo: 'BIEN', sintomas: 'ninguno', notas }
+    data: { fecha: fechaArgentina(), estadoAnimo: 'BIEN', sintomas: 'ninguno', notas }
   }), 'seguimiento')
   const lista = await json(await lucia.get(`/api/pacientes/${paciente.id}/seguimientos`), 'seguimientos')
   expect(JSON.stringify(lista)).toContain(notas)
