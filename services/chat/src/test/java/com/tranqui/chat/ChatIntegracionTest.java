@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tranqui.chat.copias.Copias;
 import com.tranqui.chat.interno.CargaInicial;
 import com.tranqui.chat.interno.ClienteInterno;
+import com.tranqui.chat.mensaje.MensajeService;
 import com.tranqui.eventos.EventEnvelope;
 import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.RabbitMQConstantes;
@@ -106,6 +107,7 @@ class ChatIntegracionTest {
     @Autowired TestRestTemplate http;
     @Autowired RabbitTemplate rabbit;
     @Autowired CargaInicial carga;
+    @Autowired MensajeService mensajes;
     @LocalServerPort int puerto;
 
     private final ObjectMapper mapper = EventObjectMapperFactory.create();
@@ -408,6 +410,29 @@ class ChatIntegracionTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(get("/api/chat/historial/2", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(get("/api/chat/canales", token("admin@mail.com", "ADMIN")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void noLeidos_cuentanSoloLosParesPermitidos() throws Exception {
+        copias.guardarParticipante(5L, "dr@mail.com", "Dr. Gil", "Gil", "PSIQUIATRA");
+        copias.guardarParticipante(7L, "deleted-7@tranquiapp.local", "Usuario eliminado", null, "PACIENTE");
+        insertarMensaje(3, 1, "de otro paciente", false);
+        for (long remitente : new long[] {2, 5, 7, 99}) {
+            insertarMensaje(remitente, 2, "no permitido", false);
+        }
+        String paciente = token("pac@mail.com", "PACIENTE");
+        String profesional = token("dra@mail.com", "PSIQUIATRA");
+        assertThat(get("/api/chat/tiene-no-leidos", paciente).getBody()).isEqualTo("false");
+        assertThat(get("/api/chat/tiene-no-leidos", profesional).getBody()).isEqualTo("false");
+        assertThat(mensajes.resumen(2L).noLeidosPorPaciente()).isEmpty();
+
+        insertarMensaje(2, 1, "de la doctora", false);
+        insertarMensaje(1, 2, "de Ana", false);
+        insertarMensaje(4, 2, "de Vico", false);
+        assertThat(get("/api/chat/tiene-no-leidos", paciente).getBody()).isEqualTo("true");
+        assertThat(get("/api/chat/tiene-no-leidos", profesional).getBody()).isEqualTo("true");
+        assertThat(mensajes.resumen(2L).noLeidosPorPaciente()).isEqualTo(Map.of(1L, 1, 4L, 1));
+        assertThat(mensajesGuardados()).isEqualTo(8);
     }
 
     // ------------------------------------------------------------------ interno y carga inicial

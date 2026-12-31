@@ -42,11 +42,22 @@ public interface MensajeRepository extends JpaRepository<Mensaje, Long> {
             + "AND m.destinatarioId = :destinatarioId AND m.leido = false")
     int marcarLeidos(@Param("remitenteId") Long remitenteId, @Param("destinatarioId") Long destinatarioId);
 
-    @Query("SELECT COUNT(m) > 0 FROM Mensaje m WHERE m.destinatarioId = :destinatarioId AND m.leido = false")
+    /**
+     * Mensajes sin leer que el destinatario puede abrir: la misma regla que {@link MensajeService#puedenHablar}.
+     * Los demás siguen guardados, pero no cuentan: nunca se podrían marcar como leídos.
+     */
+    String NO_LEIDOS = "FROM mensaje m JOIN participante r ON r.id = m.remitente_id "
+            + "JOIN participante d ON d.id = m.destinatario_id "
+            + "WHERE m.destinatario_id = :destinatarioId AND m.leido = false "
+            + "AND r.email <> 'deleted-' || r.id || '@tranquiapp.local' "
+            + "AND ((d.rol = 'PSIQUIATRA' AND r.rol IN ('PACIENTE', 'VISITADOR')) "
+            + "OR (r.rol = 'PSIQUIATRA' AND d.rol IN ('PACIENTE', 'VISITADOR')))";
+
+    @Query(value = "SELECT EXISTS (SELECT 1 " + NO_LEIDOS + ")", nativeQuery = true)
     boolean tieneNoLeidos(@Param("destinatarioId") Long destinatarioId);
 
-    @Query("SELECT m.remitenteId AS remitenteId, CAST(COUNT(m) AS int) AS cantidad FROM Mensaje m "
-            + "WHERE m.destinatarioId = :destinatarioId AND m.leido = false GROUP BY m.remitenteId")
+    @Query(value = "SELECT m.remitente_id AS remitenteId, CAST(COUNT(*) AS INTEGER) AS cantidad " + NO_LEIDOS
+            + " GROUP BY m.remitente_id", nativeQuery = true)
     List<NoLeidosPorRemitente> noLeidosPorRemitente(@Param("destinatarioId") Long destinatarioId);
 
     @Query(value = "SELECT DISTINCT p.id FROM participante p WHERE p.rol = 'PACIENTE' AND EXISTS ("
