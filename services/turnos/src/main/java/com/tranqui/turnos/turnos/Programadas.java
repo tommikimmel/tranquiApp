@@ -12,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
@@ -53,7 +54,7 @@ public class Programadas {
                     .ifPresent(t -> {
                         t.estado = Turno.CANCELADO;
                         t.canceladoPor = "SISTEMA";
-                        turnos.guardar(t);
+                        turnos.guardar(t, "SISTEMA", "PAGO_VENCIDO");
                         publicador.expirado(t);
                         publicador.actualizado(t);
                     }));
@@ -80,6 +81,7 @@ public class Programadas {
                 tx.executeWithoutResult(estado -> turnos.porIdParaActualizar(candidato.id).ifPresent(t -> {
                     t.tokenConfirmacionAsistencia = UUID.randomUUID().toString();
                     t.confirmacionAsistenciaEmailEnviado = true;
+                    t.recordatorioEnviadoEn = OffsetDateTime.now();
                     turnos.guardar(t);
                     String modalidad = "ONLINE".equals(t.modalidad) ? "Online (videollamada)"
                             : "PRESENCIAL".equals(t.modalidad) ? "Presencial" : null;

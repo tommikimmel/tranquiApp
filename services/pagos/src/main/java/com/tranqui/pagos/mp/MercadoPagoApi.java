@@ -1,6 +1,7 @@
 package com.tranqui.pagos.mp;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 
 /**
  * Lo que el servicio le pide a Mercado Pago. Detrás de una interfaz para probar la lógica sin Mercado Pago;
@@ -9,8 +10,11 @@ import java.math.BigDecimal;
  */
 public interface MercadoPagoApi {
 
-    /** Un pago de Mercado Pago: su id, estado ({@code approved}, {@code rejected}...), referencia y monto. */
-    record PagoMp(Long id, String estado, String referencia, BigDecimal monto) {}
+    /** Un pago de Mercado Pago: su id, estado ({@code approved}, {@code rejected}...), referencia, monto y cómo se cobró. */
+    record PagoMp(Long id, String estado, String referencia, BigDecimal monto, Medio medio) {}
+
+    /** Cómo se cobró: tipo ({@code credit_card}...), detalle ({@code visa}...), lo que recibió el profesional y cuándo. */
+    record Medio(String tipo, String detalle, BigDecimal neto, OffsetDateTime aprobadoEn) {}
 
     /** Respuesta del OAuth (código o renovación). */
     record TokensOAuth(String accessToken, String refreshToken, long expiraEnSegundos, String userId) {}

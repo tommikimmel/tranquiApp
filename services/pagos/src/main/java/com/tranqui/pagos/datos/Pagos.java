@@ -1,5 +1,6 @@
 package com.tranqui.pagos.datos;
 
+import com.tranqui.pagos.mp.MercadoPagoApi;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -74,6 +75,18 @@ public class Pagos {
                         + "AND monto >= COALESCE((SELECT c.monto FROM cobro c WHERE c.referencia = pago.referencia), 0)", Long.class,
                 referencia, APROBADO, REEMBOLSADO);
         return n != null && n > 0;
+    }
+
+    /** Completa cómo se cobró. Los textos se recortan: un valor nuevo de Mercado Pago no puede impedir registrar el pago. */
+    public void guardarMedio(Long id, MercadoPagoApi.Medio m) {
+        jdbc.update("UPDATE pago SET medio_pago = left(?, 30), medio_pago_detalle = left(?, 50), monto_neto = ?, aprobado_en = ? WHERE id = ?",
+                m.tipo(), m.detalle(), m.neto(), m.aprobadoEn(), id);
+    }
+
+    /** Los pagos cobrados sin medio de los profesionales que siguen vinculados (ver CompletarMedioPago). */
+    public List<Pago> sinMedio() {
+        return jdbc.query("SELECT p.* FROM pago p JOIN cuenta_mp c ON c.profesional_id = p.profesional_id "
+                + "WHERE p.medio_pago IS NULL AND p.estado IN (?, ?) AND p.transaction_id ~ '^[0-9]{1,18}$' ORDER BY p.id", FILA, APROBADO, REEMBOLSADO);
     }
 
     public void cambiarEstado(Long id, String estado) {

@@ -5,7 +5,7 @@ import '../styles/privacy.css'
 const CONTACT_EMAIL = 'soporte@tranquisalud.com'
 const RESPONSABLE_NOMBRE = 'Enso Tomás García Criscuolo'
 const RESPONSABLE_CUIT = '20-47473505-3'
-const LAST_UPDATED = '6 de octubre de 2026'
+const LAST_UPDATED = '31 de diciembre de 2026'
 
 const SECTIONS: { id: string; title: string }[] = [
   { id: 'responsable', title: '1. Responsable del tratamiento' },
@@ -151,10 +151,18 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
                 notas de seguimiento e historia clínica.
               </li>
               <li>
+                <strong>Datos de tus turnos:</strong> profesional, fecha, horario, modalidad, servicio y
+                asistencia, y el historial de cambios de cada turno (reserva, confirmación, cancelación,
+                reprogramación y asistencia), con el momento, el motivo y si lo hizo el paciente, el
+                profesional o el sistema.
+              </li>
+              <li>
                 <strong>Datos de pago:</strong> no almacenamos números de tarjeta. Los pagos se procesan a
-                través de Mercado Pago mediante Mercado Pago Split; guardamos únicamente las credenciales
-                de conexión (encriptadas) que cada profesional vincula a su propia cuenta de Mercado Pago
-                para cobrar sus turnos directamente. Sobre estos pagos puede aplicar la comisión de
+                través de Mercado Pago mediante Mercado Pago Split. De cada pago guardamos su identificador,
+                el monto, el importe neto que recibe el profesional, el medio (por ejemplo, tarjeta de crédito
+                y su marca, o dinero en cuenta), la fecha y hora, y el estado. También guardamos las
+                credenciales de conexión (encriptadas) que cada profesional vincula a su propia cuenta de
+                Mercado Pago para cobrar sus turnos directamente. Sobre estos pagos puede aplicar la comisión de
                 procesamiento propia de Mercado Pago; Tranqui Salud no cobra ninguna comisión adicional
                 sobre las consultas.
               </li>

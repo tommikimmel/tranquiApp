@@ -53,6 +53,7 @@ import { formatDateDDMMYYYY, getNotificationVisual, getDoctorSlug } from './util
 import { estaEnDemo } from './demo/modoDemo'
 import { DEMO_ACTIVA } from './constants/features'
 import EntrarDemo from './demo/EntrarDemo'
+import AvisoPolitica from './components/AvisoPolitica'
 
 // Mirrors the backend's SubscriptionAccessFilter check (status ACTIVE + currentPeriodEnd still
 // in the future) — the single source of truth for whether the dashboard should render or the
@@ -1246,6 +1247,7 @@ export default function App() {
         />
         <Route path="*" element={<NotFoundView currentUser={currentUser} />} />
       </Routes>
+      {currentUser && !currentUser.requiereAceptarTerminos && !estaEnDemo() && location.pathname !== '/privacidad' && <AvisoPolitica />}
       {pestanaBloqueada && <PestanaBloqueada />}
       {currentUser && currentUser.mustChangePassword ? (
         <SetNewPasswordModal

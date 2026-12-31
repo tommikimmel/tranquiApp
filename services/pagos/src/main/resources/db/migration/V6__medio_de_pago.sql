@@ -1,0 +1,6 @@
+-- Con qué se pagó, cuánto recibió el profesional y cuándo se aprobó, según Mercado Pago. NULL en los pagos simulados y en
+-- los anteriores (esos se completan con PAGOS_COMPLETAR_MEDIO=true).
+ALTER TABLE pago ADD COLUMN medio_pago          VARCHAR(30);    -- payment_type_id: credit_card, debit_card, account_money...
+ALTER TABLE pago ADD COLUMN medio_pago_detalle  VARCHAR(50);    -- payment_method_id: visa, master...
+ALTER TABLE pago ADD COLUMN monto_neto          NUMERIC(12,2);  -- net_received_amount
+ALTER TABLE pago ADD COLUMN aprobado_en         TIMESTAMPTZ;    -- date_approved

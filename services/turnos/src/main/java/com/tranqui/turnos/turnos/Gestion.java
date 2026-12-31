@@ -84,6 +84,10 @@ public class Gestion {
 
     @Transactional
     public void cancelar(Long turnoId, String emailQuienCancela) {
+        cancelar(turnoId, emailQuienCancela, "CANCELACION");
+    }
+
+    private void cancelar(Long turnoId, String emailQuienCancela, String motivo) {
         Turno t = buscar(turnoId);
         exigirDuenio(t, emailQuienCancela, false);
         String emailMedico = personas.porId(t.medicoId).map(Personas.Persona::email).orElse(null);
@@ -102,7 +106,7 @@ public class Gestion {
         }
         t.estado = Turno.CANCELADO;
         t.canceladoPor = canceladoPor;
-        turnos.guardar(t);
+        turnos.guardar(t, canceladoPor, motivo);
         publicador.cancelado(t, canceladoPor, "Cancelado por usuario", resultado);
         publicador.actualizado(t);
     }
@@ -118,8 +122,8 @@ public class Gestion {
             return;
         }
         t.estado = Turno.CANCELADO;
-        t.canceladoPor = "SISTEMA";
-        turnos.guardar(t);
+        t.canceladoPor = "SISTEMA"; // un pago tardío todavía lo revive; en la historia figura el paciente
+        turnos.guardar(t, "PACIENTE", "PAGO_ABANDONADO");
         publicador.actualizado(t);
     }
 
@@ -131,11 +135,17 @@ public class Gestion {
         if (valor == null || !ASISTENCIAS.contains(valor)) {
             throw new IllegalArgumentException("Estado de asistencia inválido: " + asistencia);
         }
-        if ("AUSENTE".equals(valor) && LocalDateTime.now(reloj.withZone(Horarios.ZONA)).isBefore(LocalDateTime.of(t.fecha, t.horaInicio))) {
-            throw new IllegalArgumentException("No podés marcar ausente a un paciente si el turno todavía no empezó.");
+        if (!"ESPERANDO".equals(valor) && (!t.ocupaAgenda || !Turno.CONFIRMADO.equals(t.estado))) {
+            throw new IllegalStateException("Solo se puede marcar la asistencia de un turno confirmado.");
+        }
+        if (("AUSENTE".equals(valor) || "COMPLETADA".equals(valor))
+                && LocalDateTime.now(reloj.withZone(Horarios.ZONA)).isBefore(LocalDateTime.of(t.fecha, t.horaInicio))) {
+            throw new IllegalArgumentException("AUSENTE".equals(valor)
+                    ? "No podés marcar ausente a un paciente si el turno todavía no empezó."
+                    : "No podés marcar un turno como terminado si todavía no empezó.");
         }
         t.asistencia = valor;
-        turnos.guardar(t);
+        turnos.guardar(t, "PROFESIONAL", "ASISTENCIA");
         publicador.actualizado(t);
     }
 
@@ -236,9 +246,10 @@ public class Gestion {
         // La fecha nueva invalida el recordatorio y la confirmación de la fecha vieja: se vuelve a mandar.
         t.confirmacionAsistenciaEmailEnviado = false;
         t.asistenciaConfirmadaPaciente = false;
+        t.recordatorioEnviadoEn = null;
         t.tokenConfirmacionAsistencia = null;
         t.asistencia = "ESPERANDO";
-        turnos.guardar(t);
+        turnos.guardar(t, "PROFESIONAL", "REPROGRAMACION");
         publicador.reprogramado(t, fechaAnterior, horaAnterior, "ONLINE".equals(t.modalidad) ? null : direccion(t));
         publicador.actualizado(t);
     }
@@ -273,7 +284,7 @@ public class Gestion {
         if (Turno.CANCELADO.equals(t.estado)) {
             return;
         }
-        cancelar(turnoId, personas.porId(t.pacienteId).map(Personas.Persona::email).orElse(null));
+        cancelar(turnoId, personas.porId(t.pacienteId).map(Personas.Persona::email).orElse(null), "CANCELACION_MAIL");
     }
 
     /** Los enlaces del recordatorio, para notificaciones (el token no viaja en el evento). */

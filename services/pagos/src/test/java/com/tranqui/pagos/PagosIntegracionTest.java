@@ -53,6 +53,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.OffsetDateTime;
 import java.util.Date;
 import java.util.HexFormat;
 import java.util.List;
@@ -128,6 +129,7 @@ class PagosIntegracionTest {
     @Autowired RabbitTemplate rabbit;
     @Autowired ReembolsosTurnos reembolsos;
     @Autowired Aprobaciones aprobaciones;
+    @Autowired com.tranqui.pagos.mp.CompletarMedioPago completarMedio;
     @Autowired org.springframework.transaction.support.TransactionTemplate tx;
     @LocalServerPort int puerto;
 
@@ -250,7 +252,8 @@ class PagosIntegracionTest {
         publicar(Topicos.TURNOS_TURNO_RESERVADO_V1, "82", reserva(82L, 2L));
         esperar(() -> contar("SELECT count(*) FROM cobro WHERE referencia = '82' AND estado = 'LISTO'") == 1);
         when(mercadoPago.obtenerPago("APP_USR-lucia", 5001L))
-                .thenReturn(new MercadoPagoApi.PagoMp(5001L, "approved", "82", new BigDecimal("60000")));
+                .thenReturn(new MercadoPagoApi.PagoMp(5001L, "approved", "82", new BigDecimal("60000"),
+                        new MercadoPagoApi.Medio("credit_card", "visa", new BigDecimal("56400.50"), OffsetDateTime.parse("2026-12-30T10:00:00-03:00"))));
 
         String cuerpo = "{\"type\":\"payment\",\"data\":{\"id\":\"5001\"},\"user_id\":\"777\"}";
         assertThat(webhook(cuerpo, "5001", true).getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -260,6 +263,8 @@ class PagosIntegracionTest {
                 .getStatusCode()).isEqualTo(HttpStatus.OK);
 
         assertThat(contar("SELECT count(*) FROM pago WHERE turno_id = 82")).isEqualTo(1);
+        assertThat(contar("SELECT count(*) FROM pago WHERE turno_id = 82 AND medio_pago = 'credit_card' AND medio_pago_detalle = 'visa' "
+                + "AND monto_neto = 56400.50 AND aprobado_en = '2026-12-30T13:00:00Z'")).isEqualTo(1);
         assertThat(contar("SELECT count(*) FROM outbox WHERE topic = ?", Topicos.PAGOS_PAGO_APROBADO_V1)).isEqualTo(1);
         JsonNode aprobado = evento(Topicos.PAGOS_PAGO_APROBADO_V1);
         assertThat(aprobado.get("turnoId").asLong()).isEqualTo(82L);
@@ -267,6 +272,29 @@ class PagosIntegracionTest {
         assertThat(contar("SELECT count(*) FROM cobro WHERE referencia = '82' AND estado = 'PAGADO'")).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT string_agg(payload::text, '') FROM outbox", String.class))
                 .doesNotContain("APP_USR").doesNotContainIgnoringCase("token");
+    }
+
+    @Test
+    void medioDeLosPagosAnteriores_seCompletaUnaVezSinCambiarNadaMas() throws Exception {
+        aprobaciones.aplicar("96", "8001", "approved", new BigDecimal("60000"), null);
+        aprobaciones.aplicar("97", "8002", "approved", new BigDecimal("60000"), null);
+        aprobaciones.aplicar("98", "8003", "rejected", new BigDecimal("60000"), null);
+        jdbc.update("UPDATE pago SET profesional_id = 2");
+        long avisos = contar("SELECT count(*) FROM outbox");
+        when(mercadoPago.obtenerPago("APP_USR-lucia", 8001L)).thenThrow(new IllegalStateException("caído"))
+                .thenReturn(new MercadoPagoApi.PagoMp(8001L, "refunded", "96", BigDecimal.ONE, new MercadoPagoApi.Medio("x".repeat(40), null, null, null)));
+        when(mercadoPago.obtenerPago("APP_USR-lucia", 8002L)).thenReturn(new MercadoPagoApi.PagoMp(8002L, "approved", "97", BigDecimal.ONE,
+                new MercadoPagoApi.Medio("account_money", "account_money", BigDecimal.TEN, null)));
+
+        for (int i = 0; i < 3; i++) { // la primera falla con uno y sigue; la segunda lo completa; la tercera no tiene nada que hacer
+            completarMedio.completar();
+        }
+
+        assertThat(jdbc.queryForList("SELECT medio_pago FROM pago ORDER BY id", String.class))
+                .containsExactly("x".repeat(30), "account_money", null);
+        assertThat(contar("SELECT count(*) FROM pago WHERE monto = 60000 AND estado = 'APROBADO'")).isEqualTo(2);
+        assertThat(contar("SELECT count(*) FROM outbox")).isEqualTo(avisos);
+        verify(mercadoPago, times(3)).obtenerPago(anyString(), anyLong());
     }
 
     @Test
@@ -425,7 +453,7 @@ class PagosIntegracionTest {
         assertThat(contar("SELECT count(*) FROM reembolso")).isZero();
         doThrow(new IllegalStateException("ya devuelto")).when(mercadoPago).reembolsar(anyString(), eq(7201L));
         when(mercadoPago.obtenerPago("APP_USR-lucia", 7201L))
-                .thenReturn(new MercadoPagoApi.PagoMp(7201L, "refunded", "92", new BigDecimal("60000")));
+                .thenReturn(new MercadoPagoApi.PagoMp(7201L, "refunded", "92", new BigDecimal("60000"), null));
 
         reembolsos.alSobrar(sobrante(92, 7201));
 
@@ -446,9 +474,9 @@ class PagosIntegracionTest {
         jdbc.update("INSERT INTO cobro (referencia, solicitud_id, profesional_id, paciente_id, monto, tipo_concepto, estado) "
                 + "VALUES ('doc-5', 5, 2, 1, 60000, 'CERTIFICADO', 'LISTO')");
 
-        aLaVez(List.of(() -> aprobaciones.aplicar("doc-5", "7401", "approved", new BigDecimal("60000")),
-                () -> aprobaciones.aplicar("doc-5", "7402", "approved", new BigDecimal("60000")),
-                () -> aprobaciones.aplicar("doc-5", "7401", "approved", new BigDecimal("60000"))));
+        aLaVez(List.of(() -> aprobaciones.aplicar("doc-5", "7401", "approved", new BigDecimal("60000"), null),
+                () -> aprobaciones.aplicar("doc-5", "7402", "approved", new BigDecimal("60000"), null),
+                () -> aprobaciones.aplicar("doc-5", "7401", "approved", new BigDecimal("60000"), null)));
 
         verify(mercadoPago, times(1)).reembolsar(eq("APP_USR-lucia"), anyLong());
         assertThat(contar("SELECT count(*) FROM pago WHERE referencia = 'doc-5' AND estado = 'APROBADO'")).isEqualTo(1);
@@ -464,8 +492,8 @@ class PagosIntegracionTest {
     @Test
     void pagoMenorDeUnTurno_seDevuelveUnaVezYElCobroSigueAbierto() throws Exception {
         cobro("95", 95L, null);
-        aprobaciones.aplicar("95", "7501", "approved", new BigDecimal("1"));
-        aprobaciones.aplicar("95", "7501", "approved", new BigDecimal("1"));
+        aprobaciones.aplicar("95", "7501", "approved", new BigDecimal("1"), null);
+        aprobaciones.aplicar("95", "7501", "approved", new BigDecimal("1"), null);
         assertThat(contar("SELECT count(*) FROM outbox WHERE topic = ?", Topicos.PAGOS_PAGO_APROBADO_V1)).isEqualTo(1);
         assertThat(evento(Topicos.PAGOS_PAGO_APROBADO_V1).get("monto").decimalValue()).isEqualByComparingTo("1");
         assertThat(pedir(HttpMethod.GET, "/api/payments/checkout/95", null).getBody())
@@ -479,7 +507,7 @@ class PagosIntegracionTest {
 
         // "Verificar" encuentra el pago correcto que vino después.
         when(mercadoPago.buscarPorReferencia("APP_USR-lucia", "95"))
-                .thenReturn(new MercadoPagoApi.PagoMp(7502L, "approved", "95", new BigDecimal("60000")));
+                .thenReturn(new MercadoPagoApi.PagoMp(7502L, "approved", "95", new BigDecimal("60000"), null));
         assertThat(pedir(HttpMethod.POST, "/api/payments/verificar?externalReference=95", null).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(evento(Topicos.PAGOS_PAGO_APROBADO_V1).get("mpPaymentId").asText()).isEqualTo("7502");
         assertThat(contar("SELECT count(*) FROM cobro WHERE referencia = '95' AND estado = 'PAGADO'")).isEqualTo(1);
@@ -488,7 +516,7 @@ class PagosIntegracionTest {
     @Test
     void pagoMenorDeUnDocumento_seDevuelveUnaVezYDespuesElCorrectoLoAprueba() throws Exception {
         cobro("doc-6", null, 6L);
-        Runnable menor = () -> aprobaciones.aplicar("doc-6", "7601", "approved", new BigDecimal("59999.99"));
+        Runnable menor = () -> aprobaciones.aplicar("doc-6", "7601", "approved", new BigDecimal("59999.99"), null);
         aLaVez(List.of(menor, menor, menor));
 
         verify(mercadoPago, times(1)).reembolsar("APP_USR-lucia", 7601L);
@@ -500,7 +528,7 @@ class PagosIntegracionTest {
         assertThat(aviso.get("montoInsuficiente").asBoolean()).isTrue();
         assertThat(contar("SELECT count(*) FROM cobro WHERE referencia = 'doc-6' AND estado = 'LISTO'")).isEqualTo(1);
 
-        aprobaciones.aplicar("doc-6", "7602", "approved", new BigDecimal("60000"));
+        aprobaciones.aplicar("doc-6", "7602", "approved", new BigDecimal("60000"), null);
         assertThat(evento(Topicos.PAGOS_CONCEPTO_APROBADO_V1).get("solicitudId").asLong()).isEqualTo(6L);
         verify(mercadoPago, never()).reembolsar(anyString(), eq(7602L));
     }
@@ -509,10 +537,10 @@ class PagosIntegracionTest {
     void pagoMenorDeUnDocumentoQueNoSePudoDevolver_avisaYNoFrenaElPagoCorrecto() throws Exception {
         cobro("doc-7", null, 7L);
         doThrow(new IllegalStateException("saldo insuficiente")).when(mercadoPago).reembolsar(anyString(), eq(7701L));
-        aprobaciones.aplicar("doc-7", "7701", "approved", BigDecimal.ONE);
+        aprobaciones.aplicar("doc-7", "7701", "approved", BigDecimal.ONE, null);
         assertThat(evento(Topicos.PAGOS_ALERTA_ADMIN_V1).get("mensaje").asText()).contains("7701", "no cubría el precio");
 
-        aprobaciones.aplicar("doc-7", "7702", "approved", new BigDecimal("60000"));
+        aprobaciones.aplicar("doc-7", "7702", "approved", new BigDecimal("60000"), null);
         assertThat(contar("SELECT count(*) FROM outbox WHERE topic = ?", Topicos.PAGOS_CONCEPTO_APROBADO_V1)).isEqualTo(1);
         verify(mercadoPago, never()).reembolsar(anyString(), eq(7702L));
     }
