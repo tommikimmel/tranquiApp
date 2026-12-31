@@ -7,6 +7,7 @@ import com.tranqui.eventos.data.PagoRechazadoData;
 import com.tranqui.eventos.outbox.OutboxPublisher;
 import com.tranqui.pagos.datos.Cobros;
 import com.tranqui.pagos.datos.Pagos;
+import com.tranqui.pagos.mp.MercadoPagoApi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -42,9 +43,10 @@ public class Aprobaciones {
     /**
      * @param estadoMp el {@code status} de Mercado Pago: {@code approved}, {@code rejected} y {@code cancelled}
      *                 se registran; los demás (pendiente, en proceso) todavía no.
+     * @param medio    cómo se cobró; null en los pagos simulados.
      */
     @Transactional
-    public void aplicar(String referencia, String transactionId, String estadoMp, BigDecimal montoMp) {
+    public void aplicar(String referencia, String transactionId, String estadoMp, BigDecimal montoMp, MercadoPagoApi.Medio medio) {
         boolean aprobado = "approved".equals(estadoMp);
         boolean rechazado = "rejected".equals(estadoMp) || "cancelled".equals(estadoMp);
         if (referencia == null || transactionId == null || (!aprobado && !rechazado)) {
@@ -73,6 +75,9 @@ public class Aprobaciones {
         if (pagoId.isEmpty()) {
             log.info("Pago {} de {} ya estaba registrado; se ignora el aviso repetido.", transactionId, referencia);
             return;
+        }
+        if (medio != null) {
+            pagos.guardarMedio(pagoId.get(), medio);
         }
         if (rechazado) {
             outbox.publicar(Topicos.PAGOS_PAGO_RECHAZADO_V1, "pago", String.valueOf(pagoId.get()), 1,

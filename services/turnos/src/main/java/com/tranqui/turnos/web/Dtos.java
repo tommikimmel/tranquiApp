@@ -14,7 +14,7 @@ public final class Dtos {
 
     public record ReservaTurnoDto(Long medicoId, LocalDate fecha, LocalTime hora, String tipo, String modalidad, String servicioId,
                                   String obraSocial, String idFinanciador, String metadataAfiliado, String nombrePaciente,
-                                  String emailPaciente, String telefonoPaciente) {}
+                                  String emailPaciente, String telefonoPaciente, String sesionWeb) {}
 
     public record TurnoResponseDto(Long turnoId, String estado, String attendanceStatus, LocalDate fecha, LocalTime horaInicio,
                                    BigDecimal precio, String checkoutUrl, Boolean checkoutPendiente, String tokenReserva,

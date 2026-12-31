@@ -1,11 +1,14 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { EMBUDO_WEB } from '../constants/features'
+import { decidirMedicion, decisionMedicion } from '../utils/embudo'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 import '../styles/privacy.css'
 
 const CONTACT_EMAIL = 'soporte@tranquisalud.com'
 const RESPONSABLE_NOMBRE = 'Enso Tomás García Criscuolo'
 const RESPONSABLE_CUIT = '20-47473505-3'
-const LAST_UPDATED = '6 de octubre de 2026'
+const LAST_UPDATED = '31 de diciembre de 2026'
 
 const SECTIONS: { id: string; title: string }[] = [
   { id: 'responsable', title: '1. Responsable del tratamiento' },
@@ -33,6 +36,21 @@ function Section({ id, title, children }: { id: string; title: string; children:
       <h2>{title}</h2>
       {children}
     </section>
+  )
+}
+
+/** Para cambiar la decisión sobre la medición, que se pide una sola vez por navegador. */
+function DecisionMedicion() {
+  const [decision, setDecision] = useState(decisionMedicion)
+  const cambiar = () => {
+    decidirMedicion(decision !== 'si')
+    setDecision(decisionMedicion())
+  }
+  return (
+    <p>
+      En este navegador, la medición está <strong>{decision === 'si' ? 'aceptada' : decision === 'no' ? 'rechazada' : 'sin decidir, y no medimos nada'}</strong>.{' '}
+      <button type="button" className="btn btn--secondary btn--sm" onClick={cambiar}>{decision === 'si' ? 'Dejar de medir' : 'Aceptar la medición'}</button>
+    </p>
   )
 }
 
@@ -151,10 +169,18 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
                 notas de seguimiento e historia clínica.
               </li>
               <li>
+                <strong>Datos de tus turnos:</strong> profesional, fecha, horario, modalidad, servicio y
+                asistencia, y el historial de cambios de cada turno (reserva, confirmación, cancelación,
+                reprogramación y asistencia), con el momento, el motivo y si lo hizo el paciente, el
+                profesional o el sistema.
+              </li>
+              <li>
                 <strong>Datos de pago:</strong> no almacenamos números de tarjeta. Los pagos se procesan a
-                través de Mercado Pago mediante Mercado Pago Split; guardamos únicamente las credenciales
-                de conexión (encriptadas) que cada profesional vincula a su propia cuenta de Mercado Pago
-                para cobrar sus turnos directamente. Sobre estos pagos puede aplicar la comisión de
+                través de Mercado Pago mediante Mercado Pago Split. De cada pago guardamos su identificador,
+                el monto, el importe neto que recibe el profesional, el medio (por ejemplo, tarjeta de crédito
+                y su marca, o dinero en cuenta), la fecha y hora, y el estado. También guardamos las
+                credenciales de conexión (encriptadas) que cada profesional vincula a su propia cuenta de
+                Mercado Pago para cobrar sus turnos directamente. Sobre estos pagos puede aplicar la comisión de
                 procesamiento propia de Mercado Pago; Tranqui Salud no cobra ninguna comisión adicional
                 sobre las consultas.
               </li>
@@ -165,6 +191,15 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
                 <strong>Datos técnicos:</strong> la cookie de sesión estrictamente necesaria para mantener
                 tu inicio de sesión (ver sección 14).
               </li>
+              {EMBUDO_WEB && (
+                <li>
+                  <strong>Uso del sitio (solo si lo aceptás):</strong> que visitaste el sitio, qué perfiles profesionales
+                  viste y si tocaste reservar, con la fecha, el tipo de dispositivo (celular o computadora), por dónde llegaste
+                  (por ejemplo, Google o Instagram) y el nombre de la campaña, si venías de una. Los une un código al azar que se
+                  borra al cerrar la pestaña. No guardamos tu dirección IP, tu navegador ni la dirección completa de la página.
+                  Si además nos das el permiso para estadísticas, unimos ese recorrido con el turno que reservaste y su pago.
+                </li>
+              )}
             </ul>
           </Section>
 
@@ -188,6 +223,13 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
               tratamiento de estos datos sensibles, con la única finalidad de brindar el servicio de salud
               mental contratado.
             </p>
+            {EMBUDO_WEB && (
+              <p>
+                La única excepción es el permiso para estadísticas, que es aparte y opcional: si lo aceptás, usamos los datos de tus
+                turnos y pagos (fechas, asistencia, montos y cómo llegaste al sitio) para estadísticas y para mejorar el servicio.
+                Nunca incluye la historia clínica, los diagnósticos, la medicación ni los mensajes con tu profesional.
+              </p>
+            )}
           </Section>
 
           <Section id="finalidades" title="5. Para qué usamos tus datos">
@@ -201,6 +243,12 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
               <li>Sincronizar turnos con tu Google Calendar, si sos profesional y activás esa función.</li>
               <li>Prevenir fraude, abuso y uso indebido de la Plataforma, y cumplir obligaciones legales (por ejemplo, las que exige la normativa de historia clínica).</li>
               <li>Mejorar la Plataforma en base a su uso agregado y no identificado individualmente.</li>
+              {EMBUDO_WEB && (
+                <li>
+                  Si lo aceptás, saber cuántas visitas terminan en una reserva y en qué paso se abandona, y analizar los turnos y
+                  pagos para mejorar el servicio. No tomamos decisiones automáticas sobre vos con estos datos.
+                </li>
+              )}
             </ul>
             <p>No usamos tus datos para publicidad dirigida ni los cedemos con fines comerciales a terceros ajenos a la prestación del servicio.</p>
           </Section>
@@ -213,6 +261,14 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
               a la prestación de servicios de salud en Argentina (entre otras, la Ley 26.529 de Derechos
               del Paciente y su normativa sobre historia clínica).
             </p>
+            {EMBUDO_WEB && (
+              <p>
+                <strong>Permisos opcionales:</strong> medir el uso del sitio y usar tus turnos y pagos para estadísticas necesitan, cada
+                uno, tu consentimiento aparte. No condicionan ningún servicio: sin ellos podés reservar, pagar y atenderte igual. El
+                primero se cambia en la sección 14; el segundo, en Mi Cuenta o en Configuración. De cada decisión sobre el segundo
+                guardamos la fecha y el texto que te mostramos.
+              </p>
+            )}
             <p>
               <strong>Distinción de roles sobre los datos de salud:</strong> respecto de los datos clínicos
               que un profesional carga sobre sus pacientes (diagnósticos, medicación, notas de evolución,
@@ -350,6 +406,12 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
               de conservación establecidos por la normativa sanitaria argentina (Ley 26.529 y
               modificatorias), que pueden exceder la baja de tu cuenta.
             </p>
+            {EMBUDO_WEB && (
+              <p>
+                Los datos de uso del sitio se borran a los 13 meses. Si retirás el permiso para estadísticas o eliminás tu cuenta,
+                borramos antes los que estén unidos a tus turnos.
+              </p>
+            )}
           </Section>
 
           <Section id="seguridad" title="11. Medidas de seguridad">
@@ -415,11 +477,20 @@ export default function PrivacyPolicyPage({ currentUser }: { currentUser?: any }
           <Section id="cookies" title="14. Cookies y tecnologías similares">
             <p>
               Usamos una única cookie estrictamente necesaria (<code>HttpOnly</code>) para mantener tu
-              sesión iniciada de forma segura. No usamos cookies de publicidad, seguimiento entre sitios ni
-              analítica de comportamiento. El Sitio carga tipografías desde Google Fonts, lo que implica
+              sesión iniciada de forma segura. No usamos cookies de publicidad{EMBUDO_WEB ? ' ni seguimiento entre sitios' : ', seguimiento entre sitios ni analítica de comportamiento'}. El Sitio carga tipografías desde Google Fonts, lo que implica
               una solicitud técnica a servidores de Google (con tu dirección IP) para mostrar el diseño de
               la página.
             </p>
+            {EMBUDO_WEB && (
+              <>
+                <p>
+                  Si aceptás la medición del sitio, guardamos en tu navegador esa decisión y, hasta que cierres la pestaña, un código
+                  al azar que une los pasos de la visita (sección 3). No es una cookie, no te sigue en otros sitios y no lo compartimos
+                  con terceros. Si no la aceptás, no se crea ni se envía nada.
+                </p>
+                <DecisionMedicion />
+              </>
+            )}
           </Section>
 
           <Section id="cambios" title="15. Cambios a esta política">

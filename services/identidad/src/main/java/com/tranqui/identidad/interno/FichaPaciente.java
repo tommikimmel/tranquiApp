@@ -3,6 +3,7 @@ package com.tranqui.identidad.interno;
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.UsuarioActualizadoData;
 import com.tranqui.eventos.outbox.OutboxPublisher;
+import com.tranqui.identidad.datos.Consentimientos;
 import com.tranqui.identidad.datos.Usuario;
 import com.tranqui.identidad.datos.Usuarios;
 import com.tranqui.identidad.web.NoEncontradoException;
@@ -37,10 +38,12 @@ public class FichaPaciente {
 
     private final Usuarios usuarios;
     private final OutboxPublisher outboxPublisher;
+    private final Consentimientos consentimientos;
 
-    public FichaPaciente(Usuarios usuarios, OutboxPublisher outboxPublisher) {
+    public FichaPaciente(Usuarios usuarios, OutboxPublisher outboxPublisher, Consentimientos consentimientos) {
         this.usuarios = usuarios;
         this.outboxPublisher = outboxPublisher;
+        this.consentimientos = consentimientos;
     }
 
     public void validar(Ficha dto) {
@@ -163,6 +166,6 @@ public class FichaPaciente {
                 String.valueOf(u.id()),
                 u.aggregateVersion(),
                 new UsuarioActualizadoData(u.id(), u.email(), u.nombre(), u.apellido(), u.telefono(), u.rol(),
-                        u.isNotificacionesEmailHabilitadas()));
+                        u.isNotificacionesEmailHabilitadas(), consentimientos.aceptado(u.id())));
     }
 }

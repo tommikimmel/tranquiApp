@@ -13,6 +13,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +30,7 @@ public class Turnos {
             + "estado, asistencia, precio, metadata_afiliado, servicio_id, ocupa_agenda, id_financiador, telemedicina_url, "
             + "google_event_id, checkout_url, documento_enviado, es_receta, fecha_creacion, confirmacion_asistencia_email_enviado, "
             + "asistencia_confirmada_paciente, token_confirmacion_asistencia, token_reserva, pago_transaction_id, pago_estado, "
-            + "pago_monto, pago_fecha, cancelado_por";
+            + "pago_monto, pago_fecha, cancelado_por, canal_reserva, recordatorio_enviado_en";
 
     private final JdbcTemplate jdbc;
     private final RowMapper<Turno> mapeo = (rs, i) -> {
@@ -63,6 +66,8 @@ public class Turnos {
         t.pagoMonto = rs.getBigDecimal("pago_monto");
         t.pagoFecha = rs.getObject("pago_fecha", LocalDateTime.class);
         t.canceladoPor = rs.getString("cancelado_por");
+        t.canalReserva = rs.getString("canal_reserva");
+        t.recordatorioEnviadoEn = rs.getObject("recordatorio_enviado_en", OffsetDateTime.class);
         return t;
     };
 
@@ -91,12 +96,15 @@ public class Turnos {
         }
     }
 
-    /** Un turno nuevo, con el próximo id de la secuencia y la versión 1. */
+    /** Un turno nuevo, con el próximo id de la secuencia y la versión 1. Deja el alta en la historia. */
     @Transactional
     public Turno crear(Turno t) {
         t.id = jdbc.queryForObject("SELECT nextval('turno_id_seq')", Long.class);
         t.version = 1;
         insertar(t);
+        jdbc.update("INSERT INTO turno_historial (turno_id, estado_nuevo, asistencia_nueva, inicio_nuevo, actor, motivo) "
+                        + "VALUES (?, ?, ?, ?, ?, 'RESERVA')", t.id, t.estado, t.asistencia, inicio(t),
+                "PROFESIONAL".equals(t.canalReserva) ? "PROFESIONAL" : "PACIENTE");
         return t;
     }
 
@@ -113,32 +121,64 @@ public class Turnos {
     }
 
     private void insertar(Turno t) {
-        jdbc.update("INSERT INTO turno (" + COLUMNAS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        jdbc.update("INSERT INTO turno (" + COLUMNAS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 t.id, t.version, t.pacienteId, t.medicoId, Date.valueOf(t.fecha), Time.valueOf(t.horaInicio), Time.valueOf(t.horaFin),
                 t.tipo, t.modalidad, t.estado, t.asistencia, t.precio, t.metadataAfiliado, t.servicioId, t.ocupaAgenda,
                 t.idFinanciador, t.telemedicinaUrl, t.googleEventId, t.checkoutUrl, t.documentoEnviado, t.esReceta,
                 Timestamp.valueOf(t.fechaCreacion), t.confirmacionAsistenciaEmailEnviado, t.asistenciaConfirmadaPaciente,
                 t.tokenConfirmacionAsistencia, t.tokenReserva, t.pagoTransactionId, t.pagoEstado, t.pagoMonto,
-                t.pagoFecha != null ? Timestamp.valueOf(t.pagoFecha) : null, t.canceladoPor);
+                t.pagoFecha != null ? Timestamp.valueOf(t.pagoFecha) : null, t.canceladoPor, t.canalReserva, t.recordatorioEnviadoEn);
+    }
+
+    private static Timestamp inicio(Turno t) {
+        return Timestamp.valueOf(LocalDateTime.of(t.fecha, t.horaInicio.truncatedTo(ChronoUnit.SECONDS))); // hora_inicio guarda segundos
+    }
+
+    /**
+     * Guarda un cambio de estado, asistencia u horario y lo deja en la historia, todo o nada. Si ninguno de los tres
+     * cambió, no agrega una fila.
+     *
+     * @param actor PACIENTE, PROFESIONAL o SISTEMA
+     */
+    @Transactional
+    public Turno guardar(Turno t, String actor, String motivo) {
+        jdbc.update("INSERT INTO turno_historial (turno_id, estado_anterior, estado_nuevo, asistencia_anterior, asistencia_nueva, "
+                        + "inicio_anterior, inicio_nuevo, actor, motivo) SELECT id, estado, ?, asistencia, ?, fecha + hora_inicio, ?, ?, ? "
+                        + "FROM turno WHERE id = ? AND (estado <> ? OR asistencia <> ? OR fecha + hora_inicio <> ?)",
+                t.estado, t.asistencia, inicio(t), actor, motivo, t.id, t.estado, t.asistencia, inicio(t));
+        actualizar(t, "");
+        return t;
+    }
+
+    /**
+     * Guarda lo que no cambia el estado, la asistencia ni el horario. Si alguno cambió falla: va con
+     * {@link #guardar(Turno, String, String)}, para que no falte en la historia.
+     */
+    @Transactional
+    public Turno guardar(Turno t) {
+        if (actualizar(t, " AND estado = ? AND asistencia = ? AND fecha + hora_inicio = ?", t.estado, t.asistencia, inicio(t)) == 0) {
+            throw new IllegalStateException("El turno " + t.id + " cambió de estado, asistencia u horario sin registrarlo en la historia");
+        }
+        return t;
     }
 
     /** Guarda todos los campos y sube la versión (la de los eventos que se publiquen después). */
-    @Transactional
-    public Turno guardar(Turno t) {
+    private int actualizar(Turno t, String condicion, Object... valores) {
         t.version = t.version + 1;
-        jdbc.update("UPDATE turno SET version = ?, paciente_id = ?, medico_id = ?, fecha = ?, hora_inicio = ?, hora_fin = ?, tipo = ?, "
-                        + "modalidad = ?, estado = ?, asistencia = ?, precio = ?, metadata_afiliado = ?, servicio_id = ?, ocupa_agenda = ?, "
-                        + "id_financiador = ?, telemedicina_url = ?, google_event_id = ?, checkout_url = ?, documento_enviado = ?, "
-                        + "es_receta = ?, confirmacion_asistencia_email_enviado = ?, asistencia_confirmada_paciente = ?, "
-                        + "token_confirmacion_asistencia = ?, token_reserva = ?, pago_transaction_id = ?, pago_estado = ?, "
-                        + "pago_monto = ?, pago_fecha = ?, cancelado_por = ?, actualizado_en = now() WHERE id = ?",
-                t.version, t.pacienteId, t.medicoId, Date.valueOf(t.fecha), Time.valueOf(t.horaInicio), Time.valueOf(t.horaFin),
+        List<Object> parametros = new ArrayList<>(Arrays.asList(t.version, t.pacienteId, t.medicoId, Date.valueOf(t.fecha), Time.valueOf(t.horaInicio), Time.valueOf(t.horaFin),
                 t.tipo, t.modalidad, t.estado, t.asistencia, t.precio, t.metadataAfiliado, t.servicioId, t.ocupaAgenda,
                 t.idFinanciador, t.telemedicinaUrl, t.googleEventId, t.checkoutUrl, t.documentoEnviado, t.esReceta,
                 t.confirmacionAsistenciaEmailEnviado, t.asistenciaConfirmadaPaciente, t.tokenConfirmacionAsistencia,
                 t.tokenReserva, t.pagoTransactionId, t.pagoEstado, t.pagoMonto,
-                t.pagoFecha != null ? Timestamp.valueOf(t.pagoFecha) : null, t.canceladoPor, t.id);
-        return t;
+                t.pagoFecha != null ? Timestamp.valueOf(t.pagoFecha) : null, t.canceladoPor, t.recordatorioEnviadoEn, t.id));
+        parametros.addAll(Arrays.asList(valores));
+        return jdbc.update("UPDATE turno SET version = ?, paciente_id = ?, medico_id = ?, fecha = ?, hora_inicio = ?, hora_fin = ?, tipo = ?, "
+                        + "modalidad = ?, estado = ?, asistencia = ?, precio = ?, metadata_afiliado = ?, servicio_id = ?, ocupa_agenda = ?, "
+                        + "id_financiador = ?, telemedicina_url = ?, google_event_id = ?, checkout_url = ?, documento_enviado = ?, "
+                        + "es_receta = ?, confirmacion_asistencia_email_enviado = ?, asistencia_confirmada_paciente = ?, "
+                        + "token_confirmacion_asistencia = ?, token_reserva = ?, pago_transaction_id = ?, pago_estado = ?, "
+                        + "pago_monto = ?, pago_fecha = ?, cancelado_por = ?, recordatorio_enviado_en = ?, actualizado_en = now() WHERE id = ?" + condicion,
+                parametros.toArray());
     }
 
     /** {@code findByMedicoIdAndFechaAndEstadoNot(medico, fecha, CANCELADO)}. */

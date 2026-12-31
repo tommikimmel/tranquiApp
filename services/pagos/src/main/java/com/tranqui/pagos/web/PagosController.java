@@ -107,7 +107,7 @@ public class PagosController {
                 return ResponseEntity.status(HttpStatus.CONFLICT).body("El pago no corresponde a este turno.");
             }
             if ("approved".equals(pago.estado())) {
-                aprobaciones.aplicar(externalReference, String.valueOf(pago.id()), pago.estado(), pago.monto());
+                aprobaciones.aplicar(externalReference, String.valueOf(pago.id()), pago.estado(), pago.monto(), pago.medio());
             }
             return ResponseEntity.ok().build();
         } catch (Exception e) {

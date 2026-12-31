@@ -139,7 +139,12 @@ export const api = {
     nombrePaciente: string
     emailPaciente: string
     telefonoPaciente: string
+    sesionWeb?: string
   }) => apiFetch('/turnos/reservar', { method: 'POST', body: data as any }),
+
+  // Embudo web (ver utils/embudo.ts). keepalive: el clic en "Iniciar sesión" cambia de página.
+  registrarEventoWeb: (data: { sesion: string; evento: string; profesionalId?: number; fuente: string; campania?: string; dispositivo: string }) =>
+    apiFetch('/eventos-web', { method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'application/json' }, keepalive: true }),
 
   // Fase 4: con el servicio de pagos la reserva responde sin link (checkoutPendiente) y el link del
   // checkout se pide aparte hasta que esté LISTO (o ERROR si no se pudo crear).
@@ -204,6 +209,12 @@ export const api = {
       body: JSON.stringify({ recibir }),
       headers: { 'Content-Type': 'application/json' },
     }),
+
+  // Permiso para usar turnos y pagos en estadísticas; null: todavía no decidió.
+  obtenerPermisoAnalisis: (): Promise<{ acepta: boolean | null }> => apiFetch('/auth/mi-cuenta/analisis'),
+  decidirPermisoAnalisis: (acepta: boolean): Promise<{ acepta: boolean }> =>
+    apiFetch('/auth/mi-cuenta/analisis', { method: 'PUT', body: JSON.stringify({ acepta }), headers: { 'Content-Type': 'application/json' } }),
+
   cambiarPassword: (data: { currentPassword?: string; newPassword: string }) =>
     apiFetch('/auth/mi-cuenta/password', { method: 'POST', body: data as any }),
   eliminarCuenta: (data?: { password?: string }) =>

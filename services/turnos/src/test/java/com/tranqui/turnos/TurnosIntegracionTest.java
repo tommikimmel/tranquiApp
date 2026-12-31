@@ -39,6 +39,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -75,6 +76,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -91,6 +93,7 @@ import static org.mockito.Mockito.when;
         "management.server.port=0",
         "turnos.carga-inicial.habilitada=false",
         "turnos.resincronizacion-profesionales-minutos=600",
+        "turnos.embudo-web.habilitado=true",
         "app.public-url=https://tranqui.test",
         "jwt.secret=" + TurnosIntegracionTest.CLAVE_JWT,
         "tranqui.jwt.service-secret=" + TurnosIntegracionTest.CLAVE_SERVICIO,
@@ -123,6 +126,7 @@ class TurnosIntegracionTest {
     @Autowired Profesionales profesionales;
     @Autowired Cobros cobros;
     @Autowired Programadas programadas;
+    @Autowired com.tranqui.turnos.datos.EmbudoWeb embudo;
     @Autowired CargaInicial cargaInicial;
     @Autowired com.tranqui.turnos.interno.Copias copias;
     @Autowired JdbcTemplate jdbc;
@@ -138,7 +142,7 @@ class TurnosIntegracionTest {
             var info = admin.getQueueInfo(RabbitMQConstantes.colaEventos("turnos"));
             return info != null && info.getConsumerCount() > 0;
         });
-        for (String tabla : List.of("turno", "persona", "profesional", "disponibilidad", "tarifa", "outbox", "eventos_procesados",
+        for (String tabla : List.of("evento_web", "turno_historial", "turno", "persona", "profesional", "disponibilidad", "tarifa", "outbox", "eventos_procesados",
                 "versiones_aplicadas")) {
             jdbc.update("DELETE FROM " + tabla);
         }
@@ -631,7 +635,7 @@ class TurnosIntegracionTest {
     }
 
     private void pagar(Turno t, String mpPaymentId) {
-        cobros.pagoAprobado(new PagoAprobadoData(1L, t.id, mpPaymentId, new BigDecimal("60000"), "mercadopago"));
+        cobros.pagoAprobado(new PagoAprobadoData(1L, t.id, mpPaymentId, t.precio, "mercadopago"));
     }
 
     private Callable<ResponseEntity<String>> pago(Turno t, String mpPaymentId) {
@@ -758,6 +762,7 @@ class TurnosIntegracionTest {
         LocalDate fecha = LocalDate.now().plusDays(5);
         personas.guardar(persona(31L, "PACIENTE", "Otra", "otra@mail.com"));
         for (int i = 0; i < 10; i++) {
+            jdbc.update("DELETE FROM turno_historial");
             jdbc.update("DELETE FROM turno");
             Turno t = turnoGuardado(50, Turno.CANCELADO, fecha, LocalTime.of(9, 0), null, LocalDateTime.now().minusMinutes(20));
             jdbc.update("UPDATE turno SET cancelado_por = 'SISTEMA', paciente_id = 31 WHERE id = 50");
@@ -909,6 +914,217 @@ class TurnosIntegracionTest {
                 + recordado.tokenConfirmacionAsistencia, null, null);
         assertThat(pagina.getBody()).contains("¡Asistencia confirmada!");
         assertThat(contar(Topicos.TURNOS_ASISTENCIA_CONFIRMADA_V1)).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------ embudo web
+
+    private static final String SESION = "11111111-2222-4333-8444-555555555555";
+
+    private HttpStatus eventoWeb(String evento, Object profesional, String fuente, String campania, String dispositivo) {
+        return (HttpStatus) pedir(HttpMethod.POST, "/api/eventos-web", null, "{\"sesion\":\"" + SESION + "\",\"evento\":\"" + evento
+                + "\",\"profesionalId\":" + profesional + ",\"fuente\":\"" + fuente + "\",\"campania\":" + campania
+                + ",\"dispositivo\":\"" + dispositivo + "\"}").getStatusCode();
+    }
+
+    private Turno reservarConSesion(LocalDate fecha, String sesion) throws Exception {
+        String cuerpo = reserva(fecha, "09:00").replace("}", ",\"sesionWeb\":\"" + sesion + "\"}");
+        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), cuerpo);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        return turnos.porId(mapper.readTree(r.getBody()).get("turnoId").asLong()).orElseThrow();
+    }
+
+    private List<String> eventosWeb() {
+        return jdbc.queryForList("SELECT evento FROM evento_web WHERE sesion_id = CAST(? AS uuid) ORDER BY id", String.class, SESION);
+    }
+
+    private long vinculados() {
+        return jdbc.queryForObject("SELECT count(*) FROM turno WHERE sesion_web IS NOT NULL", Long.class);
+    }
+
+    @Test
+    void embudo_recorridoCompleto_unaVezCadaEvento_yAlRetirarElPermisoSeBorra() throws Exception {
+        embudo.permiso(PACIENTE, true);
+        for (int i = 0; i < 2; i++) {
+            assertThat(eventoWeb("visita", null, "instagram", "\"promo_1\"", "celular")).isEqualTo(HttpStatus.NO_CONTENT);
+            assertThat(eventoWeb("perfil_visto", MEDICO, "instagram", null, "celular")).isEqualTo(HttpStatus.NO_CONTENT);
+            assertThat(eventoWeb("clic_reservar", MEDICO, "instagram", null, "celular")).isEqualTo(HttpStatus.NO_CONTENT);
+        }
+        // Un profesional que no existe no se guarda.
+        assertThat(eventoWeb("perfil_visto", 999, "directo", null, "celular")).isEqualTo(HttpStatus.NO_CONTENT);
+        Turno t = reservarConSesion(LocalDate.now().plusDays(5), SESION);
+        pagar(t, "mp-1");
+        pagar(t, "mp-1");
+        pagar(t, "mp-2");
+
+        assertThat(eventosWeb()).containsExactly("visita", "perfil_visto", "clic_reservar", "turno_reservado", "pago_realizado");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM evento_web WHERE turno_id = ? AND profesional_id = ?", Long.class, t.id, MEDICO))
+                .isEqualTo(2);
+
+        assertThat(embudo.permiso(PACIENTE, false)).isTrue();
+        assertThat(eventosWeb()).isEmpty();
+        assertThat(vinculados()).isZero();
+        assertThat(turnos.porId(t.id).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+        assertThat(embudo.permiso(9999L, true)).isFalse();
+    }
+
+    @Test
+    void embudo_sinPermisoOConSesionInvalida_reservaYPagaSinDejarNada() throws Exception {
+        Turno t = reservarConSesion(LocalDate.now().plusDays(5), SESION);
+        pagar(t, "mp-1");
+        assertThat(turnos.porId(t.id).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+        jdbc.update("DELETE FROM turno_historial");
+        jdbc.update("DELETE FROM turno");
+        embudo.permiso(PACIENTE, true);
+        reservarConSesion(LocalDate.now().plusDays(6), "no-es-un-uuid");
+        assertThat(eventosWeb()).isEmpty();
+        assertThat(vinculados()).isZero();
+    }
+
+    @Test
+    void embudo_siFallaLaTabla_seReservaYSePagaIgual() throws Exception {
+        embudo.permiso(PACIENTE, true);
+        jdbc.execute("ALTER TABLE evento_web RENAME TO evento_web_rota");
+        try {
+            Turno t = reservarConSesion(LocalDate.now().plusDays(5), SESION);
+            assertThat(vinculados()).isZero();
+            jdbc.update("UPDATE turno SET sesion_web = CAST(? AS uuid) WHERE id = ?", SESION, t.id);
+            pagar(t, "mp-1");
+            assertThat(turnos.porId(t.id).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+            assertThat(contar(Topicos.TURNOS_TURNO_CONFIRMADO_V1)).isEqualTo(1);
+        } finally {
+            jdbc.execute("ALTER TABLE evento_web_rota RENAME TO evento_web");
+        }
+    }
+
+    @Test
+    void embudo_fueraDeLaLista400_yElVencimiento() {
+        assertThat(eventoWeb("pago_realizado", MEDICO, "google", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("turno_reservado", MEDICO, "google", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("visita", MEDICO, "google", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("perfil_visto", null, "google", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("visita", null, "tiktok", null, "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("visita", null, "google", null, "heladera")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventoWeb("visita", null, "google", "\"a@b.com\"", "celular")).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(eventosWeb()).isEmpty();
+
+        eventoWeb("visita", null, "google", null, "computadora");
+        eventoWeb("perfil_visto", MEDICO, "google", null, "computadora");
+        jdbc.update("UPDATE evento_web SET ocurrido_en = now() - interval '14 months' WHERE evento = 'visita'");
+        turnoGuardado(50, Turno.CONFIRMADO, LocalDate.now().minusMonths(14), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now().minusMonths(14));
+        turnoGuardado(51, Turno.CONFIRMADO, LocalDate.now(), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        jdbc.update("UPDATE turno SET sesion_web = CAST(? AS uuid)", SESION);
+        programadas.vencerEmbudoWeb();
+        assertThat(eventosWeb()).containsExactly("perfil_visto");
+        assertThat(jdbc.queryForList("SELECT id FROM turno WHERE sesion_web IS NOT NULL", Long.class)).containsExactly(51L);
+    }
+
+    // ------------------------------------------------------------------ historia de los turnos
+
+    /** Las filas de un turno: estado, asistencia, actor y motivo de cada cambio. */
+    private List<String> historia(long turnoId) {
+        return jdbc.queryForList("SELECT concat_ws(' ', COALESCE(estado_anterior, '-') || '>' || estado_nuevo, "
+                + "COALESCE(asistencia_anterior, '-') || '>' || asistencia_nueva, actor, motivo) FROM turno_historial "
+                + "WHERE turno_id = ? ORDER BY id", String.class, turnoId);
+    }
+
+    @Test
+    void historia_reservaVencimientoYPagoTardio() throws Exception {
+        LocalDate fecha = LocalDate.now().plusDays(4);
+        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), reserva(fecha, "09:00"));
+        long id = mapper.readTree(r.getBody()).get("turnoId").asLong();
+        jdbc.update("UPDATE turno SET fecha_creacion = fecha_creacion - interval '6 minutes' WHERE id = ?", id);
+        programadas.vencerReservas();
+        Turno t = turnos.porId(id).orElseThrow();
+        pagar(t, "mp-1");
+        pagar(t, "mp-1"); // repetido: no duplica
+        pagar(t, "mp-2"); // de más: no es un cambio del turno
+
+        assertThat(historia(id)).containsExactly(
+                "->PENDIENTE_PAGO ->ESPERANDO PACIENTE RESERVA",
+                "PENDIENTE_PAGO>CANCELADO ESPERANDO>ESPERANDO SISTEMA PAGO_VENCIDO",
+                "CANCELADO>CONFIRMADO ESPERANDO>ESPERANDO SISTEMA PAGO_APROBADO");
+        assertThat(turnos.porId(id).orElseThrow().canalReserva).isEqualTo("PACIENTE_WEB");
+        assertThat(turnos.porId(id).orElseThrow().pagoTransactionId).isEqualTo("mp-1");
+    }
+
+    @Test
+    void historia_reservaDelProfesionalEnSuAgenda() throws Exception {
+        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("lucia@mail.com", "PSIQUIATRA"),
+                reserva(LocalDate.now().plusDays(4), "09:00"));
+        long id = mapper.readTree(r.getBody()).get("turnoId").asLong();
+        assertThat(historia(id)).containsExactly("->PENDIENTE_PAGO ->ESPERANDO PROFESIONAL RESERVA");
+        assertThat(turnos.porId(id).orElseThrow().canalReserva).isEqualTo("PROFESIONAL");
+    }
+
+    @Test
+    void historia_abandonoCancelacionesYHorarioTomado() {
+        LocalDate fecha = LocalDate.now().plusDays(2);
+        String paciente = token("martina@mail.com", "PACIENTE");
+        turnoGuardado(50, Turno.PENDIENTE_PAGO, fecha, LocalTime.of(9, 0), null, LocalDateTime.now());
+        turnoGuardado(51, Turno.CONFIRMADO, fecha, LocalTime.of(9, 45), "APROBADO", LocalDateTime.now());
+        turnoGuardado(52, Turno.CONFIRMADO, fecha, LocalTime.of(10, 30), "APROBADO", LocalDateTime.now());
+        turnoGuardado(53, Turno.CONFIRMADO, fecha, LocalTime.of(11, 15), "APROBADO", LocalDateTime.now());
+        Turno tomado = turnoGuardado(54, Turno.PENDIENTE_PAGO, fecha, LocalTime.of(11, 15), null, LocalDateTime.now());
+
+        pagar(tomado, "mp-54");
+        pedir(HttpMethod.POST, "/api/turnos/50/abandonar-pago?token=reserva-50", null, null);
+        pedir(HttpMethod.POST, "/api/turnos/50/cancelar", paciente, null); // ya estaba cancelado: no agrega
+        pedir(HttpMethod.POST, "/api/turnos/51/cancelar", paciente, null);
+        pedir(HttpMethod.POST, "/api/turnos/52/cancelar", token("lucia@mail.com", "PSIQUIATRA"), null);
+        programadas.recordatorios();
+        Turno recordado = turnos.porId(53L).orElseThrow();
+        assertThat(recordado.recordatorioEnviadoEn).isNotNull();
+        pedir(HttpMethod.GET, "/api/turnos/53/no-asistira?token=" + recordado.tokenConfirmacionAsistencia, null, null);
+
+        assertThat(historia(50)).containsExactly("PENDIENTE_PAGO>CANCELADO ESPERANDO>ESPERANDO PACIENTE PAGO_ABANDONADO");
+        assertThat(turnos.porId(50L).orElseThrow().canceladoPor).isEqualTo("PACIENTE");
+        assertThat(historia(51)).containsExactly("CONFIRMADO>CANCELADO ESPERANDO>ESPERANDO PACIENTE CANCELACION");
+        assertThat(historia(52)).containsExactly("CONFIRMADO>CANCELADO ESPERANDO>ESPERANDO PROFESIONAL CANCELACION");
+        assertThat(historia(53)).containsExactly("CONFIRMADO>CANCELADO ESPERANDO>ESPERANDO PACIENTE CANCELACION_MAIL");
+        assertThat(historia(54)).containsExactly("PENDIENTE_PAGO>CANCELADO ESPERANDO>ESPERANDO SISTEMA HORARIO_TOMADO");
+    }
+
+    @Test
+    void historia_asistenciaYReprogramacion() {
+        LocalDate fecha = LocalDate.now().plusDays(2);
+        turnoGuardado(50, Turno.CONFIRMADO, fecha, LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        programadas.recordatorios();
+        String lucia = token("lucia@mail.com", "PSIQUIATRA");
+        for (int i = 0; i < 2; i++) { // la segunda no cambia nada
+            pedir(HttpMethod.PUT, "/api/turnos/50/asistencia?asistencia=LLEGO", lucia, null);
+        }
+        assertThat(reprogramar(50, fecha.plusDays(1).toString(), "10:30").getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        assertThat(historia(50)).containsExactly(
+                "CONFIRMADO>CONFIRMADO ESPERANDO>LLEGO PROFESIONAL ASISTENCIA",
+                "CONFIRMADO>CONFIRMADO LLEGO>ESPERANDO PROFESIONAL REPROGRAMACION");
+        assertThat(jdbc.queryForMap("SELECT inicio_anterior, inicio_nuevo FROM turno_historial WHERE motivo = 'REPROGRAMACION'").values())
+                .containsExactly(java.sql.Timestamp.valueOf(fecha.atTime(9, 0)), java.sql.Timestamp.valueOf(fecha.plusDays(1).atTime(10, 30)));
+        assertThat(turnos.porId(50L).orElseThrow().recordatorioEnviadoEn).isNull();
+    }
+
+    @Test
+    void historia_guardarSinMotivoFallaSiCambioAlgoQueSeRegistra_yTodoONada() {
+        turnoGuardado(50, Turno.CONFIRMADO, LocalDate.now().plusDays(2), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        List<java.util.function.Consumer<Turno>> cambios = List.of(t -> t.estado = Turno.CANCELADO, t -> t.asistencia = "LLEGO",
+                t -> t.fecha = t.fecha.plusDays(1), t -> t.horaInicio = LocalTime.of(9, 45));
+        for (var cambio : cambios) {
+            Turno t = turnos.porId(50L).orElseThrow();
+            cambio.accept(t);
+            assertThatThrownBy(() -> turnos.guardar(t)).isInstanceOf(IllegalStateException.class);
+        }
+        Turno t = turnos.porId(50L).orElseThrow();
+        t.estado = Turno.CANCELADO;
+        t.telemedicinaUrl = "x".repeat(501); // no entra: el turno no se guarda
+        assertThatThrownBy(() -> turnos.guardar(t, "SISTEMA", "PAGO_VENCIDO")).isInstanceOf(DataAccessException.class);
+        t.telemedicinaUrl = null;
+        assertThatThrownBy(() -> turnos.guardar(t, "SISTEMA", "x".repeat(31))).isInstanceOf(DataAccessException.class);
+
+        assertThat(historia(50)).isEmpty();
+        assertThat(turnos.porId(50L).orElseThrow()).satisfies(igual -> {
+            assertThat(igual.estado).isEqualTo(Turno.CONFIRMADO);
+            assertThat(igual.version).isEqualTo(5);
+        });
     }
 
     // ------------------------------------------------------------------ carga inicial y resincronización

@@ -140,10 +140,11 @@ export function crearTurnos(pacientes: PacienteDemo[], ahora = new Date()) {
       const p = pacientes[(k * 5 + d + 40) % pacientes.length]
       const yaPaso = d < 0 || (d === 0 && Number(hora.slice(0, 2)) + 1 <= horaActual)
       const ausente = yaPaso && (id % 11 === 0)
+      const sinMarcar = !ausente && id % 10 === 0
       lista.push(turno(id++, p, fecha(d, ahora), hora, {
         estado: yaPaso ? 'completed' : (id % 9 === 0 ? 'pending' : 'confirmed'),
         modalidad: (id % 3 === 0) ? 'PRESENCIAL' : 'ONLINE',
-        asistencia: yaPaso ? (ausente ? 'AUSENTE' : 'COMPLETADA') : 'ESPERANDO',
+        asistencia: yaPaso && !sinMarcar ? (ausente ? 'AUSENTE' : 'COMPLETADA') : 'ESPERANDO',
         primera: d > 0 && k === 0 && d % 4 === 0,
       }))
     }

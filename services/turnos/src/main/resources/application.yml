@@ -97,6 +97,9 @@ app:
   public-url: ${APP_PUBLIC_URL:http://localhost:8081}
 
 turnos:
+  # Embudo web: sin esto /api/eventos-web responde 204 sin guardar y las reservas no guardan la sesión.
+  embudo-web:
+    habilitado: ${EMBUDO_WEB_HABILITADO:false}
   carga-inicial:
     habilitada: true
   # Los profesionales (agenda, tarifas, Mercado Pago) se resincronizan desde el monolito cada tanto, además

@@ -632,6 +632,8 @@ services:
       MERCADOPAGO_CLIENT_ID: ${MERCADOPAGO_CLIENT_ID:-}
       MERCADOPAGO_CLIENT_SECRET: ${MERCADOPAGO_CLIENT_SECRET:-}
       MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+      # Tarea única: completa el medio de los pagos anteriores al arrancar (ver produccion.md).
+      PAGOS_COMPLETAR_MEDIO: ${PAGOS_COMPLETAR_MEDIO:-false}
       PAYMENT_SIMULATION_ENABLED: ${PAYMENT_SIMULATION_ENABLED:-false}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8081}
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5173}
@@ -787,6 +789,8 @@ services:
       MERCADOPAGO_ENABLED: ${MERCADOPAGO_ENABLED:-false}
       PAYMENT_SIMULATION_ENABLED: ${PAYMENT_SIMULATION_ENABLED:-false}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:8081}
+      # Embudo web, apagado por defecto. Ver docs/entornos/produccion.md antes de prenderlo.
+      EMBUDO_WEB_HABILITADO: ${EMBUDO_WEB_HABILITADO:-false}
       # Fase 9: fuente de identidad para consultas internas (monolito hasta el corte, identidad en el corte).
       TRANQUI_FUENTE_IDENTIDAD: ${TRANQUI_FUENTE_IDENTIDAD:-monolito}
     healthcheck:

@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  * Exige un JWT de usuario válido en {@code /api/**} y deja el usuario como atributo del pedido (sin token o
  * con uno inválido: 401). Las mismas rutas públicas que el monolito ({@code SecurityConfig}): los horarios
  * libres y el conteo de la home, la reserva y su abandono (no exigen cuenta), y los dos links del mail de
- * asistencia (con su token).
+ * asistencia (con su token). Además, los eventos del embudo web.
  */
 @Component
 public class FiltroAutenticacionUsuario extends OncePerRequestFilter {
@@ -23,7 +23,7 @@ public class FiltroAutenticacionUsuario extends OncePerRequestFilter {
     public static final String ATRIBUTO_USUARIO = "tranqui.usuario";
 
     private static final Pattern PUBLICAS = Pattern.compile(
-            "^/api/(medicos/[^/]+/turnos-disponibles|medicos/turnos-disponibles-conteo"
+            "^/api/(eventos-web|medicos/[^/]+/turnos-disponibles|medicos/turnos-disponibles-conteo"
                     + "|turnos/[^/]+/(abandonar-pago|confirmar-asistencia|no-asistira))$");
 
     private final UsuarioJwt usuarioJwt;

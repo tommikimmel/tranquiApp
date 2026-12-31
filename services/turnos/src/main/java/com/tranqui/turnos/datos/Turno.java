@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.OffsetDateTime;
 
 /**
  * Una fila de {@code turno}: los mismos campos que la entidad {@code Turno} del monolito, más el pago del
@@ -54,6 +55,10 @@ public class Turno {
     public LocalDateTime pagoFecha;
     /** Quién lo canceló: PACIENTE, PROFESIONAL o SISTEMA (venció o se abandonó el pago). Null si no se sabe (los viejos). */
     public String canceladoPor;
+    /** Quién lo reservó: PACIENTE_WEB o PROFESIONAL. Null en los anteriores al registro. */
+    public String canalReserva;
+    /** Cuándo se ordenó el recordatorio de la fecha vigente. */
+    public OffsetDateTime recordatorioEnviadoEn;
 
     public boolean tienePagoAprobado() {
         return PAGO_APROBADO.equals(pagoEstado);

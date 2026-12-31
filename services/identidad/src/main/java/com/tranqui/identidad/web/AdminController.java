@@ -3,6 +3,7 @@ package com.tranqui.identidad.web;
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.*;
 import com.tranqui.eventos.outbox.OutboxPublisher;
+import com.tranqui.identidad.datos.Consentimientos;
 import com.tranqui.identidad.datos.PerfilesRegistro;
 import com.tranqui.identidad.datos.Usuario;
 import com.tranqui.identidad.datos.Usuarios;
@@ -38,17 +39,20 @@ public class AdminController {
     private final TicketService ticketService;
     private final OutboxPublisher outboxPublisher;
     private final PasswordEncoder passwordEncoder;
+    private final Consentimientos consentimientos;
 
     public AdminController(Usuarios usuarios,
                            PerfilesRegistro perfilesRegistro,
                            TicketService ticketService,
                            OutboxPublisher outboxPublisher,
-                           PasswordEncoder passwordEncoder) {
+                           PasswordEncoder passwordEncoder,
+                           Consentimientos consentimientos) {
         this.usuarios = usuarios;
         this.perfilesRegistro = perfilesRegistro;
         this.ticketService = ticketService;
         this.outboxPublisher = outboxPublisher;
         this.passwordEncoder = passwordEncoder;
+        this.consentimientos = consentimientos;
     }
 
     private Usuario requireAdmin(HttpServletRequest request) {
@@ -354,7 +358,8 @@ public class AdminController {
                         despues.apellido(),
                         despues.telefono(),
                         despues.rol(),
-                        despues.isNotificacionesEmailHabilitadas()
+                        despues.isNotificacionesEmailHabilitadas(),
+                        consentimientos.aceptado(despues.id())
                 )
         );
     }

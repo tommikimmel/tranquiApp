@@ -149,6 +149,21 @@ spring:
                 rate-limiter: "#{@tranquiRateLimiter}"
                 key-resolver: "#{@userOrIpKeyResolver}"
 
+        # Embudo web. Con su propio circuito: si falla, no corta las reservas.
+        - id: eventos-web
+          uri: ${tranqui.services.turnos.uri:${tranqui.services.monolito.uri}}
+          predicates:
+            - Path=/api/eventos-web
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: eventos-web
+                fallbackUri: forward:/fallback/turnos
+            - name: RequestRateLimiter
+              args:
+                rate-limiter: "#{@tranquiRateLimiter}"
+                key-resolver: "#{@ipKeyResolver}"
+
         # Fase 6: también "Mis turnos" del paciente (en el monolito estaba en ClinicalController); el resto de
         # /api/pacientes (la historia clínica) va a la regla `clinica` (Fase 7).
         - id: turnos
