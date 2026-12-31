@@ -10,6 +10,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 - **Historia de la agenda:** cada cambio de horarios, duración, intervalo o modalidades de un profesional queda registrado, para saber
   qué se ofrecía en cada fecha.
+- **Horas administrativas:** en Configuración, el profesional puede informar cuántas horas por semana les dedica. Es opcional y no se
+  muestra en el perfil.
 
 ## [v2.4.4] - 2026-12-31
 
