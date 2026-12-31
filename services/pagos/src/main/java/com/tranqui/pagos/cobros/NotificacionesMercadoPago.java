@@ -194,7 +194,7 @@ public class NotificacionesMercadoPago {
             String token = vinculacion.accessTokenValido(cuenta.get().profesionalId()).orElseThrow();
             MercadoPagoApi.PagoMp pago = mercadoPago.obtenerPago(token, paymentId);
             log.info("Webhook de Mercado Pago: pago {} de {} en estado {}", pago.id(), pago.referencia(), pago.estado());
-            aprobaciones.aplicar(pago.referencia(), String.valueOf(pago.id()), pago.estado(), pago.monto());
+            aprobaciones.aplicar(pago.referencia(), String.valueOf(pago.id()), pago.estado(), pago.monto(), pago.medio());
             return Resultado.PROCESADO;
         }
 
@@ -218,7 +218,7 @@ public class NotificacionesMercadoPago {
             String transactionId = nodo.has("transaction_id") ? nodo.get("transaction_id").asText() : "mock-tx-123";
             log.info("Webhook simulado de local para {}", referencia);
             BigDecimal monto = nodo.hasNonNull("amount") ? new BigDecimal(nodo.get("amount").asText()) : null;
-            aprobaciones.aplicar(referencia, transactionId, "approved", monto);
+            aprobaciones.aplicar(referencia, transactionId, "approved", monto, null);
             return Resultado.PROCESADO;
         }
 

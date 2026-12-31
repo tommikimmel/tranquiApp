@@ -29,6 +29,8 @@ import static org.mockito.Mockito.when;
 /** Cómo se reconoce y a dónde va cada aviso del webhook de Mercado Pago. */
 class NotificacionesMercadoPagoTest {
 
+    private static final MercadoPagoApi.Medio TARJETA = new MercadoPagoApi.Medio("credit_card", "visa", BigDecimal.ONE, null);
+
     private final CuentasMp cuentas = mock(CuentasMp.class);
     private final Vinculacion vinculacion = mock(Vinculacion.class);
     private final MercadoPagoApi mercadoPago = mock(MercadoPagoApi.class);
@@ -128,10 +130,10 @@ class NotificacionesMercadoPagoTest {
     void pagoDeProfesional_seAplicaConSuToken() throws Exception {
         when(cuentas.porMpUserId("u1")).thenReturn(Optional.of(new CuentasMp.Cuenta(10L, "a", "r", null, "u1")));
         when(vinculacion.accessTokenValido(10L)).thenReturn(Optional.of("tok"));
-        when(mercadoPago.obtenerPago("tok", 5L)).thenReturn(new MercadoPagoApi.PagoMp(5L, "approved", "turno-9", BigDecimal.TEN));
+        when(mercadoPago.obtenerPago("tok", 5L)).thenReturn(new MercadoPagoApi.PagoMp(5L, "approved", "turno-9", BigDecimal.TEN, TARJETA));
         assertThat(notificaciones(true).procesar("{\"type\":\"payment\",\"user_id\":\"u1\",\"data\":{\"id\":\"5\"}}", "5"))
                 .isEqualTo(Resultado.PROCESADO);
-        verify(aprobaciones).aplicar("turno-9", "5", "approved", BigDecimal.TEN);
+        verify(aprobaciones).aplicar("turno-9", "5", "approved", BigDecimal.TEN, TARJETA);
     }
 
     @Test
@@ -148,7 +150,7 @@ class NotificacionesMercadoPagoTest {
         var n = notificaciones(true);
         assertThat(n.procesar("{\"type\":\"payment\",\"user_id\":\"otro\",\"data\":{\"id\":\"7\"}}", "7")).isEqualTo(Resultado.IGNORADO);
         assertThat(n.procesar("{\"type\":\"payment\",\"data\":{\"id\":\"8\"}}", "8")).isEqualTo(Resultado.IGNORADO);
-        verify(aprobaciones, never()).aplicar(any(), any(), any(), any());
+        verify(aprobaciones, never()).aplicar(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -172,9 +174,9 @@ class NotificacionesMercadoPagoTest {
         n.procesar("{\"external_reference\":\"turno-7\",\"transaction_id\":\"t3\",\"amount\":1}", null);
         verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-3", "t1", new BigDecimal("100"), "rejected");
         verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-4", "mock-tx-123", null, "approved");
-        verify(aprobaciones).aplicar("turno-5", "mock-tx-123", "approved", null);
-        verify(aprobaciones).aplicar("turno-6", "t2", "approved", null);
-        verify(aprobaciones).aplicar("turno-7", "t3", "approved", BigDecimal.ONE);
+        verify(aprobaciones).aplicar("turno-5", "mock-tx-123", "approved", null, null);
+        verify(aprobaciones).aplicar("turno-6", "t2", "approved", null, null);
+        verify(aprobaciones).aplicar("turno-7", "t3", "approved", BigDecimal.ONE, null);
     }
 
     @Test
@@ -189,12 +191,12 @@ class NotificacionesMercadoPagoTest {
         when(admin.obtenerPagoAdmin(6L)).thenReturn(new MercadoPagoAdminApi.PagoAdminMp(6L, "approved", "sub-4", BigDecimal.ONE));
         when(cuentas.porMpUserId("u1")).thenReturn(Optional.of(new CuentasMp.Cuenta(10L, "a", "r", null, "u1")));
         when(vinculacion.accessTokenValido(10L)).thenReturn(Optional.of("tok"));
-        when(mercadoPago.obtenerPago("tok", 5L)).thenReturn(new MercadoPagoApi.PagoMp(5L, "approved", "turno-9", BigDecimal.TEN));
+        when(mercadoPago.obtenerPago("tok", 5L)).thenReturn(new MercadoPagoApi.PagoMp(5L, "approved", "turno-9", BigDecimal.TEN, TARJETA));
         var n = notificaciones(true, false);
         assertThat(n.procesar("{\"type\":\"payment\",\"data\":{\"id\":\"6\"}}", "6")).isEqualTo(Resultado.PROCESADO);
         assertThat(n.procesar("{\"type\":\"payment\",\"user_id\":\"u1\",\"data\":{\"id\":\"5\"}}", "5")).isEqualTo(Resultado.PROCESADO);
         verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-4", "6", BigDecimal.ONE, "approved", null);
-        verify(aprobaciones).aplicar("turno-9", "5", "approved", BigDecimal.TEN);
+        verify(aprobaciones).aplicar("turno-9", "5", "approved", BigDecimal.TEN, TARJETA);
     }
 
     @Test

@@ -206,6 +206,7 @@ public class Reservas {
         t.idFinanciador = dto.idFinanciador();
         t.ocupaAgenda = requiereAgenda;
         t.esReceta = tarifa.esReceta();
+        t.canalReserva = enSuAgenda ? "PROFESIONAL" : "PACIENTE_WEB";
         Turno reservado = tx.execute(estado -> {
             // Los controles de arriba no alcanzan con pedidos simultáneos: se repiten de a una reserva por vez.
             turnos.bloquearReservas(t.medicoId, t.pacienteId);

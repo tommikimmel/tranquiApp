@@ -86,7 +86,7 @@ public class Cobros {
             if (t.ocupaAgenda && !horarioLibre(t, caido)) {
                 t.estado = Turno.CANCELADO;
                 t.canceladoPor = "SISTEMA";
-                turnos.guardar(t);
+                turnos.guardar(t, "SISTEMA", "HORARIO_TOMADO");
                 log.warn("Pago aprobado del turno {} cuyo horario ya no está disponible: se reembolsa", t.id);
                 publicador.cancelado(t, "SISTEMA", "El horario ya no estaba disponible cuando se acreditó el pago", "EN_PROCESO");
                 publicador.actualizado(t);
@@ -94,7 +94,7 @@ public class Cobros {
             }
             t.estado = Turno.CONFIRMADO;
             t.canceladoPor = null;
-            turnos.guardar(t);
+            turnos.guardar(t, "SISTEMA", "PAGO_APROBADO");
             String direccion = "ONLINE".equals(t.modalidad) ? null : gestion.direccion(t);
             publicador.confirmado(t, t.ocupaAgenda ? Etiquetas.tipoTurno(t) : null, t.ocupaAgenda ? null : Etiquetas.tipoDocumento(t),
                     direccion);

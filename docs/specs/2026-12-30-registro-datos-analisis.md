@@ -152,7 +152,7 @@ ALTER TABLE pago ADD COLUMN aprobado_en         TIMESTAMPTZ;    -- date_approved
 - `monto_neto` responde al "monto efectivamente cobrado" del documento: el `monto` actual no descuenta la comisión de Mercado Pago.
 - **Pagos anteriores:** una tarea única, apagada por defecto (`PAGOS_COMPLETAR_MEDIO=true`), le consulta a Mercado Pago los pagos
   aprobados o reembolsados sin medio, de los profesionales que siguen vinculados. Va de a uno, se puede cortar y repetir, y si uno falla lo registra y sigue.
-  No cambia estados ni montos y no publica eventos.
+  No cambia estados ni montos y no publica eventos. Corre al arrancar el servicio.
 
 ### Parte 3. Historia de la agenda ofrecida
 

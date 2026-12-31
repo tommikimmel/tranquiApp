@@ -126,6 +126,8 @@ public class MercadoPagoApiSdk implements MercadoPagoApi {
     }
 
     private static PagoMp pago(Payment p) {
-        return p == null ? null : new PagoMp(p.getId(), p.getStatus(), p.getExternalReference(), p.getTransactionAmount());
+        return p == null ? null : new PagoMp(p.getId(), p.getStatus(), p.getExternalReference(), p.getTransactionAmount(),
+                new Medio(p.getPaymentTypeId(), p.getPaymentMethodId(),
+                        p.getTransactionDetails() != null ? p.getTransactionDetails().getNetReceivedAmount() : null, p.getDateApproved()));
     }
 }

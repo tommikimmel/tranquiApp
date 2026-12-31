@@ -126,6 +126,8 @@ app:
 pagos:
   carga-inicial:
     habilitada: true
+  # Tarea única: completa el medio de los pagos anteriores al arrancar (CompletarMedioPago).
+  completar-medio: ${PAGOS_COMPLETAR_MEDIO:false}
   suscripciones:
     # Fase 8 (S2a): activa las suscripciones en el servicio de pagos. Se prende en el corte, en la
     # ventana de mantenimiento, junto con SUSCRIPCIONES_EXTERNO del monolito; antes de eso el monolito

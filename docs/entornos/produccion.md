@@ -498,6 +498,16 @@ de profesionales resincroniza periódicamente los turnos atendidos cada 15 minut
 (ruta que el monolito atiende en su vuelta atrás), y el monolito marca los turnos de recetas fuera de turno por
 evento (`profesionales.receta.emitida.v1`).
 
+## Completar el medio de los pagos anteriores (una sola vez)
+
+Los pagos registrados antes de guardar el medio no lo tienen. Con `PAGOS_COMPLETAR_MEDIO=true` en `/srv/tranqui/.env`, el
+servicio de pagos le pregunta a Mercado Pago por cada uno al arrancar, y al final escribe en el log cuántos completó. No cambia
+estados ni montos y no manda avisos. Se puede cortar y repetir. **Correrlo en producción necesita el OK del dueño.**
+
+1. Agregar la variable y recrear el contenedor `pagos`.
+2. Buscar en el log "Medio de pago de los pagos anteriores".
+3. Sacar la variable y volver a recrearlo.
+
 ## Fase 6: servicio de turnos
 
 Las reservas, la agenda, la cancelación, la reprogramación, la asistencia y los documentos viven en el

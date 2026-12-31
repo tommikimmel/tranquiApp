@@ -12,6 +12,11 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
   en las inasistencias y se ven así en el detalle del día. Al reprogramar un turno, la asistencia vuelve a "Sin marcar".
 - **Turnos sin marcar:** Inicio muestra los turnos de los últimos 30 días que terminaron sin la asistencia marcada. El servidor solo la
   acepta en turnos de agenda confirmados, y "Terminado" desde la hora de inicio.
+- **Historia de los turnos:** cada cambio de estado, asistencia u horario queda registrado con quién lo hizo y por qué, y también quién
+  reservó y cuándo salió el recordatorio.
+- **Medio de pago:** cada pago guarda con qué se pagó, el neto que recibió el profesional y cuándo se aprobó. Los anteriores se
+  completan con `PAGOS_COMPLETAR_MEDIO`, apagado por defecto.
+- **Política de Privacidad:** la sección 3 detalla los datos de turnos y pagos que se guardan. Quien tiene la sesión iniciada ve un aviso.
 
 ## [v2.4.3] - 2026-12-31
 

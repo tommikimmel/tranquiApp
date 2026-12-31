@@ -97,7 +97,7 @@ class GestionTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("todavía no empezó");
         assertThatThrownBy(() -> gestion.asistencia(10L, "completada", "lucia@mail.com"))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("todavía no empezó");
-        verify(turnos, never()).guardar(any());
+        verify(turnos, never()).guardar(any(), any(), any());
         for (String otra : List.of("LLEGO", "ESPERANDO")) {
             gestion.asistencia(10L, otra, "lucia@mail.com");
             assertThat(t.asistencia).isEqualTo(otra);
