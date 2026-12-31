@@ -88,6 +88,16 @@ public class ResendEmailService {
     private static final String[] TONO_PELIGRO = {"#b91c1c", "#fee2e2", "#dc2626"};
     private static final String[] TONO_NEUTRO = {"#475569", "#f1f5f9", "#475569"};
 
+    // Todo dato que se mete en el HTML pasa por acá una sola vez: plantilla (título y enlace), cajaDestacada,
+    // panelInfo y dosBotones ya lo hacen; en el cuerpo escrito a mano lo hace cada mail. Los asuntos son texto: no.
+    // UTF-8 para que solo toque los caracteres de HTML y no los acentos.
+    private static String esc(String texto) {
+        return texto == null ? null : HtmlUtils.htmlEscape(texto, "UTF-8");
+    }
+
+    /** Fila de panelInfo que en vez de texto muestra un enlace. */
+    private record Enlace(String texto, String url, String color) {}
+
     // Sin emojis ni íconos en el badge: regla de producto (nada de emojis) y los clientes de
     // correo (Gmail, Outlook) bloquean SVG, así que el badge es solo texto con color.
     private String plantilla(String badgeTexto, String[] tono, String titulo, String cuerpoHtml) {
@@ -103,7 +113,7 @@ public class ResendEmailService {
         String cta = "";
         if (ctaTexto != null && ctaUrl != null) {
             cta = "<table role=\"presentation\" width=\"100%\" style=\"margin:26px 0 4px;\"><tr><td align=\"center\">" +
-                    "<a href=\"" + ctaUrl + "\" style=\"display:inline-block;background:" + acento + ";color:#ffffff;" +
+                    "<a href=\"" + esc(ctaUrl) + "\" style=\"display:inline-block;background:" + acento + ";color:#ffffff;" +
                     "text-decoration:none;font-weight:600;font-size:14px;padding:13px 30px;border-radius:8px;\">" +
                     ctaTexto + "</a></td></tr></table>";
         }
@@ -117,7 +127,7 @@ public class ResendEmailService {
                 "<tr><td style=\"background:#ffffff;padding:36px 32px 8px;border-left:1px solid " + COLOR_BORDER + ";border-right:1px solid " + COLOR_BORDER + ";\">" +
                 "<span style=\"display:inline-block;background:" + badgeFondo + ";color:" + badgeColor + ";font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;letter-spacing:0.2px;\">" +
                 badgeTexto + "</span>" +
-                "<h1 style=\"font-size:21px;color:" + COLOR_INK + ";margin:16px 0 18px;line-height:1.3;\">" + titulo + "</h1>" +
+                "<h1 style=\"font-size:21px;color:" + COLOR_INK + ";margin:16px 0 18px;line-height:1.3;\">" + esc(titulo) + "</h1>" +
                 "<div style=\"font-size:15px;color:#334155;line-height:1.65;\">" + cuerpoHtml + "</div>" +
                 cta +
                 "</td></tr>" +
@@ -131,17 +141,20 @@ public class ResendEmailService {
     private String cajaDestacada(String valor) {
         return "<div style=\"background:" + COLOR_PANEL + ";border:1px solid " + COLOR_BORDER + ";border-radius:10px;" +
                 "padding:16px;text-align:center;margin:18px 0;\">" +
-                "<span style=\"font-size:26px;font-weight:700;letter-spacing:5px;color:" + COLOR_INK + ";\">" + valor + "</span></div>";
+                "<span style=\"font-size:26px;font-weight:700;letter-spacing:5px;color:" + COLOR_INK + ";\">" + esc(valor) + "</span></div>";
     }
 
     // Panel con filas clave/valor (fecha, profesional, monto, etc.) — la forma estándar de mostrar
     // los datos de un turno o una suscripción dentro del cuerpo del correo.
-    private String panelInfo(String... filasLabelValor) {
+    private String panelInfo(Object... filasLabelValor) {
         StringBuilder filas = new StringBuilder();
         for (int i = 0; i + 1 < filasLabelValor.length; i += 2) {
-            String label = filasLabelValor[i];
-            String valor = filasLabelValor[i + 1];
-            if (valor == null || valor.isBlank()) continue;
+            Object label = filasLabelValor[i];
+            Object dato = filasLabelValor[i + 1];
+            if (dato == null || dato.toString().isBlank()) continue;
+            String valor = dato instanceof Enlace e
+                    ? "<a href=\"" + esc(e.url()) + "\" style=\"color:" + e.color() + ";\">" + e.texto() + "</a>"
+                    : esc(dato.toString());
             filas.append("<tr>")
                     .append("<td style=\"padding:9px 0;border-bottom:1px solid ").append(COLOR_BORDER)
                     .append(";font-size:13px;color:").append(COLOR_MUTED).append(";\">").append(label).append("</td>")
@@ -158,10 +171,10 @@ public class ResendEmailService {
     private String dosBotones(String textoA, String urlA, String colorA, String textoB, String urlB, String colorB) {
         return "<table role=\"presentation\" width=\"100%\" style=\"margin:26px 0 4px;border-collapse:collapse;\"><tr>" +
                 "<td width=\"50%\" style=\"padding:0 6px 0 0;\">" +
-                "<a href=\"" + urlA + "\" style=\"display:block;text-align:center;background:" + colorA + ";color:#ffffff;" +
+                "<a href=\"" + esc(urlA) + "\" style=\"display:block;text-align:center;background:" + colorA + ";color:#ffffff;" +
                 "text-decoration:none;font-weight:600;font-size:14px;padding:13px 8px;border-radius:8px;\">" + textoA + "</a></td>" +
                 "<td width=\"50%\" style=\"padding:0 0 0 6px;\">" +
-                "<a href=\"" + urlB + "\" style=\"display:block;text-align:center;background:#ffffff;color:" + colorB + ";" +
+                "<a href=\"" + esc(urlB) + "\" style=\"display:block;text-align:center;background:#ffffff;color:" + colorB + ";" +
                 "text-decoration:none;font-weight:600;font-size:14px;padding:11.5px 8px;border-radius:8px;border:1.5px solid " + colorB + ";\">" +
                 textoB + "</a></td></tr></table>";
     }
@@ -186,7 +199,7 @@ public class ResendEmailService {
 
     public void enviarCodigoRecuperacion(String toEmail, String nombre, String codigo) {
         String asunto = "Recuperación de contraseña - Tranqui App";
-        String cuerpo = "<p>Hola " + nombreOUsuario(nombre) + ", solicitaste restablecer tu contraseña en <strong>Tranqui App</strong>. Tu código de recuperación es:</p>" +
+        String cuerpo = "<p>Hola " + esc(nombreOUsuario(nombre)) + ", solicitaste restablecer tu contraseña en <strong>Tranqui App</strong>. Tu código de recuperación es:</p>" +
                 cajaDestacada(codigo) +
                 "<p style=\"font-size:13px;color:" + COLOR_MUTED + ";margin-top:15px;\">El código expira en 15 minutos. Si no solicitaste este cambio, te recomendamos revisar la seguridad de tu cuenta.</p>";
         String html = plantilla("Recuperación de contraseña", TONO_INFO,
@@ -206,16 +219,15 @@ public class ResendEmailService {
 
     /** Fase 11: la alerta interna que el monolito mandaba a cada admin desde la reconciliación de suscripciones. */
     public void enviarAlertaAdmin(String toEmail, String titulo, String mensaje) {
-        // El texto llega en un evento de otro servicio: se escapa antes de meterlo en el HTML.
-        String html = plantilla("Alerta interna", TONO_ALERTA, HtmlUtils.htmlEscape(titulo),
-                "<p>" + HtmlUtils.htmlEscape(mensaje) + "</p>", "Ir al panel de admin", frontendUrl);
+        String html = plantilla("Alerta interna", TONO_ALERTA, titulo,
+                "<p>" + esc(mensaje) + "</p>", "Ir al panel de admin", frontendUrl);
         enviarCorreo(toEmail, "[Tranqui App · Alerta] " + titulo, html);
     }
 
     public void enviarSolicitudCopiaDatos(String nombreUsuario, String emailUsuario, String rolUsuario) {
         String asuntoFinal = "[Ley 25.326 - Acceso a datos] Solicitud de " + rolUsuario;
-        String cuerpo = "<p><strong>De:</strong> " + nombreOUsuario(nombreUsuario) + " (" + emailUsuario + ")</p>" +
-                "<p><strong>Rol:</strong> " + rolUsuario + "</p>" +
+        String cuerpo = "<p><strong>De:</strong> " + esc(nombreOUsuario(nombreUsuario)) + " (" + esc(emailUsuario) + ")</p>" +
+                "<p><strong>Rol:</strong> " + esc(rolUsuario) + "</p>" +
                 "<p>El usuario solicitó, desde \"Mi Cuenta\" &gt; \"Privacidad\", una copia de los datos personales que Tranqui App tiene registrados a su nombre.</p>";
         String html = plantilla("Solicitud Ley 25.326", TONO_INFO,
                 "Solicitud de copia de datos personales", cuerpo);
@@ -227,8 +239,8 @@ public class ResendEmailService {
     // notice, same rationale as every other "something happened while you were away" email here.
     public void enviarRespuestaTicket(String toEmail, String nombreUsuario, String asuntoTicket, String respuesta) {
         String asunto = "Respondieron tu consulta: " + asuntoTicket;
-        String cuerpo = "<p>El equipo de soporte de <strong>Tranqui App</strong> respondió tu consulta \"" + asuntoTicket + "\":</p>" +
-                "<div style=\"background:" + COLOR_PANEL + ";border:1px solid " + COLOR_BORDER + ";padding:15px;border-radius:8px;white-space:pre-wrap;color:" + COLOR_INK + ";margin:16px 0;\">" + respuesta + "</div>" +
+        String cuerpo = "<p>El equipo de soporte de <strong>Tranqui App</strong> respondió tu consulta \"" + esc(asuntoTicket) + "\":</p>" +
+                "<div style=\"background:" + COLOR_PANEL + ";border:1px solid " + COLOR_BORDER + ";padding:15px;border-radius:8px;white-space:pre-wrap;color:" + COLOR_INK + ";margin:16px 0;\">" + esc(respuesta) + "</div>" +
                 "<p style=\"font-size:13px;color:" + COLOR_MUTED + ";\">Podés ver la conversación completa y responder desde \"Mis Tickets\" en Tranqui App.</p>";
         String html = plantilla("Respuesta de soporte", TONO_INFO,
                 "¡Hola, " + nombreOUsuario(nombreUsuario) + "!", cuerpo, "Ir a Mis Tickets", frontendUrl);
@@ -242,7 +254,7 @@ public class ResendEmailService {
     public void enviarNuevoTurnoProfesional(String toEmail, String nombreProfesional, String nombrePaciente,
                                              LocalDate fecha, LocalTime hora, String modalidadLabel, String tipoLabel) {
         String asunto = "Nuevo turno reservado — " + nombrePaciente;
-        String cuerpo = "<p>" + nombrePaciente + " reservó un turno con vos. Estos son los detalles:</p>" +
+        String cuerpo = "<p>" + esc(nombrePaciente) + " reservó un turno con vos. Estos son los detalles:</p>" +
                 panelInfo(
                         "Paciente", nombrePaciente,
                         "Fecha", fecha != null ? fecha.format(FECHA_FMT) : null,
@@ -274,7 +286,7 @@ public class ResendEmailService {
     public void enviarTurnoModificadoProfesional(String toEmail, String nombreProfesional, String nombrePaciente,
                                                   LocalDate fechaNueva, LocalTime horaNueva) {
         String asunto = "Turno reprogramado — " + nombrePaciente;
-        String cuerpo = "<p>Reprogramaste el turno de " + nombrePaciente + ". La nueva fecha y hora son:</p>" +
+        String cuerpo = "<p>Reprogramaste el turno de " + esc(nombrePaciente) + ". La nueva fecha y hora son:</p>" +
                 panelInfo(
                         "Paciente", nombrePaciente,
                         "Nueva fecha", fechaNueva != null ? fechaNueva.format(FECHA_FMT) : null,
@@ -298,7 +310,7 @@ public class ResendEmailService {
                                               LocalDate fecha, LocalTime hora, String modalidadLabel, String tipoLabel,
                                               String direccion, String confirmarUrl, String noAsistiraUrl) {
         String asunto = "Confirmá tu turno del " + (fecha != null ? fecha.format(FECHA_FMT) : "");
-        String cuerpo = "<p>Tu turno con <strong>" + nombreProfesional + "</strong> se acerca. Confirmá tu asistencia para que el profesional sepa que vas a estar, o avisanos si no vas a poder ir.</p>" +
+        String cuerpo = "<p>Tu turno con <strong>" + esc(nombreProfesional) + "</strong> se acerca. Confirmá tu asistencia para que el profesional sepa que vas a estar, o avisanos si no vas a poder ir.</p>" +
                 panelInfo(
                         "Profesional", nombreProfesional,
                         "Fecha", fecha != null ? fecha.format(FECHA_FMT) : null,
@@ -338,9 +350,9 @@ public class ResendEmailService {
                                                LocalDate fecha, LocalTime hora, boolean esOnline, String tipoLabel,
                                                String direccion, String meetUrl, BigDecimal monto) {
         String asunto = "Turno confirmado con " + nombreProfesional + " — " + (fecha != null ? fecha.format(FECHA_FMT) : "");
-        String lugar = esOnline
+        Object lugar = esOnline
                 ? (meetUrl != null && !meetUrl.isBlank()
-                    ? "<a href=\"" + meetUrl + "\" style=\"color:" + TONO_EXITO[2] + ";\">Unirse a Google Meet</a>"
+                    ? new Enlace("Unirse a Google Meet", meetUrl, TONO_EXITO[2])
                     : "El link de la videollamada va a estar en Mis Turnos")
                 : direccion;
         String cuerpo = "<p>Tu pago fue aprobado y tu turno quedó confirmado. Estos son los detalles:</p>" +
@@ -368,7 +380,7 @@ public class ResendEmailService {
     public void enviarDocumentoPagadoPaciente(String toEmail, String nombrePaciente, String nombreProfesional,
                                                String tipoDocumentoLabel, BigDecimal monto) {
         String asunto = "Pago confirmado — " + tipoDocumentoLabel;
-        String cuerpo = "<p>Recibimos tu pago. " + nombreProfesional + " ya tiene tu pedido y te lo va a enviar en cuanto lo prepare.</p>" +
+        String cuerpo = "<p>Recibimos tu pago. " + esc(nombreProfesional) + " ya tiene tu pedido y te lo va a enviar en cuanto lo prepare.</p>" +
                 panelInfo(
                         "Profesional", nombreProfesional,
                         "Pedido", tipoDocumentoLabel,
@@ -437,8 +449,8 @@ public class ResendEmailService {
                                               ResultadoReembolso reembolso) {
         String asunto = "Turno cancelado" + (fecha != null ? " — " + fecha.format(FECHA_FMT) : "");
         String motivo = canceladoPorProfesional
-                ? "<p>" + nombreProfesional + " tuvo que cancelar tu turno. Te pedimos disculpas por el inconveniente.</p>"
-                : "<p>Cancelaste tu turno con " + nombreProfesional + ".</p>";
+                ? "<p>" + esc(nombreProfesional) + " tuvo que cancelar tu turno. Te pedimos disculpas por el inconveniente.</p>"
+                : "<p>Cancelaste tu turno con " + esc(nombreProfesional) + ".</p>";
         String detalleReembolso = switch (reembolso) {
             case REEMBOLSADO -> "Se reembolsa el total abonado al mismo medio de pago. La acreditación depende de los plazos de Mercado Pago.";
             case SIN_REEMBOLSO -> "La cancelación se hizo con menos de 48 horas de anticipación, así que según la política de cancelación no corresponde reembolso.";
@@ -464,12 +476,12 @@ public class ResendEmailService {
                                                  LocalDate fechaNueva, LocalTime horaNueva, boolean esOnline,
                                                  String direccion, String meetUrl) {
         String asunto = "Tu turno fue reprogramado — " + (fechaNueva != null ? fechaNueva.format(FECHA_FMT) : "");
-        String lugar = esOnline
+        Object lugar = esOnline
                 ? (meetUrl != null && !meetUrl.isBlank()
-                    ? "<a href=\"" + meetUrl + "\" style=\"color:" + TONO_ALERTA[2] + ";\">Unirse a Google Meet</a>"
+                    ? new Enlace("Unirse a Google Meet", meetUrl, TONO_ALERTA[2])
                     : "El link de la videollamada va a estar en Mis Turnos")
                 : direccion;
-        String cuerpo = "<p>" + nombreProfesional + " reprogramó tu turno. La nueva fecha y hora son:</p>" +
+        String cuerpo = "<p>" + esc(nombreProfesional) + " reprogramó tu turno. La nueva fecha y hora son:</p>" +
                 panelInfo(
                         "Profesional", nombreProfesional,
                         "Nueva fecha", fechaNueva != null ? fechaNueva.format(FECHA_FMT) : null,
@@ -490,7 +502,7 @@ public class ResendEmailService {
     public void enviarLinkVideollamadaPaciente(String toEmail, String nombrePaciente, String nombreProfesional,
                                                 LocalDate fecha, LocalTime hora, String meetUrl) {
         String asunto = "Ya tenés el link de tu sesión online — " + (fecha != null ? fecha.format(FECHA_FMT) : "");
-        String cuerpo = "<p>Ya está listo el link de la videollamada de tu turno con " + nombreProfesional + ".</p>" +
+        String cuerpo = "<p>Ya está listo el link de la videollamada de tu turno con " + esc(nombreProfesional) + ".</p>" +
                 panelInfo(
                         "Profesional", nombreProfesional,
                         "Fecha", fecha != null ? fecha.format(FECHA_FMT) : null,
@@ -531,9 +543,9 @@ public class ResendEmailService {
                         "</div>" +
                         "<p style=\"font-size: 12px; color: #64748b; margin-top: 25px; border-top: 1px solid #e2e8f0; padding-top: 15px;\">Este es un mensaje automático de Tranqui App. Si tenés dudas o necesitás asistencia, respondé a este correo o escribinos desde la sección de Soporte.</p>" +
                         "</div>",
-                nombre != null ? nombre : "Profesional",
+                nombre != null ? esc(nombre) : "Profesional",
                 fechaStr,
-                nombrePlan != null ? nombrePlan : "Profesional",
+                nombrePlan != null ? esc(nombrePlan) : "Profesional",
                 cicloStr,
                 montoStr,
                 fechaStr,
@@ -567,12 +579,12 @@ public class ResendEmailService {
                         "</div>" +
                         "<p style=\"font-size: 12px; color: #64748b; margin-top: 25px; border-top: 1px solid #e2e8f0; padding-top: 15px;\">Gracias por ser parte de la comunidad de profesionales de Tranqui App.</p>" +
                         "</div>",
-                nombre != null ? nombre : "Profesional",
-                nombrePlan != null ? nombrePlan : "Profesional",
+                nombre != null ? esc(nombre) : "Profesional",
+                nombrePlan != null ? esc(nombrePlan) : "Profesional",
                 montoStr,
                 inicioStr,
                 finStr,
-                comprobanteRef != null ? comprobanteRef : "Pago Mercado Pago",
+                comprobanteRef != null ? esc(comprobanteRef) : "Pago Mercado Pago",
                 frontendUrl
         );
 
@@ -612,8 +624,8 @@ public class ResendEmailService {
                         "</div>" +
                         "<p style=\"font-size: 12px; color: #64748b; margin-top: 25px; border-top: 1px solid #e2e8f0; padding-top: 15px;\">Si ya regularizaste el pago en las últimas horas, podés desestimar este mensaje.</p>" +
                         "</div>",
-                nombre != null ? nombre : "Profesional",
-                nombrePlan != null ? nombrePlan : "Profesional",
+                nombre != null ? esc(nombre) : "Profesional",
+                nombrePlan != null ? esc(nombrePlan) : "Profesional",
                 montoStr,
                 tituloAcceso,
                 detalleAcceso,
@@ -643,8 +655,8 @@ public class ResendEmailService {
                         "</div>" +
                         "<p style=\"font-size: 12px; color: #64748b; margin-top: 25px; border-top: 1px solid #e2e8f0; padding-top: 15px;\">Lamentamos verte partir. Si tenés algún comentario o sugerencia sobre cómo podemos mejorar, no dudes en escribirnos.</p>" +
                         "</div>",
-                nombre != null ? nombre : "Profesional",
-                nombrePlan != null ? nombrePlan : "Profesional",
+                nombre != null ? esc(nombre) : "Profesional",
+                nombrePlan != null ? esc(nombrePlan) : "Profesional",
                 accesoHastaStr,
                 accesoHastaStr,
                 frontendUrl
@@ -667,8 +679,8 @@ public class ResendEmailService {
                         "</div>" +
                         "<p style=\"font-size: 12px; color: #64748b; margin-top: 25px; border-top: 1px solid #e2e8f0; padding-top: 15px;\">Si creés que se trata de un error, por favor contactate con nosotros a soporte@tranquisalud.com.</p>" +
                         "</div>",
-                nombre != null ? nombre : "Profesional",
-                nombrePlan != null ? nombrePlan : "Profesional",
+                nombre != null ? esc(nombre) : "Profesional",
+                nombrePlan != null ? esc(nombrePlan) : "Profesional",
                 frontendUrl
         );
 
@@ -689,8 +701,8 @@ public class ResendEmailService {
                         "</div>" +
                         "<p style=\"font-size: 12px; color: #64748b; margin-top: 25px; border-top: 1px solid #e2e8f0; padding-top: 15px;\">Equipo de Tranqui App.</p>" +
                         "</div>",
-                nombre != null ? nombre : "Profesional",
-                nombrePlan != null ? nombrePlan : "Profesional",
+                nombre != null ? esc(nombre) : "Profesional",
+                nombrePlan != null ? esc(nombrePlan) : "Profesional",
                 vencimientoStr,
                 diasRestantes,
                 frontendUrl
@@ -715,7 +727,7 @@ public class ResendEmailService {
                                        String archivoDataUri, String archivoNombre) {
         String tipoLower = tipoDocumento != null ? tipoDocumento.toLowerCase() : "documento";
         String asunto = "Tu " + tipoLower + " de " + medicoNombre;
-        String cuerpo = "<p><strong>" + medicoNombre + "</strong> te envió tu " + tipoLower + " adjunto en este correo.</p>" +
+        String cuerpo = "<p><strong>" + esc(medicoNombre) + "</strong> te envió tu " + esc(tipoLower) + " adjunto en este correo.</p>" +
                 "<p style=\"font-size:13px;color:" + COLOR_MUTED + ";\">Enviado a través de Tranqui App.</p>";
         String html = plantilla("Documento adjunto", TONO_EXITO,
                 "¡Hola, " + nombreOUsuario(pacienteNombre) + "!", cuerpo);
@@ -735,7 +747,7 @@ public class ResendEmailService {
     public void enviarRecetaEmitidaPaciente(String toEmail, String nombrePaciente, String nombreProfesional,
                                             String matricula, String pdfUrl, String nroRecetario) {
         String asunto = "Tu receta electrónica de " + nombreProfesional;
-        String cuerpo = "<p>" + nombreProfesional + " emitió una receta electrónica oficial para vos. Podés presentarla en cualquier farmacia adherida a Innovamed/QBI2.</p>" +
+        String cuerpo = "<p>" + esc(nombreProfesional) + " emitió una receta electrónica oficial para vos. Podés presentarla en cualquier farmacia adherida a Innovamed/QBI2.</p>" +
                 panelInfo(
                         "Profesional", nombreProfesional,
                         "Matrícula", matricula,
@@ -766,7 +778,8 @@ public class ResendEmailService {
         enviarCorreo(toEmail, asunto, htmlBody, null, adjuntoNombre, adjuntoBase64);
     }
 
-    private void enviarCorreo(String toEmail, String asunto, String htmlBody, String replyTo, String adjuntoNombre, String adjuntoBase64) {
+    private void enviarCorreo(String toEmail, String asuntoOriginal, String htmlBody, String replyTo, String adjuntoNombre, String adjuntoBase64) {
+        String asunto = asuntoOriginal.replaceAll("\\R+", " ");
         if (toEmail == null || toEmail.isBlank()) {
             log.warn("Mail '{}' sin destinatario: no se envía", asunto);
             return;
