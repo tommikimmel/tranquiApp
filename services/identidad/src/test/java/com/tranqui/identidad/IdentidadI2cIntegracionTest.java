@@ -185,6 +185,36 @@ class IdentidadI2cIntegracionTest {
     }
 
     @Test
+    void tickets_asuntoLargoYEstadoInvalido_400() throws Exception {
+        Usuario paciente = crear("ticket.largo@tranqui.com", "PACIENTE");
+        Usuario admin = crear("admin.largo@tranqui.com", "ADMIN");
+        ResponseEntity<String> largo = pedir(HttpMethod.POST, "/api/tickets", paciente,
+                Map.of("asunto", "a".repeat(201), "mensaje", "Hola"));
+        assertThat(largo.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(largo.getBody()).contains("El asunto").contains("200");
+
+        ResponseEntity<String> justo = pedir(HttpMethod.POST, "/api/tickets", paciente,
+                Map.of("asunto", "a".repeat(200), "mensaje", "Hola"));
+        assertThat(justo.getStatusCode()).isEqualTo(HttpStatus.OK);
+        long id = mapper.readTree(justo.getBody()).get("id").asLong();
+
+        ResponseEntity<String> estado = pedir(HttpMethod.PUT, "/api/admin/tickets/" + id + "/estado", admin, Map.of("estado", "CERRADO"));
+        assertThat(estado.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(estado.getBody()).contains("Estado inválido");
+    }
+
+    @Test
+    void internas_textosLargos_400() throws Exception {
+        Usuario psi = crear("largo.psi@tranqui.com", "PSIQUIATRA");
+        String largo = "x".repeat(300);
+        interna(HttpMethod.POST, "/internal/identidad/pacientes",
+                Map.of("email", "largo@tranqui.com", "nombre", "Ana", "obraSocial", largo), HttpStatus.BAD_REQUEST);
+        interna(HttpMethod.PUT, "/internal/identidad/pacientes/" + psi.id(), Map.of("nombre", "Ana", "direccion", largo), HttpStatus.BAD_REQUEST);
+        interna(HttpMethod.PUT, "/internal/identidad/profesionales/" + psi.id() + "/identidad",
+                Map.of("nombre", "Ana", "apellido", largo), HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void soporte_solicitudDeDatos_publicaElEventoYNoMandaMail() {
         Usuario paciente = crear("datos@tranqui.com", "PACIENTE");
         assertThat(pedir(HttpMethod.POST, "/api/soporte/solicitud-datos", paciente, null).getStatusCode().is2xxSuccessful()).isTrue();

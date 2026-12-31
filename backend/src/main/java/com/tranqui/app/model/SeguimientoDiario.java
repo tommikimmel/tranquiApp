@@ -1,6 +1,7 @@
 package com.tranqui.app.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDate;
@@ -18,6 +19,8 @@ import java.time.LocalDateTime;
 @Builder
 public class SeguimientoDiario {
 
+    // El alta recibe esta entidad en el cuerpo: lo que pone el servidor (READ_ONLY) se devuelve, pero no se lee.
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -44,6 +47,7 @@ public class SeguimientoDiario {
     @Column(name = "notas", columnDefinition = "TEXT")
     private String notas;
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Column(name = "fecha_creacion", nullable = false)
     @Builder.Default
     private LocalDateTime fechaCreacion = LocalDateTime.now();
@@ -51,13 +55,16 @@ public class SeguimientoDiario {
     // Mismo régimen de inalterabilidad que InformeClinico (ver ese modelo y
     // .agent/Etapas/09_cumplimiento_legal_historia_clinica.md): nunca se borra la fila, solo se
     // anula (soft-delete) dejando motivo y hash de integridad.
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Column(name = "estado", length = 30)
     @Builder.Default
     private String estado = "VIGENTE";
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Column(name = "motivo", columnDefinition = "TEXT")
     private String motivo;
 
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Column(name = "hash_integridad", length = 64)
     private String hashIntegridad;
 
@@ -71,7 +78,7 @@ public class SeguimientoDiario {
         }
     }
 
-    @com.fasterxml.jackson.annotation.JsonProperty("nombreMedico")
+    @JsonProperty("nombreMedico")
     public String getNombreMedico() {
         return medico != null ? medico.getNombre() + (medico.getApellido() != null ? " " + medico.getApellido() : "") : null;
     }

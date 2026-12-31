@@ -39,7 +39,7 @@ public class SubscriptionPayment {
     @Column(name = "method", nullable = false, length = 30)
     private String method;
 
-    // APPROVED | REJECTED | PENDING
+    // APPROVED | REJECTED | PENDING | UNDERPAID (menor al esperado) | UNAPPLIED (hay que devolverlo)
     @Column(name = "status", nullable = false, length = 30)
     private String status;
 

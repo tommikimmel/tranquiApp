@@ -135,6 +135,15 @@ class PaywallServiciosTest {
     }
 
     @Test
+    void psiquiatraQueAcabaDePagar_entraSinEsperar() {
+        String token = sesion("recien@mail.com", "PSIQUIATRA");
+        monolito.stubFor(get(urlPathEqualTo(ACCESO)).withQueryParam("email", equalTo("recien@mail.com")).willReturn(json("{\"permitido\": false}")));
+        pedir("/api/chat/canales", token).expectStatus().isForbidden();
+        monolito.stubFor(get(urlPathEqualTo(ACCESO)).withQueryParam("email", equalTo("recien@mail.com")).willReturn(json("{\"permitido\": true}")));
+        pedir("/api/chat/canales", token).expectStatus().isOk();
+    }
+
+    @Test
     void pacienteYSinSesion_noSeConsultaLaSuscripcion() {
         pedir("/api/chat/canales", sesion("pac@mail.com", "PACIENTE")).expectStatus().isOk();
         pedir("/api/chat/canales", null).expectStatus().isOk();

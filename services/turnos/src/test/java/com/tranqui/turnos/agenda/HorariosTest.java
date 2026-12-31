@@ -141,6 +141,7 @@ class HorariosTest {
         int dia = FECHA.getDayOfWeek().getValue();
         List<Franja> franjas = List.of(new Franja(dia, "09:00", "11:00", "ONLINE"), new Franja(dia == 1 ? 2 : 1, "09:00", "11:00", "ONLINE"));
         assertThat(Horarios.bloques(franjas, List.of(), FECHA, 45, 15)).containsExactly(LocalTime.of(9, 0), LocalTime.of(10, 0));
+        assertThat(Horarios.bloques(franjas, List.of(), FECHA.minusWeeks(2), 45, 15)).isEmpty();
     }
 
     @ParameterizedTest

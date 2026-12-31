@@ -6,11 +6,14 @@ import com.tranqui.eventos.EventEnvelope;
 import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.RabbitMQConstantes;
 import com.tranqui.eventos.Topicos;
+import com.tranqui.eventos.data.ReembolsoRealizadoData;
 import com.tranqui.eventos.data.TicketCreadoData;
 import com.tranqui.eventos.data.TurnoCanceladoData;
 import com.tranqui.eventos.data.TurnoConfirmadoData;
+import com.tranqui.eventos.data.TurnoReprogramadoData;
 import com.tranqui.eventos.data.UsuarioActualizadoData;
 import com.tranqui.eventos.data.UsuarioRegistradoData;
+import com.tranqui.eventos.data.VerificacionResueltaData;
 import com.tranqui.notificaciones.contacto.ContactoRepository;
 import com.tranqui.notificaciones.contacto.ContactoService;
 import com.tranqui.notificaciones.mail.EnvioMailException;
@@ -52,6 +55,7 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -178,6 +182,43 @@ class NotificacionesIntegracionTest {
                 anyBoolean(), any(), any(), any(), any());
         assertThat(notificaciones.findAll()).extracting("titulo")
                 .containsExactlyInAnyOrder("Nuevo Turno Reservado", "Turno confirmado");
+    }
+
+    @Test
+    void avisosNuevos_salenUnaSolaVezAunqueElEventoLlegueDosVeces() throws Exception {
+        LocalDate fecha = LocalDate.of(2026, 10, 30);
+        UUID reprogramado = UUID.randomUUID();
+        UUID cancelado = UUID.randomUUID();
+        UUID verificado = UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            publicar(reprogramado, Topicos.TURNOS_TURNO_REPROGRAMADO_V1, "50", 4,
+                    new TurnoReprogramadoData(50L, 1L, 2L, fecha, "10:00", fecha, "11:30"));
+            publicar(cancelado, Topicos.TURNOS_TURNO_CANCELADO_V1, "50", 5, new TurnoCanceladoData(50L, 1L, 2L, "PROFESIONAL",
+                    "Cancelado por usuario", false, fecha, "11:30", true, "SIN_PAGO"));
+            publicar(verificado, Topicos.IDENTIDAD_PROFESIONAL_VERIFICACION_RESUELTA_V1, "2", 3,
+                    new VerificacionResueltaData(2L, "VERIFICADO"));
+        }
+
+        esperar(() -> notificaciones.count() == 4);
+        Thread.sleep(1_000);
+        assertThat(notificaciones.findAll()).extracting("usuarioId", "tipo").containsExactlyInAnyOrder(
+                tuple(1L, "TURNO_REPROGRAMADO"), tuple(1L, "TURNO_CANCELADO"),
+                tuple(2L, "TURNO_CANCELADO_PROPIO"), tuple(2L, "CUENTA_VERIFICADA"));
+    }
+
+    @Test
+    void pagoDeMasDevuelto_mandaUnSoloMailAunqueElEventoLlegueDosVeces() throws Exception {
+        UUID id = UUID.randomUUID();
+        ReembolsoRealizadoData d = new ReembolsoRealizadoData(1L, 1L, 50L, new BigDecimal("45000"), "x", 1L, 2L,
+                LocalDate.of(2026, 10, 30), "10:00", true, "mp-2", true);
+        publicar(id, Topicos.PAGOS_REEMBOLSO_REALIZADO_V1, "1", 2, d);
+        publicar(id, Topicos.PAGOS_REEMBOLSO_REALIZADO_V1, "1", 2, d);
+
+        verify(mails, timeout(10_000)).enviarPagoDeMasDevueltoPaciente(eq("paciente@mail.com"), eq("Ana"), eq("Dra. Ruiz"),
+                eq(LocalDate.of(2026, 10, 30)), any(), any());
+        Thread.sleep(1_000);
+        verify(mails, times(1)).enviarPagoDeMasDevueltoPaciente(any(), any(), any(), any(), any(), any());
+        verify(mails, never()).enviarReembolsoRealizadoPaciente(any(), any(), any(), any(), any(), any());
     }
 
     @Test

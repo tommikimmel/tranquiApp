@@ -3,6 +3,7 @@ package com.tranqui.turnos.datos;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Date;
@@ -26,7 +27,7 @@ public class Turnos {
             + "estado, asistencia, precio, metadata_afiliado, servicio_id, ocupa_agenda, id_financiador, telemedicina_url, "
             + "google_event_id, checkout_url, documento_enviado, es_receta, fecha_creacion, confirmacion_asistencia_email_enviado, "
             + "asistencia_confirmada_paciente, token_confirmacion_asistencia, token_reserva, pago_transaction_id, pago_estado, "
-            + "pago_monto, pago_fecha";
+            + "pago_monto, pago_fecha, cancelado_por";
 
     private final JdbcTemplate jdbc;
     private final RowMapper<Turno> mapeo = (rs, i) -> {
@@ -61,6 +62,7 @@ public class Turnos {
         t.pagoEstado = rs.getString("pago_estado");
         t.pagoMonto = rs.getBigDecimal("pago_monto");
         t.pagoFecha = rs.getObject("pago_fecha", LocalDateTime.class);
+        t.canceladoPor = rs.getString("cancelado_por");
         return t;
     };
 
@@ -75,6 +77,18 @@ public class Turnos {
     /** Para actualizar: bloquea la fila hasta el fin de la transacción (un webhook y "verificar" a la vez). */
     public Optional<Turno> porIdParaActualizar(Long id) {
         return jdbc.query("SELECT " + COLUMNAS + " FROM turno WHERE id = ? FOR UPDATE", mapeo, id).stream().findFirst();
+    }
+
+    /**
+     * De a una reserva por profesional y por paciente: espera a las demás y vale hasta el fin de la transacción, así que
+     * los controles (horario libre, turno activo) se hacen después de llamarlo. Orden fijo para no trabarse entre sí: la
+     * fila del turno ({@link #porIdParaActualizar}) si hace falta, el profesional y el paciente. Sin llamadas HTTP después.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void bloquearReservas(Long medicoId, Long pacienteId) {
+        for (String clave : List.of("turnos-profesional-" + medicoId, "turnos-paciente-" + pacienteId)) {
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> {}, clave);
+        }
     }
 
     /** Un turno nuevo, con el próximo id de la secuencia y la versión 1. */
@@ -99,13 +113,13 @@ public class Turnos {
     }
 
     private void insertar(Turno t) {
-        jdbc.update("INSERT INTO turno (" + COLUMNAS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        jdbc.update("INSERT INTO turno (" + COLUMNAS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 t.id, t.version, t.pacienteId, t.medicoId, Date.valueOf(t.fecha), Time.valueOf(t.horaInicio), Time.valueOf(t.horaFin),
                 t.tipo, t.modalidad, t.estado, t.asistencia, t.precio, t.metadataAfiliado, t.servicioId, t.ocupaAgenda,
                 t.idFinanciador, t.telemedicinaUrl, t.googleEventId, t.checkoutUrl, t.documentoEnviado, t.esReceta,
                 Timestamp.valueOf(t.fechaCreacion), t.confirmacionAsistenciaEmailEnviado, t.asistenciaConfirmadaPaciente,
                 t.tokenConfirmacionAsistencia, t.tokenReserva, t.pagoTransactionId, t.pagoEstado, t.pagoMonto,
-                t.pagoFecha != null ? Timestamp.valueOf(t.pagoFecha) : null);
+                t.pagoFecha != null ? Timestamp.valueOf(t.pagoFecha) : null, t.canceladoPor);
     }
 
     /** Guarda todos los campos y sube la versión (la de los eventos que se publiquen después). */
@@ -117,13 +131,13 @@ public class Turnos {
                         + "id_financiador = ?, telemedicina_url = ?, google_event_id = ?, checkout_url = ?, documento_enviado = ?, "
                         + "es_receta = ?, confirmacion_asistencia_email_enviado = ?, asistencia_confirmada_paciente = ?, "
                         + "token_confirmacion_asistencia = ?, token_reserva = ?, pago_transaction_id = ?, pago_estado = ?, "
-                        + "pago_monto = ?, pago_fecha = ?, actualizado_en = now() WHERE id = ?",
+                        + "pago_monto = ?, pago_fecha = ?, cancelado_por = ?, actualizado_en = now() WHERE id = ?",
                 t.version, t.pacienteId, t.medicoId, Date.valueOf(t.fecha), Time.valueOf(t.horaInicio), Time.valueOf(t.horaFin),
                 t.tipo, t.modalidad, t.estado, t.asistencia, t.precio, t.metadataAfiliado, t.servicioId, t.ocupaAgenda,
                 t.idFinanciador, t.telemedicinaUrl, t.googleEventId, t.checkoutUrl, t.documentoEnviado, t.esReceta,
                 t.confirmacionAsistenciaEmailEnviado, t.asistenciaConfirmadaPaciente, t.tokenConfirmacionAsistencia,
                 t.tokenReserva, t.pagoTransactionId, t.pagoEstado, t.pagoMonto,
-                t.pagoFecha != null ? Timestamp.valueOf(t.pagoFecha) : null, t.id);
+                t.pagoFecha != null ? Timestamp.valueOf(t.pagoFecha) : null, t.canceladoPor, t.id);
         return t;
     }
 
@@ -164,6 +178,21 @@ public class Turnos {
         return Boolean.TRUE.equals(hay);
     }
 
+    /** Los turnos de agenda vigentes desde {@code desde} de un usuario, como paciente o como profesional. */
+    public long activos(Long usuarioId, LocalDate desde) {
+        Long n = jdbc.queryForObject("SELECT count(*) FROM turno WHERE (paciente_id = ? OR medico_id = ?) AND fecha >= ? "
+                + "AND estado IN ('CONFIRMADO', 'PENDIENTE_PAGO') AND ocupa_agenda", Long.class, usuarioId, usuarioId, Date.valueOf(desde));
+        return n != null ? n : 0;
+    }
+
+    /** El mismo documento ya pedido y todavía sin pagar (un doble clic). */
+    public Optional<Turno> documentoRepetido(Turno t, LocalDateTime desde) {
+        return jdbc.query("SELECT " + COLUMNAS + " FROM turno WHERE paciente_id = ? AND medico_id = ? AND servicio_id = ? "
+                        + "AND metadata_afiliado IS NOT DISTINCT FROM ? AND estado = 'PENDIENTE_PAGO' AND NOT ocupa_agenda "
+                        + "AND fecha_creacion > ? ORDER BY id DESC LIMIT 1",
+                mapeo, t.pacienteId, t.medicoId, t.servicioId, t.metadataAfiliado, Timestamp.valueOf(desde)).stream().findFirst();
+    }
+
     /** {@code findPacienteEmailsConTurnoNoCancelado}: de esos mails, los que ya tienen un turno no cancelado. */
     public List<String> emailsConTurnoNoCancelado(Collection<String> emails) {
         if (emails.isEmpty()) {
@@ -189,7 +218,7 @@ public class Turnos {
     /** Las "receta fuera de turno" pagas y sin enviar de un profesional para un paciente. */
     public List<Turno> recetasPendientes(Long medicoId, Long pacienteId) {
         return jdbc.query("SELECT " + COLUMNAS + " FROM turno WHERE medico_id = ? AND paciente_id = ? AND servicio_id = 'receta-fuera' "
-                + "AND estado = 'CONFIRMADO' AND NOT documento_enviado", mapeo, medicoId, pacienteId);
+                + "AND estado = 'CONFIRMADO' AND NOT documento_enviado FOR UPDATE", mapeo, medicoId, pacienteId);
     }
 
     /** Para la resincronización del monolito: todos, o los que cambiaron desde {@code desde}. */

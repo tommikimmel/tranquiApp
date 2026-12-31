@@ -74,20 +74,10 @@ public class Horarios {
         List<Franja> disponibilidad = profesionales.franjas(medicoId, modalidad);
         // Los turnos del día sin filtrar por modalidad a propósito: un profesional no puede estar en dos
         // consultas a la vez, así que un turno presencial también bloquea ese horario online (y al revés).
-        LocalDateTime limiteCincoMin = LocalDateTime.now().minusMinutes(5);
-        List<Turno> existentes = turnos.delDia(medicoId, fecha).stream()
-                .filter(t -> {
-                    if (!t.ocupaAgenda) return false;
-                    if (Turno.EXPIRADO.equals(t.estado)) return false;
-                    if (Turno.PENDIENTE_PAGO.equals(t.estado)) {
-                        return t.fechaCreacion != null && t.fechaCreacion.isAfter(limiteCincoMin);
-                    }
-                    return true;
-                })
-                .toList();
+        List<Turno> existentes = queOcupan(medicoId, fecha);
 
         Profesionales.Agenda agenda = profesionales.porId(medicoId).orElse(null);
-        int duracion = agenda != null && agenda.duracionTurnoMinutos() != null ? agenda.duracionTurnoMinutos() : DURACION_POR_DEFECTO;
+        int duracion = duracion(agenda);
         int intervalo = agenda != null && agenda.intervaloEntreTurnosMinutos() != null ? agenda.intervaloEntreTurnosMinutos() : 0;
         List<LocalTime> locales = bloques(disponibilidad, existentes, fecha, duracion, intervalo);
         if (agenda == null || locales.isEmpty()) {
@@ -108,6 +98,58 @@ public class Horarios {
                     return ocupadosGoogle.stream().noneMatch(o -> hora.isBefore(o.fin()) && fin.isAfter(o.inicio()));
                 })
                 .toList();
+    }
+
+    private List<Turno> queOcupan(Long medicoId, LocalDate fecha) {
+        LocalDateTime limiteCincoMin = LocalDateTime.now().minusMinutes(5);
+        return turnos.delDia(medicoId, fecha).stream()
+                .filter(t -> {
+                    if (!t.ocupaAgenda) return false;
+                    if (Turno.EXPIRADO.equals(t.estado)) return false;
+                    if (Turno.PENDIENTE_PAGO.equals(t.estado)) {
+                        return t.fechaCreacion != null && t.fechaCreacion.isAfter(limiteCincoMin);
+                    }
+                    return true;
+                })
+                .toList();
+    }
+
+    private static int duracion(Profesionales.Agenda agenda) {
+        return agenda != null && agenda.duracionTurnoMinutos() != null ? agenda.duracionTurnoMinutos() : DURACION_POR_DEFECTO;
+    }
+
+    public int duracion(Long medicoId) {
+        return duracion(profesionales.porId(medicoId).orElse(null));
+    }
+
+    /** ¿Otro turno vigente se superpone? Solo mira la base: sirve con {@link Turnos#bloquearReservas} tomado. */
+    public boolean ocupado(Long medicoId, LocalDate fecha, LocalTime desde, LocalTime hasta, Long turnoPropio) {
+        return queOcupan(medicoId, fecha).stream()
+                .anyMatch(t -> !t.id.equals(turnoPropio) && desde.isBefore(t.horaFin) && hasta.isAfter(t.horaInicio));
+    }
+
+    /**
+     * Como {@link #ocupado}, pero si alguno de los dos es un sobreturno pueden encimarse: chocan solo si empiezan a la
+     * misma hora.
+     */
+    public boolean choca(Turno t, LocalDate fecha, LocalTime desde, LocalTime hasta) {
+        return queOcupan(t.medicoId, fecha).stream()
+                .anyMatch(o -> !o.id.equals(t.id) && ("SOBRETUNO".equals(t.tipo) || "SOBRETUNO".equals(o.tipo)
+                        ? desde.equals(o.horaInicio)
+                        : desde.isBefore(o.horaFin) && hasta.isAfter(o.horaInicio)));
+    }
+
+    /** ¿Entra completo en una franja del profesional? Sin exigir la grilla de la reserva: él puede correrlo unos minutos. */
+    public boolean enDisponibilidad(Long medicoId, LocalDate fecha, LocalTime desde, LocalTime hasta, String modalidad) {
+        return profesionales.franjas(medicoId, modalidad).stream()
+                .anyMatch(f -> f.diaSemana() == fecha.getDayOfWeek().getValue()
+                        && !desde.isBefore(LocalTime.parse(f.horaInicio())) && !hasta.isAfter(LocalTime.parse(f.horaFin())));
+    }
+
+    public static void exigirFuturo(LocalDate fecha, LocalTime hora) {
+        if (LocalDateTime.of(fecha, hora).isBefore(LocalDateTime.now(ZONA))) {
+            throw new IllegalArgumentException("La fecha y la hora del turno tienen que ser futuras.");
+        }
     }
 
     /** El conteo de la home pública para varios profesionales; sin modalidad, la unión de las que ofrece. */
@@ -158,7 +200,7 @@ public class Horarios {
             LocalTime fin = LocalTime.parse(franja.horaFin());
             // LocalTime da la vuelta a las 24 h: un turno que termina a medianoche o después no entra en la franja.
             while (inicio.plusMinutes(duracion).isAfter(inicio) && !inicio.plusMinutes(duracion).isAfter(fin)) {
-                boolean enElPasado = fecha.equals(hoy) && inicio.isBefore(ahora);
+                boolean enElPasado = fecha.isBefore(hoy) || (fecha.equals(hoy) && inicio.isBefore(ahora));
                 LocalTime desde = inicio;
                 LocalTime hasta = inicio.plusMinutes(duracion);
                 boolean ocupado = existentes.stream().anyMatch(t -> desde.isBefore(t.horaFin) && hasta.isAfter(t.horaInicio));

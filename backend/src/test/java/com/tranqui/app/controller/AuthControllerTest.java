@@ -138,6 +138,7 @@ class AuthControllerTest {
                 "password", "Secret123",
                 "rol", "PACIENTE",
                 "nombre", "Ana",
+                "apellido", "Paz",
                 "aceptaTerminos", true
         );
 

@@ -1,5 +1,7 @@
 package com.tranqui.app.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tranqui.app.model.InformeClinico;
 import com.tranqui.app.model.SeguimientoDiario;
 import com.tranqui.app.model.dto.InformeClinicoDto;
@@ -170,14 +172,15 @@ class ClinicalControllerUnitTest {
 
     @Test
     void actualizarPaciente_shouldReturn401WhenAnonymous() {
-        assertEquals(401, controller.actualizarPaciente(1L, PacienteDto.builder().build(), null).getStatusCodeValue());
+        assertEquals(401, controller.actualizarPaciente(1L, new ObjectMapper().createObjectNode(), null).getStatusCodeValue());
     }
 
     @Test
     void actualizarPaciente_shouldDelegateToService() {
         PacienteDto dto = PacienteDto.builder().nombre("Ana").build();
-        when(clinicalService.actualizarPaciente(1L, "dra@mail.com", dto)).thenReturn(dto);
-        assertEquals(200, controller.actualizarPaciente(1L, dto, medico).getStatusCodeValue());
+        ObjectNode cambios = new ObjectMapper().createObjectNode().put("nombre", "Ana");
+        when(clinicalService.actualizarPaciente(1L, "dra@mail.com", cambios)).thenReturn(dto);
+        assertEquals(200, controller.actualizarPaciente(1L, cambios, medico).getStatusCodeValue());
     }
 
     @Test

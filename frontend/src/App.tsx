@@ -49,7 +49,7 @@ import SockJS from 'sockjs-client'
 import { Icon } from './components/Icon'
 import type { Appointment, ExternalEvent, NavSection } from './types/dashboard'
 import type { CheckoutTarget } from './types/checkout'
-import { getNotificationVisual, getDoctorSlug } from './utils/dashboardHelpers'
+import { formatDateDDMMYYYY, getNotificationVisual, getDoctorSlug } from './utils/dashboardHelpers'
 import { estaEnDemo } from './demo/modoDemo'
 import { DEMO_ACTIVA } from './constants/features'
 import EntrarDemo from './demo/EntrarDemo'
@@ -113,7 +113,9 @@ export default function App() {
   const [availabilityOnline, setAvailabilityOnline] = useState<any[]>([])
   const [stats, setStats] = useState<any>(null)
   const [statsPeriod, setStatsPeriod] = useState<'DIARIO' | 'SEMANAL' | 'MENSUAL'>('MENSUAL')
-  const [loadingDashboard, setLoadingDashboard] = useState(false)
+  // Los avisos en vivo y los refrescos leen el período de acá: su función queda armada desde que se conectan.
+  const statsPeriodRef = useRef(statsPeriod)
+  const [loadingDashboard, setLoadingDashboard] = useState(true)
   const [loadingSession, setLoadingSession] = useState(true)
   const [hasUnreadChats, setHasUnreadChats] = useState(false)
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false)
@@ -178,6 +180,7 @@ export default function App() {
       if (!localStorage.getItem('tranqui_user')) return
       localStorage.removeItem('tranqui_user')
       setCurrentUser(null)
+      setMedicoInfo(null)
       navigate('/login', { replace: true })
       showAlert(SESION_CERRADA, 'warning')
     }
@@ -216,6 +219,15 @@ export default function App() {
     }
   }, [currentUser, view, loadingSession])
 
+  const volverAlLogin = (mensaje: string) => {
+    // Sin olvidar al usuario, /login lo devolvía al panel y el panel a /login, sin fin y con cientos de pedidos.
+    setCurrentUser(null)
+    setMedicoInfo(null)
+    localStorage.removeItem('tranqui_user')
+    navigate('/login', { replace: true })
+    showAlert(mensaje, 'error')
+  }
+
   // Fetch Dashboard details
   useEffect(() => {
     if (loadingSession) return
@@ -230,7 +242,6 @@ export default function App() {
         navigate('/', { replace: true })
         return
       }
-      setLoadingDashboard(true)
       // Chequeo de suscripción PRIMERO — /subscriptions/my-subscription es la única ruta que el
       // SubscriptionAccessFilter del backend deja pasar siempre. El resto de estas llamadas
       // (turnos, disponibilidad, stats, etc.) el backend las corta con 403 si la suscripción no
@@ -241,55 +252,78 @@ export default function App() {
           setMySubscription(sub)
           const allowed = isSubscriptionAllowed(sub)
           setSubscriptionAccess(allowed ? 'allowed' : 'blocked')
-          if (!allowed) return null
-
-          return Promise.all([
-            api.getPerfil(),
-            api.getTurnosHoy(),
-            api.getDisponibilidad('PRESENCIAL'),
-            api.getDisponibilidad('ONLINE'),
-            api.getStats(statsPeriod),
-            api.getTurnos(),
-            api.getNotificaciones(),
-            api.getMercadoPagoStatus().catch(() => ({ connected: false })),
-            api.getGoogleCalendarStatus().catch(() => ({ connected: false, simulated: false })),
-            api.getTieneNoLeidos().catch(() => false),
-            api.getEventosExternosGoogleCalendar().catch((err) => {
-              console.error("Error al obtener eventos externos de Google Calendar:", err)
-              return []
-            })
-          ]).then(([perfil, turnos, dispPresencial, dispOnline, statsData, allTurnos, notifData, mpStatus, googleStatus, unreadStatus, eventosExternos]) => {
-            setMedicoInfo(perfil)
-            setTodayAppointments(turnos || [])
-            setAvailabilityPresencial(dispPresencial || [])
-            setAvailabilityOnline(dispOnline || [])
-            setStats(statsData)
-            setAllAppointments(allTurnos || [])
-            setNotifications(notifData || [])
-            setMpConnected(!!mpStatus?.connected)
-            setMpEnabled(!!(mpStatus as any)?.mercadopagoEnabled)
-            setGoogleConnected(!!googleStatus?.connected)
-            setGoogleSimulated(!!googleStatus?.simulated)
-            setExternalEvents((eventosExternos as ExternalEvent[]) || [])
-          })
         })
         .catch((err) => {
           // Ya se avisó y se volvió al login (EVENTO_SESION_CERRADA).
           if (err instanceof Error && err.message === SESION_CERRADA) return
           console.error("Error al inicializar dashboard:", err)
-          // Sin olvidar al usuario, /login lo devolvía al panel y el panel a /login, sin fin y con cientos de pedidos.
-          setCurrentUser(null)
-          localStorage.removeItem('tranqui_user')
-          navigate('/login', { replace: true })
-          showAlert(err instanceof Error && err.message === 'Unauthorized'
+          volverAlLogin(err instanceof Error && err.message === 'Unauthorized'
             ? 'Tu sesión venció. Volvé a ingresar.'
-            : 'No pudimos cargar tu panel. Probá ingresar de nuevo en unos minutos.', 'error')
-        })
-        .finally(() => {
-          setLoadingDashboard(false)
+            : 'No pudimos cargar tu panel. Probá ingresar de nuevo en unos minutos.')
         })
     }
   }, [view, currentUser, loadingSession])
+
+  const esProfesional = currentUser?.rol === 'PSIQUIATRA' || currentUser?.rol === 'MEDICO'
+  const panelHabilitado = !loadingSession && view === 'dashboard' && esProfesional && subscriptionAccess === 'allowed'
+
+  // Carga del panel: apenas la suscripción pasa a permitida, sea al entrar o al acreditarse el pago.
+  useEffect(() => {
+    if (!panelHabilitado) return
+    let vigente = true
+    let reintento: ReturnType<typeof setTimeout> | undefined
+    const cargar = (intento: number) => {
+      Promise.all([
+        api.getPerfil(),
+        api.getTurnosHoy(),
+        api.getDisponibilidad('PRESENCIAL'),
+        api.getDisponibilidad('ONLINE'),
+        api.getStats(statsPeriodRef.current),
+        api.getTurnos(),
+        api.getNotificaciones(),
+        api.getMercadoPagoStatus().catch(() => ({ connected: false })),
+        api.getGoogleCalendarStatus().catch(() => ({ connected: false, simulated: false })),
+        api.getTieneNoLeidos().catch(() => false),
+        api.getEventosExternosGoogleCalendar().catch((err) => {
+          console.error("Error al obtener eventos externos de Google Calendar:", err)
+          return []
+        })
+      ]).then(([perfil, turnos, dispPresencial, dispOnline, statsData, allTurnos, notifData, mpStatus, googleStatus, noLeidos, eventosExternos]) => {
+        if (!vigente) return
+        setMedicoInfo(perfil)
+        setTodayAppointments(turnos || [])
+        setAvailabilityPresencial(dispPresencial || [])
+        setAvailabilityOnline(dispOnline || [])
+        setStats(statsData)
+        setAllAppointments(allTurnos || [])
+        setNotifications(notifData || [])
+        setMpConnected(!!mpStatus?.connected)
+        setMpEnabled(!!(mpStatus as any)?.mercadopagoEnabled)
+        setGoogleConnected(!!googleStatus?.connected)
+        setGoogleSimulated(!!googleStatus?.simulated)
+        setHasUnreadChats(!!noLeidos)
+        setExternalEvents((eventosExternos as ExternalEvent[]) || [])
+        setLoadingDashboard(false)
+      }).catch((err) => {
+        if (!vigente || (err instanceof Error && err.message === SESION_CERRADA)) return
+        if (err instanceof Error && err.message === 'Unauthorized') {
+          volverAlLogin('Tu sesión venció. Volvé a ingresar.')
+          return
+        }
+        // Recién acreditado el pago, los demás servicios pueden tardar en enterarse y rechazar el pedido: se insiste.
+        console.error("Error al cargar el panel, se reintenta:", err)
+        if (intento === 4) showAlert('Tu panel está tardando más de lo normal en cargar. Seguimos intentando.', 'warning')
+        reintento = setTimeout(() => cargar(intento + 1), Math.min(2000 * intento, 15000))
+      })
+    }
+    cargar(1)
+    return () => {
+      vigente = false
+      clearTimeout(reintento)
+      setLoadingDashboard(true)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelHabilitado, currentUser])
 
   // Re-chequeo periódico de la suscripción mientras el profesional está adentro del panel.
   // Dos casos, con distinta urgencia:
@@ -317,18 +351,78 @@ export default function App() {
     return () => clearInterval(interval)
   }, [loadingSession, view, currentUser, subscriptionAccess])
 
+  // Un guardado del perfil por vez, en el orden en que se pidieron.
+  const guardarEnPerfil = (guardar: (perfil: Record<string, unknown> | null) => Promise<Record<string, unknown>>) => {
+    const turno = colaPerfilRef.current.then(async () => {
+      const updated = await guardar(medicoInfoRef.current)
+      medicoInfoRef.current = updated
+      setMedicoInfo(updated)
+    })
+    colaPerfilRef.current = turno.catch(() => { /* el error lo muestra quien guardó */ })
+    return turno
+  }
+
+  const refreshDashboardAppointments = () => {
+    const periodo = statsPeriodRef.current
+    Promise.all([
+      api.getTurnosHoy(),
+      api.getTurnos(),
+      api.getStats(periodo)
+    ]).then(([turnos, allTurnos, statsData]) => {
+      setTodayAppointments(turnos || [])
+      setAllAppointments(allTurnos || [])
+      if (statsPeriodRef.current === periodo) setStats(statsData)
+    }).catch(err => console.error("Error refreshing appointments:", err));
+  }
+
+  const refrescarEventosExternos = () => {
+    api.getEventosExternosGoogleCalendar()
+      .then((eventos) => setExternalEvents((eventos as ExternalEvent[]) || []))
+      .catch((err) => console.error("Error al actualizar los eventos de Google Calendar:", err))
+  }
+
+  // Solo se cambia el perfil cuando ya está verificado, y en la cola de guardados: no puede pisar lo que se está editando.
+  const refrescarVerificacion = () => {
+    guardarEnPerfil(async (actual) => {
+      const perfil = await api.getPerfil()
+      return perfil?.verificadoAdmin || !actual ? perfil : actual
+    }).catch((err) => console.error("Error al consultar la verificación de la cuenta:", err))
+  }
+
+  // Lo que cambia fuera de esta pantalla se actualiza solo: al volver a la pestaña y cada minuto.
+  const panelEnVivo = panelHabilitado && !loadingDashboard && !pestanaBloqueada && !estaEnDemo()
+  const enVerificacion = !!medicoInfo && !medicoInfo.verificadoAdmin
+  useEffect(() => {
+    if (!panelEnVivo) return
+    let ultimo = 0
+    const refrescar = () => {
+      // Volver a la pestaña dispara focus y visibilitychange juntos: con uno alcanza.
+      if (document.visibilityState === 'hidden' || Date.now() - ultimo < 2000) return
+      ultimo = Date.now()
+      refrescarEventosExternos()
+      refreshDashboardAppointments()
+      if (enVerificacion) refrescarVerificacion()
+    }
+    const reloj = setInterval(refrescar, 60 * 1000)
+    window.addEventListener('focus', refrescar)
+    document.addEventListener('visibilitychange', refrescar)
+    return () => {
+      clearInterval(reloj)
+      window.removeEventListener('focus', refrescar)
+      document.removeEventListener('visibilitychange', refrescar)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelEnVivo, enVerificacion])
+
   // WebSocket Live Notifications Handler
   useEffect(() => {
     if (loadingSession) return
 
-    // Igual que el resto de la carga del dashboard: si el paywall todavía está bloqueando al
-    // profesional (o no se terminó de chequear), /api/medicos/perfil devuelve 403 — evita
-    // disparar ese fetch (y el 403 ruidoso en consola) hasta que subscriptionAccess === 'allowed'.
+    // El canal lleva el id del perfil: se conecta recién cuando el panel lo cargó.
     // En la demo no hay avisos en vivo: nada se conecta al servidor.
-    if (!pestanaBloqueada && !estaEnDemo() && currentUser && currentUser.rol === 'PSIQUIATRA' && view === 'dashboard' && subscriptionAccess === 'allowed') {
+    if (!pestanaBloqueada && !estaEnDemo() && currentUser && currentUser.rol === 'PSIQUIATRA' && view === 'dashboard' && subscriptionAccess === 'allowed' && medicoInfo?.id) {
+      const idPerfil = medicoInfo.id
       const clients: Client[] = [];
-      api.getPerfil().then((perfil) => {
-        if (perfil && perfil.id) {
           // Mismo canal en los dos endpoints: ver ENDPOINTS_AVISOS_EN_VIVO.
           for (const endpoint of ENDPOINTS_AVISOS_EN_VIVO) {
           const socketUrl = `${getBackendOrigin()}${endpoint}`;
@@ -338,8 +432,8 @@ export default function App() {
             webSocketFactory: () => new SockJS(socketUrl, null, { withCredentials: true } as any),
             reconnectDelay: 5000,
             onConnect: () => {
-              console.log("WebSocket de Notificaciones conectado para ID:", perfil.id)
-              client?.subscribe(`/topic/notificaciones/${perfil.id}`, (stompMsg) => {
+              console.log("WebSocket de Notificaciones conectado para ID:", idPerfil)
+              client?.subscribe(`/topic/notificaciones/${idPerfil}`, (stompMsg) => {
                 try {
                   const data = JSON.parse(stompMsg.body)
                   console.log("WebSocket notification received:", data)
@@ -353,19 +447,17 @@ export default function App() {
                     setHasUnreadChats(true)
                   }
 
-                  if (data.tipo === 'TURNO_RESERVADO' || data.tipo === 'TURNO_CANCELADO') {
-                    // Refresh appointments list too so calendar updates immediately
-                    api.getTurnos().then((turnos) => {
-                      setAllAppointments(turnos || [])
-                    })
-                    api.getTurnosHoy().then((turnosHoy) => {
-                      setTodayAppointments(turnosHoy || [])
-                    })
-                    // A turno reserved/cancelled by the patient (not through the médico's own
-                    // cancel/reschedule actions) previously left the stat cards stale until the
-                    // next full page load, since only the appointment lists were refreshed here.
-                    api.getStats(statsPeriod).then(setStats)
+                  if (data.tipo === 'CUENTA_VERIFICADA') {
+                    refrescarVerificacion()
+                  }
 
+                  if (data.tipo?.startsWith('TURNO_') || data.tipo === 'DOCUMENTO_PENDIENTE') {
+                    refreshDashboardAppointments()
+                    refrescarEventosExternos()
+                  }
+
+                  // TURNO_CANCELADO_PROPIO (lo canceló el profesional) actualiza la agenda, sin cartel.
+                  if (data.tipo === 'TURNO_RESERVADO' || data.tipo === 'TURNO_CANCELADO') {
                     // Parse patient name from message
                     let name = "Paciente"
                     let msg = data.mensaje || ""
@@ -376,10 +468,11 @@ export default function App() {
                     } else if (cancelacionMatch) {
                       name = cancelacionMatch[1]
                     }
+                    const cuando = msg.match(/(\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4}) a las (\d{1,2}:\d{2})/)
                     setNewPatientAlert({
                       nombre: name,
-                      fecha: new Date().toLocaleDateString('es-AR'),
-                      hora: "10:00",
+                      fecha: cuando ? formatDateDDMMYYYY(cuando[1]) : '',
+                      hora: cuando ? cuando[2] : '',
                       tipo: data.tipo === 'TURNO_CANCELADO' ? 'CANCELADO' : 'RESERVADO'
                     })
                   }
@@ -392,8 +485,6 @@ export default function App() {
           client.activate()
           clients.push(client)
           }
-        }
-      }).catch(err => console.error("Error fetching profile for WebSocket initialization:", err))
 
       return () => {
         clients.forEach((c) => c.deactivate())
@@ -403,13 +494,14 @@ export default function App() {
     // reference on an unrelated re-render would tear the socket down and recreate it mid-handshake
     // ("WebSocket is closed before the connection is established"), same bug fixed in LandingPage.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser?.id, currentUser?.rol, view, loadingSession, subscriptionAccess, pestanaBloqueada])
+  }, [currentUser?.id, currentUser?.rol, view, loadingSession, subscriptionAccess, pestanaBloqueada, medicoInfo?.id])
 
   const handleStatsPeriodChange = async (periodo: 'DIARIO' | 'SEMANAL' | 'MENSUAL') => {
     setStatsPeriod(periodo)
+    statsPeriodRef.current = periodo
     try {
       const updated = await api.getStats(periodo)
-      setStats(updated)
+      if (statsPeriodRef.current === periodo) setStats(updated)
     } catch (err) {
       console.error("Error al obtener las métricas del período seleccionado:", err)
     }
@@ -428,17 +520,6 @@ export default function App() {
   // values again — and worse, re-imported the saved availability slots against the stale
   // duración, silently dropping slots that no longer "fit" the mismatched grid. Routing the save
   // through here and updating medicoInfo keeps the two in sync.
-  // Un guardado del perfil por vez, en el orden en que se pidieron.
-  const guardarEnPerfil = (guardar: (perfil: Record<string, unknown> | null) => Promise<Record<string, unknown>>) => {
-    const turno = colaPerfilRef.current.then(async () => {
-      const updated = await guardar(medicoInfoRef.current)
-      medicoInfoRef.current = updated
-      setMedicoInfo(updated)
-    })
-    colaPerfilRef.current = turno.catch(() => { /* el error lo muestra quien guardó */ })
-    return turno
-  }
-
   const handleSaveAgendaConfig = async (config: { duracionTurnoMinutos: number; intervaloEntreTurnosMinutos: number }) => {
     await guardarEnPerfil(() => api.actualizarConfigAgenda(config))
   }
@@ -576,6 +657,7 @@ export default function App() {
       console.error("Error al cerrar sesión:", err)
     }
     setCurrentUser(null)
+    setMedicoInfo(null)
     localStorage.removeItem('tranqui_user')
     navigate('/')
   }
@@ -586,18 +668,6 @@ export default function App() {
         setNotifications(notifications.map(n => ({ ...n, leido: true })))
       })
       .catch((err) => console.error("Error al marcar notificaciones como leídas:", err))
-  }
-
-  const refreshDashboardAppointments = () => {
-    Promise.all([
-      api.getTurnosHoy(),
-      api.getTurnos(),
-      api.getStats(statsPeriod)
-    ]).then(([turnos, allTurnos, statsData]) => {
-      setTodayAppointments(turnos || [])
-      setAllAppointments(allTurnos || [])
-      setStats(statsData)
-    }).catch(err => console.error("Error refreshing appointments:", err));
   }
 
   const handleCancelAppointment = (turnoId: number) => {
@@ -656,7 +726,7 @@ export default function App() {
       })
       .catch(err => {
         console.error(err);
-        showAlert("Error al reprogramar el turno.", "error");
+        showAlert(err instanceof Error && err.message ? err.message : "Error al reprogramar el turno.", "error");
       });
   }
 
@@ -1033,12 +1103,12 @@ export default function App() {
               )}
             </div>
             <h3 className="dialogo__titulo">
-              {newPatientAlert.tipo === 'CANCELADO' ? 'Turno Cancelado' : '¡Nuevo Paciente Registrado!'}
+              {newPatientAlert.tipo === 'CANCELADO' ? 'Turno Cancelado' : 'Nuevo turno reservado'}
             </h3>
             <p className="dialogo__texto">
               {newPatientAlert.tipo === 'CANCELADO'
-                ? <>El paciente <strong>{newPatientAlert.nombre}</strong> canceló su turno.</>
-                : <>El paciente <strong>{newPatientAlert.nombre}</strong> ha reservado un nuevo turno y el pago ha sido aprobado correctamente.</>}
+                ? <>El paciente <strong>{newPatientAlert.nombre}</strong> canceló su turno{newPatientAlert.fecha && ` del ${newPatientAlert.fecha} a las ${newPatientAlert.hora} hs`}.</>
+                : <>El paciente <strong>{newPatientAlert.nombre}</strong> reservó un turno{newPatientAlert.fecha && ` para el ${newPatientAlert.fecha} a las ${newPatientAlert.hora} hs`} y el pago fue aprobado.</>}
             </p>
             <button
               className="btn btn--primary btn--bloque dialogo__accion"

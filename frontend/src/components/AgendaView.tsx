@@ -22,23 +22,98 @@ function leerHorasVisibles(clave: string): HorasVisibles {
   return TODAS_LAS_HORAS
 }
 
+type Franja = { diaSemana: number; horaInicio: string; horaFin: string }
+// Un día: las franjas tal como están guardadas y los horarios marcados en la grilla. Lo que no se toca se
+// guarda idéntico; solo se rearman las franjas donde el profesional agregó o quitó un horario.
+type Dia = { franjas: Franja[]; marcados: Set<string> }
+type Dias = { [dia: number]: Dia }
+
 type AgendaModalidadGridHandle = {
-  getDtos: () => any[]
+  getDtos: () => Franja[]
   hasSlots: () => boolean
-  applySlots: (slots: { [key: number]: Set<string> }) => void
-  getSelectedSlots: () => { [key: number]: Set<string> }
+  applySlots: (dias: Dias) => void
+  getSelectedSlots: () => Dias
+}
+
+const DIAS_VISIBLES = [1, 2, 3, 4, 5]
+const NOMBRES_DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+const DIA_VACIO: Dia = { franjas: [], marcados: new Set() }
+
+const toMinutes = (t: string) => {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + m
+}
+const toTimeStr = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+
+// Los horarios que el servidor ofrece dentro de una franja: desde su inicio, cada duración + intervalo (Horarios.bloques).
+function horariosDeFranja(f: Franja, duracion: number, paso: number): string[] {
+  const horarios: string[] = []
+  for (let t = toMinutes(f.horaInicio); t + duracion <= toMinutes(f.horaFin); t += paso) horarios.push(toTimeStr(t))
+  return horarios
+}
+
+function diasDesdeFranjas(franjas: Franja[], duracion: number, paso: number): Dias {
+  const dias: Dias = {}
+  franjas.forEach(({ diaSemana, horaInicio, horaFin }) => {
+    const f = { diaSemana, horaInicio, horaFin }
+    const dia = (dias[diaSemana] ??= { franjas: [], marcados: new Set() })
+    dia.franjas.push(f)
+    horariosDeFranja(f, duracion, paso).forEach((h) => dia.marcados.add(h))
+  })
+  return dias
+}
+
+const porInicio = (a: Franja, b: Franja) => toMinutes(a.horaInicio) - toMinutes(b.horaInicio)
+
+// Todos los horarios que se pueden marcar ese día. Siguen a las franjas guardadas (9:00, 9:45…); sin ninguna, a HORA_ANCLA.
+function horariosPosibles(franjas: Franja[], duracion: number, paso: number): string[] {
+  const propios = [...new Set(franjas.flatMap((f) => horariosDeFranja(f, duracion, paso)))]
+  const anclas = franjas.length > 0 ? [...franjas].sort(porInicio).map((f) => toMinutes(f.horaInicio)) : [HORA_ANCLA * 60]
+  const candidatos: number[] = []
+  for (let t = anclas[0] - paso; t >= HORA_MINIMA * 60; t -= paso) candidatos.push(t)
+  anclas.forEach((ancla, i) => {
+    const limite = anclas[i + 1] ?? (HORA_MAXIMA + 1) * 60
+    for (let t = ancla; t + duracion <= limite; t += paso) if (t >= HORA_MINIMA * 60) candidatos.push(t)
+  })
+  const libres = candidatos.map(toTimeStr).filter((c) => !propios.some((p) => Math.abs(toMinutes(p) - toMinutes(c)) < duracion))
+  return [...propios, ...libres].sort()
+}
+
+// Las franjas sin cambios: siguen marcados todos sus horarios y no se agregó otro encima.
+function franjasIntactas({ franjas, marcados }: Dia, duracion: number, paso: number): Franja[] {
+  const propios = new Set(franjas.flatMap((f) => horariosDeFranja(f, duracion, paso)))
+  const agregados = [...marcados].filter((h) => !propios.has(h)).map(toMinutes)
+  return franjas.filter((f) =>
+    horariosDeFranja(f, duracion, paso).every((h) => marcados.has(h)) &&
+    !agregados.some((a) => a < toMinutes(f.horaFin) && a + duracion > toMinutes(f.horaInicio)))
+}
+
+function franjasDelDia(diaSemana: number, dia: Dia, duracion: number, paso: number): Franja[] {
+  const intactas = franjasIntactas(dia, duracion, paso)
+  const cubiertos = new Set(intactas.flatMap((f) => horariosDeFranja(f, duracion, paso)))
+  // Los horarios seguidos se juntan en una sola franja, que el servidor vuelve a dividir igual.
+  const nuevas: Franja[] = []
+  let ultimo = NaN
+  ;[...dia.marcados].filter((h) => !cubiertos.has(h)).sort().forEach((h) => {
+    const inicio = toMinutes(h)
+    const horaFin = toTimeStr(inicio + duracion)
+    if (inicio === ultimo + paso) nuevas[nuevas.length - 1].horaFin = horaFin
+    else nuevas.push({ diaSemana, horaInicio: h, horaFin })
+    ultimo = inicio
+  })
+  return [...intactas, ...nuevas].sort(porInicio)
 }
 
 // One weekly grid of bookable slots for a single modalidad (presencial o online). Extracted
 // out of AgendaView so a médico who offers both modalidades can have two of these mounted at
-// once (see AgendaView) — each keeps its own selectedSlots, but duracionTurno/intervaloTurno
+// once (see AgendaView) — each keeps its own dias, but duracionTurno/intervaloTurno
 // are shared settings passed down as props since they're the same underlying médico setting
 // regardless of modalidad. Exposes getDtos/applySlots via ref so AgendaView's single "Guardar
 // cambios" button and "copiar de la otra agenda" action can reach into whichever grid(s) are
-// mounted without lifting all of selectedSlots up.
+// mounted without lifting all of dias up.
 const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
   { initialAvailability, duracionTurno, intervaloTurno, horas, onCambiarHoras }: {
-    initialAvailability: any[]
+    initialAvailability: Franja[]
     duracionTurno: number
     intervaloTurno: number
     horas: HorasVisibles
@@ -46,6 +121,7 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
   },
   ref: React.Ref<AgendaModalidadGridHandle>
 ) {
+  const paso = duracionTurno + intervaloTurno
   const weekdays = [
     { name: 'Lunes', abbr: 'Lun', num: 1 },
     { name: 'Martes', abbr: 'Mar', num: 2 },
@@ -53,26 +129,12 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
     { name: 'Jueves', abbr: 'Jue', num: 4 },
     { name: 'Viernes', abbr: 'Vie', num: 5 },
   ]
-  // Per-day set of selected bookable-slot start times ("HH:mm"). Each slot is duracionTurno
-  // minutes long; consecutive slots are spaced duracionTurno+intervaloTurno minutes apart —
-  // so the grid of clickable positions (and therefore what's selectable) changes whenever
-  // either setting changes. There's no separate "franja horaria" editor anymore: the grid
-  // below (formerly a read-only preview) IS the editor.
-  const [selectedSlots, setSelectedSlots] = useState<{ [key: number]: Set<string> }>({
-    1: new Set(), 2: new Set(), 3: new Set(), 4: new Set(), 5: new Set()
-  })
-
-  const toMinutes = (t: string) => {
-    const [h, m] = t.split(':').map(Number)
-    return h * 60 + m
-  }
-  const toTimeStr = (mins: number) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
+  // Each slot is duracionTurno minutes long; consecutive slots are spaced `paso` minutes apart. There's no
+  // separate "franja horaria" editor: the grid below IS the editor.
+  const [dias, setDias] = useState<Dias>(() => diasDesdeFranjas(initialAvailability, duracionTurno, paso))
 
   // ── Bookable-slot grid geometry ──────────────────────────────────────────
-  // The grid shows `horas` (05:00–22:00 by default). Candidate slot start times always cover the
-  // whole window, 22:00 row included, whatever is visible, anchored to HORA_ANCLA and stepped by
-  // duracionTurno+intervaloTurno ("paso") — this is the actual set of times a médico can
-  // toggle on/off, so it reflows whenever either setting changes.
+  // The grid shows `horas` (05:00–22:00 by default); los horarios de afuera se avisan más abajo.
   const GRID_START_HOUR = horas.desde
   const GRID_END_HOUR = horas.hasta + 1 // la última hora elegida también se ve
   const GRID_MINUTES = (GRID_END_HOUR - GRID_START_HOUR) * 60
@@ -81,161 +143,72 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
   const altoMinimo = `${Math.ceil((GRID_MINUTES / duracionTurno) * 15)}px`
   const gridHours = Array.from({ length: GRID_END_HOUR - GRID_START_HOUR }, (_, i) => GRID_START_HOUR + i)
 
-  const computeCandidateStarts = (dur: number, interval: number): string[] => {
-    const starts: string[] = []
-    const step = dur + interval
-    if (step > 0) {
-      let cursor = HORA_ANCLA * 60
-      while (cursor - step >= HORA_MINIMA * 60) cursor -= step
-      const limit = (HORA_MAXIMA + 1) * 60
-      while (cursor + dur <= limit) {
-        starts.push(toTimeStr(cursor))
-        cursor += step
-      }
-    }
-    return starts
-  }
-
-  const candidateStarts = computeCandidateStarts(duracionTurno, intervaloTurno)
   const esVisible = (inicio: string) => toMinutes(inicio) >= GRID_START_HOUR * 60 && toMinutes(inicio) + duracionTurno <= GRID_END_HOUR * 60
 
-  // Collapses a day's individually-toggled slots (picked from `candidates`, each `dur` minutes
-  // long) back into contiguous { start, end } ranges — the inverse of slotsFromRanges below.
-  const rangesFromDaySlots = (daySet: Set<string>, candidates: string[], dur: number): { start: string; end: string }[] => {
-    const ranges: { start: string; end: string }[] = []
-    let runStart: string | null = null
-    candidates.forEach((cand, idx) => {
-      const isSelected = daySet.has(cand)
-      if (isSelected && runStart === null) runStart = cand
-      const nextSelected = isSelected && candidates[idx + 1] !== undefined && daySet.has(candidates[idx + 1])
-      if (isSelected && !nextSelected && runStart !== null) {
-        ranges.push({ start: runStart, end: toTimeStr(toMinutes(cand) + dur) })
-        runStart = null
-      }
-    })
-    return ranges
+  const getDtos = (duracion = duracionTurno, cada = paso) =>
+    Object.entries(dias).flatMap(([num, dia]) => franjasDelDia(Number(num), dia, duracion, cada))
+
+  // Al cambiar duración o intervalo, las franjas quedan como estaban y se vuelven a dividir en horarios.
+  const [grilla, setGrilla] = useState({ duracion: duracionTurno, paso })
+  if (grilla.duracion !== duracionTurno || grilla.paso !== paso) {
+    setGrilla({ duracion: duracionTurno, paso })
+    setDias(diasDesdeFranjas(getDtos(grilla.duracion, grilla.paso), duracionTurno, paso))
   }
-
-  // Selects every candidate grid slot that fully fits inside one of the given ranges — used
-  // both to import saved availability and to re-fit existing ranges onto a new grid.
-  const slotsFromRanges = (ranges: { horaInicio?: string; horaFin?: string; start?: string; end?: string }[], candidates: string[], dur: number): Set<string> => {
-    const set = new Set<string>()
-    candidates.forEach((cand) => {
-      const candMin = toMinutes(cand)
-      const fits = ranges.some((r) => {
-        const startMin = toMinutes((r.horaInicio ?? r.start)!)
-        const endMin = toMinutes((r.horaFin ?? r.end)!)
-        return candMin >= startMin && candMin + dur <= endMin
-      })
-      if (fits) set.add(cand)
-    })
-    return set
-  }
-
-  // Tracks the duración/intervalo the grid was last built against, so a later change can diff
-  // against it.
-  const prevGridRef = React.useRef<{ duracion: number; intervalo: number } | null>(null)
-
-  // One-time import: translate the médico's previously saved availability ranges for this
-  // modalidad (already fetched by AgendaView before this component ever mounts) into the
-  // equivalent set of selected grid slots. Any saved boundary that doesn't line up with the
-  // fixed grid is naturally dropped — expected, since availability is now defined purely by
-  // toggling grid slots.
-  const importedRef = React.useRef(false)
-  useEffect(() => {
-    if (importedRef.current) return
-    importedRef.current = true
-    const byDay: { [key: number]: any[] } = { 1: [], 2: [], 3: [], 4: [], 5: [] }
-    initialAvailability.forEach((disp: any) => {
-      const dayNum = disp.diaSemana
-      if (dayNum < 1 || dayNum > 5) return
-      byDay[dayNum].push(disp)
-    })
-    const next: { [key: number]: Set<string> } = { 1: new Set(), 2: new Set(), 3: new Set(), 4: new Set(), 5: new Set() }
-    weekdays.forEach((d) => { next[d.num] = slotsFromRanges(byDay[d.num], candidateStarts, duracionTurno) })
-    setSelectedSlots(next)
-    prevGridRef.current = { duracion: duracionTurno, intervalo: intervaloTurno }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Whenever duración/intervalo change AFTER the initial import (i.e. el médico tweaks the
-  // shared selects in AgendaView mid-session), the grid's candidate positions shift. Rather
-  // than dropping every selected slot that no longer lines up (wiping out the whole schedule),
-  // we translate the previously selected slots into { start, end } ranges under the OLD grid,
-  // then re-fit those same ranges onto the NEW grid — the médico's franjas horarias survive.
-  useEffect(() => {
-    if (!importedRef.current || prevGridRef.current === null) return
-    const { duracion: prevDuracion, intervalo: prevIntervalo } = prevGridRef.current
-    if (prevDuracion === duracionTurno && prevIntervalo === intervaloTurno) return
-    const prevCandidates = computeCandidateStarts(prevDuracion, prevIntervalo)
-    setSelectedSlots((prev) => {
-      const next: { [key: number]: Set<string> } = {}
-      weekdays.forEach((d) => {
-        const daySet = prev[d.num] || new Set<string>()
-        const ranges = rangesFromDaySlots(daySet, prevCandidates, prevDuracion)
-        next[d.num] = slotsFromRanges(ranges, candidateStarts, duracionTurno)
-      })
-      return next
-    })
-    prevGridRef.current = { duracion: duracionTurno, intervalo: intervaloTurno }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [duracionTurno, intervaloTurno])
 
   const toggleSlot = (dayNum: number, slotStart: string) => {
-    setSelectedSlots((prev) => {
-      const daySet = new Set(prev[dayNum])
-      if (daySet.has(slotStart)) daySet.delete(slotStart)
-      else daySet.add(slotStart)
-      return { ...prev, [dayNum]: daySet }
+    setDias((prev) => {
+      const { franjas, marcados } = prev[dayNum] ?? DIA_VACIO
+      const nuevos = new Set(marcados)
+      if (nuevos.has(slotStart)) nuevos.delete(slotStart)
+      else nuevos.add(slotStart)
+      return { ...prev, [dayNum]: { franjas, marcados: nuevos } }
     })
   }
 
-  // Merges a day's individually-toggled slots back into contiguous { start, end } ranges for
-  // saving — e.g. three consecutive selected slots collapse into one range dto, which the
-  // backend re-expands into the same slots via the same duración+intervalo stepping.
-  const buildRangesForDay = (dayNum: number): { start: string; end: string }[] =>
-    rangesFromDaySlots(selectedSlots[dayNum] || new Set<string>(), candidateStarts, duracionTurno)
+  // Franjas guardadas que la grilla no puede mostrar (fin de semana, más cortas que un turno, fuera de 5 a 23 h):
+  // se conservan, se avisan y solo se borran si el profesional lo pide.
+  const noMostrables = Object.values(dias).flatMap((dia) => franjasIntactas(dia, duracionTurno, paso)).filter((f) => {
+    const horarios = horariosDeFranja(f, duracionTurno, paso)
+    return !DIAS_VISIBLES.includes(f.diaSemana) || horarios.length === 0 ||
+      horarios.some((h) => toMinutes(h) < HORA_MINIMA * 60 || toMinutes(h) + duracionTurno > (HORA_MAXIMA + 1) * 60)
+  })
+  const quitarFranja = (franja: Franja) => {
+    setDias((prev) => ({
+      ...prev,
+      [franja.diaSemana]: diasDesdeFranjas(
+        franjasDelDia(franja.diaSemana, prev[franja.diaSemana], duracionTurno, paso).filter((f) => f !== franja),
+        duracionTurno, paso,
+      )[franja.diaSemana] ?? DIA_VACIO,
+    }))
+  }
 
   // "Copiar horario a todos los días": overwrites every weekday's selection with a copy of the
   // given day's selected slots — a one-click way to avoid re-toggling the same schedule 5 times.
   // Distinct from AgendaView's "copiar de la otra agenda" (between modalidades) — this one only
   // ever touches days within THIS grid.
+  const copiarDia = ({ franjas, marcados }: Dia, diaSemana: number): Dia =>
+    ({ franjas: franjas.map((f) => ({ ...f, diaSemana })), marcados: new Set(marcados) })
   const copySlotsToAllDays = (dayNum: number) => {
-    const source = selectedSlots[dayNum]
-    if (!source || source.size === 0) return
-    setSelectedSlots((prev) => {
-      const next: { [key: number]: Set<string> } = { ...prev }
-      weekdays.forEach((d) => { next[d.num] = new Set(source) })
-      return next
-    })
+    setDias((prev) => ({ ...prev, ...Object.fromEntries(DIAS_VISIBLES.map((d) => [d, copiarDia(prev[dayNum], d)])) }))
   }
+
+  const cantidad = (dia: number) => dias[dia]?.marcados.size ?? 0
 
   // The day whose slots the "copy to all days" action would use — the first weekday (in
   // Lun→Vie order) that already has a schedule defined, defaulting to Lunes.
-  const copySourceDay = weekdays.find((d) => (selectedSlots[d.num]?.size || 0) > 0) || weekdays[0]
+  const copySourceDay = weekdays.find((d) => cantidad(d.num) > 0) || weekdays[0]
 
   // Achicar la vista no borra horarios: los que quedan afuera se siguen ofreciendo, así que se avisa.
-  const fueraDeVista = weekdays.reduce((n, d) => n + [...(selectedSlots[d.num] || [])].filter((s) => !esVisible(s)).length, 0)
+  const fueraDeVista = weekdays.reduce((n, d) => n + [...(dias[d.num]?.marcados ?? [])].filter((s) => !esVisible(s)).length, 0)
 
   React.useImperativeHandle(ref, () => ({
-    getDtos: () => {
-      const dtos: any[] = []
-      weekdays.forEach((day) => {
-        buildRangesForDay(day.num).forEach((range) => {
-          dtos.push({ diaSemana: day.num, horaInicio: range.start, horaFin: range.end })
-        })
-      })
-      return dtos
+    getDtos: () => getDtos(),
+    hasSlots: () => DIAS_VISIBLES.some((d) => (dias[d]?.franjas.length ?? 0) + cantidad(d) > 0),
+    applySlots: (origen) => {
+      setDias((prev) => ({ ...prev, ...Object.fromEntries(DIAS_VISIBLES.map((d) => [d, copiarDia(origen[d] ?? DIA_VACIO, d)])) }))
     },
-    hasSlots: () => weekdays.some((d) => (selectedSlots[d.num]?.size || 0) > 0),
-    applySlots: (slots) => {
-      setSelectedSlots({
-        1: new Set(slots[1] || []), 2: new Set(slots[2] || []), 3: new Set(slots[3] || []),
-        4: new Set(slots[4] || []), 5: new Set(slots[5] || [])
-      })
-    },
-    getSelectedSlots: () => selectedSlots,
-  }), [selectedSlots, duracionTurno])
+    getSelectedSlots: () => dias,
+  }))
 
   return (
     <>
@@ -252,7 +225,7 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
               {rango(horas.desde + MINIMO_HORAS_VISIBLES, HORA_MAXIMA).map((h) => <option key={h} value={h}>{enHora(h)}</option>)}
             </select>
           </div>
-          {copySourceDay && (selectedSlots[copySourceDay.num]?.size || 0) > 0 && (
+          {copySourceDay && cantidad(copySourceDay.num) > 0 && (
             <button type="button" className="agenda-view-copy-btn" onClick={() => copySlotsToAllDays(copySourceDay.num)}>
               Copiar horario de {copySourceDay.name} a todos los días
             </button>
@@ -272,6 +245,15 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
             <button type="button" className="agenda-view-copy-btn" onClick={() => onCambiarHoras(TODAS_LAS_HORAS)}>Ver todo el día</button>
           </div>
         )}
+        {noMostrables.map((f) => {
+          const texto = `${NOMBRES_DIAS[f.diaSemana] ?? `Día ${f.diaSemana}`} de ${f.horaInicio.slice(0, 5)} a ${f.horaFin.slice(0, 5)}`
+          return (
+            <div key={texto} className="agenda-view-fuera" role="status">
+              <span>{texto}: esta franja está guardada pero no entra completa en la grilla. Se conserva como está.</span>
+              <button type="button" className="agenda-view-copy-btn" onClick={() => quitarFranja(f)} aria-label={`Quitar ${texto}`}>Quitar</button>
+            </div>
+          )
+        })}
         <div className="agenda-view-agenda">
           <div className="agenda-view-agenda-headrow">
             <div className="agenda-view-agenda-corner" />
@@ -289,14 +271,14 @@ const AgendaModalidadGrid = React.forwardRef(function AgendaModalidadGrid(
             </div>
             <div className="agenda-view-agenda-days">
               {weekdays.map((day) => {
-                const daySet = selectedSlots[day.num] || new Set<string>()
+                const { franjas, marcados: daySet } = dias[day.num] ?? DIA_VACIO
                 return (
                   <div
                     key={day.num}
                     className="agenda-view-agenda-day-col"
                     style={{ backgroundSize: `100% ${enPorcentaje(60)}` }}
                   >
-                    {candidateStarts.filter(esVisible).map((slotStart) => {
+                    {horariosPosibles(franjas, duracionTurno, paso).filter(esVisible).map((slotStart) => {
                       const isSelected = daySet.has(slotStart)
                       return (
                         <button
@@ -442,7 +424,7 @@ export default function AgendaView({ medicoInfo, initialAvailabilityPresencial, 
       showAlert("Disponibilidad guardada correctamente", "success")
     } catch (err) {
       console.error(err)
-      showAlert("Error al guardar disponibilidad", "error")
+      showAlert(err instanceof Error && err.message ? `Error al guardar disponibilidad: ${err.message}` : "Error al guardar disponibilidad", "error")
     } finally {
       setSaving(false)
     }

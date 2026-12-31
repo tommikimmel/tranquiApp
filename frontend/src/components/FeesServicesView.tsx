@@ -61,11 +61,26 @@ export default function FeesServicesView({
     if (!m) return 0
     let n = parseInt(m[1].replace(/[^\d]/g, ''), 10) || 0
     if (m[2]) n *= 1000
-    return n
+    return /^[^\d]*-/.test(t) ? -n : n
   }
 
   const miles = (n: number) => String(Math.round(Math.abs(n || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-  const money = (n: number) => '$ ' + miles(n)
+  const money = (n: number) => (n < 0 ? '-' : '') + '$ ' + miles(n)
+
+  // Un precio con signo menos se muestra tal cual se escribió, así el error se ve en vez de pasar a positivo.
+  const [borrador, setBorrador] = useState<{ campo: string; texto: string } | null>(null)
+  const textoPrecio = (campo: string, precio: number | null | undefined) =>
+    borrador?.campo === campo ? borrador.texto : precio ? money(precio) : ''
+  const alEscribirPrecio = (campo: string, texto: string): number => {
+    setBorrador(texto.includes('-') ? { campo, texto } : null)
+    return leerPrecio(texto)
+  }
+
+  const errorNombre = (nombre: string | undefined) => nombre?.trim() ? '' : 'Escribí el nombre del servicio.'
+  const errorPrecio = (precio: number) => precio > 0 ? '' : 'El precio tiene que ser mayor a 0.'
+  type Precios = { label?: string; price: number; precioPresencial?: number | null; precioOnline?: number | null }
+  const modalidadInvalida = (t: Precios) => (t.precioPresencial ?? 1) <= 0 || (t.precioOnline ?? 1) <= 0
+  const servicioInvalido = (t: Precios) => !!errorNombre(t.label) || !!errorPrecio(t.price) || modalidadInvalida(t)
 
   const calculateAdjustedPrice = (val: number | null | undefined): number => {
     if (bulkPct == null || !val) return val || 0
@@ -90,7 +105,7 @@ export default function FeesServicesView({
   }
 
   const updateTariff = (id: string, field: string, value: any) => {
-    setTariffs(tariffs.map(t => t.id === id ? { ...t, [field]: value } : t))
+    setTariffs(prev => prev.map(t => t.id === id ? { ...t, [field]: value } : t))
   }
 
   const getServiceType = (t: any): 'consulta' | 'receta' | 'documento' => {
@@ -224,11 +239,17 @@ export default function FeesServicesView({
   const [newTariffName, setNewTariffName] = useState('')
   const [newTariffPrice, setNewTariffPrice] = useState('')
   const [newTariffObraSocial, setNewTariffObraSocial] = useState('')
+  const [errorAlta, setErrorAlta] = useState('')
 
   const handleAddTariff = () => {
     const name = newTariffName.trim()
     const price = leerPrecio(newTariffPrice)
-    if (!name) return
+    const error = errorNombre(name) || errorPrecio(price)
+    if (error) {
+      setErrorAlta(error)
+      return
+    }
+    setErrorAlta('')
     addTariff(name, price, newTariffObraSocial)
     setNewTariffName('')
     setNewTariffPrice('')
@@ -237,6 +258,13 @@ export default function FeesServicesView({
   }
 
   const handleSave = async () => {
+    const invalido = tariffs.find(t => !t.archivado && servicioInvalido(t))
+    if (invalido) {
+      setTariffSearch('')
+      setOpenTariffId(invalido.id)
+      showAlert(`No se guardó: revisá ${errorNombre(invalido.label) ? 'el nombre' : 'los precios'} de "${invalido.label?.trim() || 'Servicio sin nombre'}".`, 'error')
+      return
+    }
     setSaving(true)
     try {
       await onSave({
@@ -251,7 +279,7 @@ export default function FeesServicesView({
       showAlert('Honorarios guardados con éxito', 'success')
     } catch (err) {
       console.error(err)
-      showAlert('Error al guardar los honorarios', 'error')
+      showAlert(err instanceof Error && err.message ? `Error al guardar los honorarios: ${err.message}` : 'Error al guardar los honorarios', 'error')
     } finally {
       setSaving(false)
     }
@@ -372,7 +400,10 @@ export default function FeesServicesView({
                   value={t.label}
                   onChange={(e) => updateTariff(t.id, 'label', e.target.value)}
                   placeholder="Ej. Primera consulta"
+                  aria-invalid={!!errorNombre(t.label)}
+                  aria-describedby={`tariff-name-error-${t.id}`}
                 />
+                <span id={`tariff-name-error-${t.id}`} className="campo-error">{errorNombre(t.label)}</span>
               </div>
               <div className="honorarios-campo-angosto">
                 <label htmlFor={`tariff-price-${t.id}`}>Precio base (ARS)</label>
@@ -380,11 +411,14 @@ export default function FeesServicesView({
                   id={`tariff-price-${t.id}`}
                   className={`form-input ${p ? 'mal' : ''}`}
                   type="text"
-                  value={t.price ? `$ ${miles(t.price)}` : ''}
-                  onChange={(e) => updateTariff(t.id, 'price', leerPrecio(e.target.value))}
+                  value={textoPrecio(`price-${t.id}`, t.price)}
+                  onChange={(e) => updateTariff(t.id, 'price', alEscribirPrecio(`price-${t.id}`, e.target.value))}
                   placeholder="$ 90.000"
                   inputMode="numeric"
+                  aria-invalid={!!errorPrecio(t.price)}
+                  aria-describedby={`tariff-price-error-${t.id}`}
                 />
+                <span id={`tariff-price-error-${t.id}`} className="campo-error">{errorPrecio(t.price)}</span>
                 <p className="honorarios-pista">Podés escribir 90k o 90 mil</p>
               </div>
             </div>
@@ -504,8 +538,8 @@ export default function FeesServicesView({
                           id={`pres-${t.id}`}
                           className="form-input"
                           type="text"
-                          value={t.precioPresencial != null ? `$ ${miles(t.precioPresencial)}` : ''}
-                          onChange={(e) => updateTariff(t.id, 'precioPresencial', leerPrecio(e.target.value) || null)}
+                          value={textoPrecio(`pres-${t.id}`, t.precioPresencial)}
+                          onChange={(e) => updateTariff(t.id, 'precioPresencial', alEscribirPrecio(`pres-${t.id}`, e.target.value) || null)}
                           placeholder={`$ ${miles(t.price)}`}
                         />
                       </div>
@@ -515,12 +549,13 @@ export default function FeesServicesView({
                           id={`virt-${t.id}`}
                           className="form-input"
                           type="text"
-                          value={t.precioOnline != null ? `$ ${miles(t.precioOnline)}` : ''}
-                          onChange={(e) => updateTariff(t.id, 'precioOnline', leerPrecio(e.target.value) || null)}
+                          value={textoPrecio(`virt-${t.id}`, t.precioOnline)}
+                          onChange={(e) => updateTariff(t.id, 'precioOnline', alEscribirPrecio(`virt-${t.id}`, e.target.value) || null)}
                           placeholder={`$ ${miles(t.price)}`}
                         />
                       </div>
                     </div>
+                    {modalidadInvalida(t) && <span className="campo-error">Los precios por modalidad tienen que ser mayores a 0.</span>}
                     <button
                       type="button"
                       className="btn btn--secondary btn--sm honorarios-virtual-btn"
@@ -588,10 +623,10 @@ export default function FeesServicesView({
                   Eliminar
                 </button>
               </div>
-              <span className="honorarios-ok">
+              {!servicioInvalido(t) && <span className="honorarios-ok">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12"/></svg>
                 Listo para guardar
-              </span>
+              </span>}
             </div>
           </div>
         )}
@@ -876,10 +911,11 @@ export default function FeesServicesView({
               <button
                 type="button"
                 className="btn btn--secondary btn--sm"
-                onClick={() => { setShowAddTariff(false); setNewTariffName(''); setNewTariffPrice(''); setNewTariffObraSocial('') }}
+                onClick={() => { setShowAddTariff(false); setErrorAlta(''); setNewTariffName(''); setNewTariffPrice(''); setNewTariffObraSocial('') }}
               >
                 Cancelar
               </button>
+              {errorAlta && <span className="campo-error" role="alert">{errorAlta}</span>}
             </div>
           ) : (
             <>

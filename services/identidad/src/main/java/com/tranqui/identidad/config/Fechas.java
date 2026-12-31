@@ -53,8 +53,9 @@ public final class Fechas {
         public LocalDate deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
             try {
                 return leer(p.getText());
-            } catch (Exception e) {
-                throw new IOException(e.getMessage());
+            } catch (IllegalArgumentException e) {
+                // Con la excepción de Jackson, el error sabe de qué campo es.
+                throw ctxt.weirdStringException(p.getText(), LocalDate.class, e.getMessage());
             }
         }
     }

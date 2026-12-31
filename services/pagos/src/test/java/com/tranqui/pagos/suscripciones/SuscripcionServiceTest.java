@@ -6,6 +6,7 @@ import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.SuscripcionAvisoData;
 import com.tranqui.eventos.data.SuscripcionCambioEstadoV2Data;
 import com.tranqui.eventos.outbox.OutboxPublisher;
+import com.tranqui.pagos.datos.CheckoutsSuscripcion;
 import com.tranqui.pagos.datos.EventosSuscripcion;
 import com.tranqui.pagos.datos.PagosSuscripcion;
 import com.tranqui.pagos.datos.Planes;
@@ -47,6 +48,7 @@ class SuscripcionServiceTest {
     private final Suscripciones suscripciones = mock(Suscripciones.class);
     private final Planes planes = mock(Planes.class);
     private final PagosSuscripcion pagos = mock(PagosSuscripcion.class);
+    private final CheckoutsSuscripcion checkouts = mock(CheckoutsSuscripcion.class);
     private final EventosSuscripcion eventos = mock(EventosSuscripcion.class);
     private final Suscriptores suscriptores = mock(Suscriptores.class);
     private final OutboxPublisher outbox = mock(OutboxPublisher.class);
@@ -57,7 +59,7 @@ class SuscripcionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new SuscripcionService(suscripciones, planes, pagos, eventos, suscriptores, outbox, avisos, facturacion, mp);
+        service = new SuscripcionService(suscripciones, planes, pagos, checkouts, eventos, suscriptores, outbox, avisos, facturacion, mp);
         when(planes.porId(1L)).thenReturn(Optional.of(plan(new BigDecimal("12000"))));
         when(suscriptores.porId(10L)).thenReturn(Optional.of(profesional("PSIQUIATRA", "psiquiatra")));
         when(pagos.insertarNuevo(any())).thenReturn(500L);
@@ -118,18 +120,33 @@ class SuscripcionServiceTest {
     }
 
     @Test
-    void checkout_anual_cancelaElAnteriorAunqueFalleYDevuelveElLink() throws Exception {
+    void checkout_anual_registraLasCondicionesSinTocarLaSuscripcionYDevuelveElLink() throws Exception {
         existe(sub("ACTIVE", "pre-viejo", "MERCADOPAGO", null, false, "monthly"));
-        doThrow(new RuntimeException("caído")).when(mp).cancelarPreapproval("pre-viejo");
+        when(checkouts.porCancelar(100L)).thenReturn(List.of("pre-abandonado"));
+        doThrow(new RuntimeException("caído")).when(mp).cancelarPreapproval("pre-abandonado");
         when(mp.crearPreapproval(anyString(), anyString(), any(), anyBoolean(), any()))
                 .thenReturn(new MercadoPagoAdminApi.PreapprovalMp("pre-nuevo", "https://mp/checkout"));
 
         assertThat(service.iniciarCheckout(10L, 1L, "ANNUAL")).isEqualTo("https://mp/checkout");
         verify(mp).crearPreapproval("m@test.com", "Pro", new BigDecimal("12000"), true, 100L);
-        ArgumentCaptor<Suscripciones.Suscripcion> captor = ArgumentCaptor.forClass(Suscripciones.Suscripcion.class);
-        verify(suscripciones).actualizar(captor.capture());
-        assertThat(captor.getValue().mpPreapprovalId()).isEqualTo("pre-nuevo");
-        assertThat(captor.getValue().billingCycle()).isEqualTo("annual");
+        verify(checkouts).registrar(new CheckoutsSuscripcion.Checkout("pre-nuevo", 100L, 1L, "annual", new BigDecimal("12000"),
+                CheckoutsSuscripcion.PENDIENTE, false));
+        verify(checkouts).cancelarPendientesSalvo(100L, "pre-nuevo");
+        verify(suscripciones, never()).actualizar(any());
+        verify(mp, never()).cancelarPreapproval("pre-viejo");
+        verify(checkouts, never()).marcarCancelado(any());
+    }
+
+    @Test
+    void checkout_siNoSeGuarda_cancelaElPreapprovalNuevo() throws Exception {
+        existe(sub("ACTIVE", null, "MANUAL_TRANSFER", null, false, "monthly"));
+        when(mp.crearPreapproval(anyString(), anyString(), any(), anyBoolean(), any()))
+                .thenReturn(new MercadoPagoAdminApi.PreapprovalMp("pre-nuevo", "https://mp/checkout"));
+        TransactionSynchronizationManager.initSynchronization();
+        service.iniciarCheckout(10L, 1L, "monthly");
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+        verify(mp).cancelarPreapproval("pre-nuevo");
     }
 
     @Test
@@ -331,20 +348,38 @@ class SuscripcionServiceTest {
     }
 
     @Test
-    void preapproval_autorizadoSinPeriodo_abreUnPeriodoNuevo() {
+    void preapproval_autorizadoSinCobro_noActivaNiAbrePeriodo() {
         existe(sub("PENDING", "pre", "MERCADOPAGO", null, false, "annual"));
         service.processMercadoPagoPreapprovalWebhook("pre", "AUTHORIZED");
         Suscripciones.Suscripcion s = actualizada();
-        assertThat(s.status()).isEqualTo("ACTIVE");
-        assertThat(s.currentPeriodEnd()).isAfter(AHORA.plusMonths(11));
-        assertThat(s.graceUntil()).isEqualTo(s.currentPeriodEnd().plusDays(7));
+        assertThat(s.status()).isEqualTo("PENDING");
+        assertThat(s.currentPeriodEnd()).isNull();
     }
 
     @Test
-    void preapproval_pausado_pasaAPastDue() {
+    void preapproval_autorizadoTrasLaPausa_reactivaSoloConElPeriodoPago() {
+        existe(sub("PAST_DUE", "pre", "MERCADOPAGO", AHORA.plusDays(5), false, "monthly"));
+        when(pagos.cubre(eq(100L), any())).thenReturn(false, true);
+        service.processMercadoPagoPreapprovalWebhook("pre", "authorized");
+        service.processMercadoPagoPreapprovalWebhook("pre", "authorized");
+        ArgumentCaptor<Suscripciones.Suscripcion> captor = ArgumentCaptor.forClass(Suscripciones.Suscripcion.class);
+        verify(suscripciones, org.mockito.Mockito.times(2)).actualizar(captor.capture());
+        assertThat(captor.getAllValues()).extracting(Suscripciones.Suscripcion::status).containsExactly("PAST_DUE", "ACTIVE");
+    }
+
+    @Test
+    void webhookPago_aprobadoTrasUnVencimientoAdelantadoPorUnRechazo_cuentaDesdeHoy() {
+        guardarPagos();
+        existe(sub("PAST_DUE", "pre", "MERCADOPAGO", AHORA.plusDays(25), false, "monthly"));
+        service.processMercadoPagoPaymentWebhook("p9", "pre", null, "approved");
+        assertThat(ultimoPago.periodEnd()).isBefore(AHORA.plusMonths(1).plusDays(1));
+    }
+
+    @Test
+    void preapproval_pausado_conservaElAccesoHastaElFinDelPeriodo() {
         existe(sub("ACTIVE", "pre", "MERCADOPAGO", AHORA.plusDays(5), false, "monthly"));
         service.processMercadoPagoPreapprovalWebhook("pre", "paused");
-        assertThat(actualizada().status()).isEqualTo("PAST_DUE");
+        assertThat(actualizada().status()).isEqualTo("ACTIVE");
     }
 
     @Test

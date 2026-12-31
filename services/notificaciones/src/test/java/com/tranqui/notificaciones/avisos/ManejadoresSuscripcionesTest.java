@@ -55,7 +55,7 @@ class ManejadoresSuscripcionesTest {
         aviso(SuscripcionAvisoData.VENCIMIENTO_MANUAL, null);
         verify(mails).enviarPreavisoRenovacionSuscripcion("lucia@mail.com", "Lucía", "Pro", BigDecimal.TEN, FECHA, "monthly");
         verify(mails).enviarConfirmacionPagoSuscripcion("lucia@mail.com", "Lucía", "Pro", BigDecimal.TEN, FECHA, FECHA.plusMonths(1), "MP-1");
-        verify(mails).enviarAvisoPagoFallidoSuscripcion("lucia@mail.com", "Lucía", "Pro", BigDecimal.TEN, FECHA);
+        verify(mails).enviarAvisoPagoFallidoSuscripcion("lucia@mail.com", "Lucía", "Pro", BigDecimal.TEN, FECHA, FECHA.plusMonths(1));
         verify(mails).enviarConfirmacionCancelacionSuscripcion("lucia@mail.com", "Lucía", "Pro", FECHA);
         verify(mails).enviarAvisoSuspensionSuscripcion("lucia@mail.com", "Lucía", "Pro");
         verify(mails).enviarAvisoVencimientoManualSuscripcion("lucia@mail.com", "Lucía", "Pro", FECHA, 3);

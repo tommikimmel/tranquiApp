@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -142,6 +143,29 @@ class ManejadoresTurnosTest {
         medico.setEmail(null);
         manejadores.mailTurnoReprogramadoProfesional(avisos, mails).manejar(evento(d));
         verify(mails).enviarTurnoModificadoProfesional(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void reprogramado_avisaAlPacienteConLaFechaYHoraNuevas() {
+        manejadores.notifTurnoReprogramadoPaciente(avisos).manejar(evento(
+                new TurnoReprogramadoData(9L, 1L, 2L, FECHA.minusDays(1), "09:00", FECHA, "10:30")));
+        verify(avisos).notificar(paciente, "Turno reprogramado", "Tu turno con el profesional Lucía ahora es el día " + FECHA
+                + " a las 10:30 hs.", "TURNO_REPROGRAMADO");
+    }
+
+    @Test
+    void cancelado_elAvisoAlProfesionalDiceQuienCancelo() {
+        String turno = "turno del " + FECHA + " a las 10:00 hs con el paciente Ana";
+
+        manejadores.notifTurnoCancelado(avisos).manejar(evento(
+                new TurnoCanceladoData(9L, 1L, 2L, "PROFESIONAL", "x", true, FECHA, "10:00", true, null)));
+        verify(avisos).notificar(medico, "Cancelaste un turno", "Cancelaste el " + turno + ".", "TURNO_CANCELADO_PROPIO");
+        verify(avisos, never()).notificar(eq(medico), any(), any(), eq("TURNO_CANCELADO"));
+
+        manejadores.notifTurnoCancelado(avisos).manejar(evento(
+                new TurnoCanceladoData(9L, 1L, 2L, "PACIENTE", "x", true, FECHA, "10:00", true, null)));
+        verify(avisos).notificar(medico, "Turno cancelado", "El " + turno + " ha sido cancelado.", "TURNO_CANCELADO");
+        verify(avisos, times(2)).notificar(eq(paciente), eq("Turno cancelado"), any(), eq("TURNO_CANCELADO"));
     }
 
     @Test

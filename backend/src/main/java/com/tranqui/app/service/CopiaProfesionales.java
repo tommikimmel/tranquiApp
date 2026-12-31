@@ -37,6 +37,10 @@ public class CopiaProfesionales {
 
     private static final Logger log = LoggerFactory.getLogger(CopiaProfesionales.class);
 
+    // A propósito: las cuentas creadas en identidad no se copian por eventos, vuelven con el script.
+    private static final String SIN_CUENTA = "{} del profesional {} no se copia: su cuenta no está en el monolito (las cuentas de "
+            + "identidad vuelven con scripts/fase9-devolver-identidad.mjs)";
+
     private final UsuarioRepository usuarioRepository;
     private final DisponibilidadRepository disponibilidadRepository;
     private final TarifaMedicoRepository tarifaRepository;
@@ -57,7 +61,7 @@ public class CopiaProfesionales {
     public void aplicarPerfil(Long profesionalId, int version, PerfilProfesionalData perfil) {
         Usuario u = usuarioRepository.findById(profesionalId).orElse(null);
         if (u == null) {
-            log.warn("Perfil de un profesional que no existe en el monolito: {}", profesionalId);
+            log.info(SIN_CUENTA, "Perfil", profesionalId);
             return;
         }
         copiarPerfil(perfil, u);
@@ -71,7 +75,7 @@ public class CopiaProfesionales {
     public void aplicarDisponibilidad(DisponibilidadProfesionalData data) {
         Usuario u = usuarioRepository.findById(data.profesionalId()).orElse(null);
         if (u == null) {
-            log.warn("Disponibilidad de un profesional que no existe en el monolito: {}", data.profesionalId());
+            log.info(SIN_CUENTA, "Disponibilidad", data.profesionalId());
             return;
         }
         disponibilidadRepository.deleteAll(disponibilidadRepository.findByMedicoId(u.getId()));
@@ -96,7 +100,7 @@ public class CopiaProfesionales {
     public void aplicarTarifas(TarifasProfesionalData data) {
         Usuario u = usuarioRepository.findById(data.profesionalId()).orElse(null);
         if (u == null) {
-            log.warn("Tarifas de un profesional que no existe en el monolito: {}", data.profesionalId());
+            log.info(SIN_CUENTA, "Tarifas", data.profesionalId());
             return;
         }
         Map<String, TarifaMedico> existentes = tarifaRepository.findByMedicoId(u.getId()).stream()

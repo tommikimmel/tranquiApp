@@ -79,6 +79,11 @@ public class Profesionales {
                 .stream().findFirst();
     }
 
+    /** Si se dio de alta después de la V4: arranca sin horarios y con los servicios sugeridos ocultos. */
+    public boolean sugeridosOcultos(Long id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT sugeridos_ocultos FROM profesional WHERE id = ?", Boolean.class, id));
+    }
+
     /** Los que el monolito tiene como profesionales, con la foto (el buscador la muestra). */
     public List<Profesional> profesionales() {
         return jdbc.query("SELECT " + COLUMNAS + " FROM profesional WHERE rol = 'PSIQUIATRA' ORDER BY id", mapeo);

@@ -26,6 +26,7 @@ public interface MercadoPagoApi {
      */
     PagoMp buscarPorReferencia(String accessToken, String referencia) throws Exception;
 
+    /** Devuelve el pago completo. Repetir el pedido del mismo pago no lo devuelve dos veces. */
     void reembolsar(String accessToken, long paymentId) throws Exception;
 
     TokensOAuth pedirTokens(String formulario) throws Exception;

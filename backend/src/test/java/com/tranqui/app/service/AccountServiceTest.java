@@ -1,8 +1,12 @@
 package com.tranqui.app.service;
 
+import com.tranqui.app.model.EstadoTurno;
 import com.tranqui.app.model.Rol;
+import com.tranqui.app.model.TipoTurno;
+import com.tranqui.app.model.Turno;
 import com.tranqui.app.model.Usuario;
 import com.tranqui.app.model.dto.MiCuentaDto;
+import com.tranqui.app.repository.TurnoRepository;
 import com.tranqui.app.repository.UsuarioRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.AfterEach;
@@ -11,6 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,6 +29,9 @@ class AccountServiceTest {
 
     @Autowired
     private UsuarioRepository usuarioRepository;
+
+    @Autowired
+    private TurnoRepository turnoRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -148,5 +158,32 @@ class AccountServiceTest {
         Usuario intacto = usuarioRepository.findByEmail(paciente.getEmail()).orElseThrow();
         assertFalse(intacto.isCuentaEliminada());
         assertEquals("Pedro", intacto.getNombre());
+    }
+
+    // Sin turnos.externo (vuelta atrás) los turnos son los del monolito.
+    @Test
+    void eliminarCuenta_conUnTurnoFuturoPropio_noElimina() {
+        Usuario medico = usuarioRepository.save(Usuario.builder().nombre("Dra").email("dra.cuenta." + System.nanoTime() + "@gmail.com")
+                .rol(Rol.PSIQUIATRA).password(passwordEncoder.encode("ClaveVieja1")).build());
+        Turno turno = turnoRepository.save(Turno.builder().medico(medico).paciente(paciente).fecha(LocalDate.now().plusDays(3))
+                .horaInicio(LocalTime.of(9, 0)).horaFin(LocalTime.of(9, 45)).tipo(TipoTurno.PARTICULAR)
+                .estado(EstadoTurno.CONFIRMADO).precio(new java.math.BigDecimal("1000")).build());
+        try {
+            for (Usuario u : java.util.List.of(paciente, medico)) {
+                IllegalStateException ex = assertThrows(IllegalStateException.class,
+                        () -> accountService.eliminarCuenta(u.getEmail(), "ClaveVieja1"));
+                assertTrue(ex.getMessage().contains("turnos pendientes"));
+                assertFalse(usuarioRepository.findById(u.getId()).orElseThrow().isCuentaEliminada());
+            }
+
+            // Cancelado, ya no frena la baja.
+            turno.setEstado(EstadoTurno.CANCELADO);
+            turnoRepository.save(turno);
+            accountService.eliminarCuenta(paciente.getEmail(), "ClaveVieja1");
+            assertTrue(usuarioRepository.findById(paciente.getId()).orElseThrow().isCuentaEliminada());
+        } finally {
+            turnoRepository.delete(turno);
+            usuarioRepository.delete(medico);
+        }
     }
 }

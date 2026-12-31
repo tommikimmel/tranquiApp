@@ -109,6 +109,22 @@ public class PagosSuscripcion {
         jdbc.update("UPDATE subscription_payments SET invoice_id = ? WHERE id = ?", invoiceId, pagoId);
     }
 
+    /** Hay un pago aprobado cuyo período todavía no terminó. */
+    public boolean cubre(Long subscriptionId, LocalDateTime momento) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM subscription_payments "
+                + "WHERE subscription_id = ? AND status = 'APPROVED' AND period_end > ?)", Boolean.class,
+                subscriptionId, Timestamp.valueOf(momento)));
+    }
+
+    /** El mismo pago de Mercado Pago cambió de estado (de pendiente o rechazado a acreditado, por ejemplo). */
+    @Transactional
+    public void actualizarResultado(Long pagoId, String status, BigDecimal monto, LocalDateTime fecha,
+                                    LocalDateTime periodStart, LocalDateTime periodEnd) {
+        jdbc.update("UPDATE subscription_payments SET status = ?, amount_ars = ?, paid_at = ?, period_start = ?, period_end = ? WHERE id = ?",
+                status, monto, Timestamp.valueOf(fecha), periodStart != null ? Timestamp.valueOf(periodStart) : null,
+                periodEnd != null ? Timestamp.valueOf(periodEnd) : null, pagoId);
+    }
+
     @Transactional
     public void actualizarEstado(Long pagoId, String status) {
         jdbc.update("UPDATE subscription_payments SET status = ? WHERE id = ?", status, pagoId);

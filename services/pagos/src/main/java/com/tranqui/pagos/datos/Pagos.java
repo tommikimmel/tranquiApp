@@ -7,6 +7,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -49,10 +50,21 @@ public class Pagos {
                 .stream().findFirst();
     }
 
-    /** El pago aprobado de un turno (el que se reembolsa si se cancela). */
-    public Optional<Pago> aprobadoDeTurno(Long turnoId) {
-        return jdbc.query("SELECT * FROM pago WHERE turno_id = ? AND estado = ? ORDER BY id DESC", FILA, turnoId, APROBADO)
-                .stream().findFirst();
+    /** Los pagos aprobados de un turno, para reembolsarlos: bloquea las filas hasta el fin de la transacción. */
+    public List<Pago> aprobadosDeTurno(Long turnoId) {
+        return jdbc.query("SELECT * FROM pago WHERE turno_id = ? AND estado = ? ORDER BY id FOR UPDATE", FILA, turnoId, APROBADO);
+    }
+
+    /** Un pago por su id de Mercado Pago, para reembolsarlo: bloquea la fila hasta el fin de la transacción. */
+    public Optional<Pago> porTransaccion(String transactionId) {
+        return jdbc.query("SELECT * FROM pago WHERE transaction_id = ? FOR UPDATE", FILA, transactionId).stream().findFirst();
+    }
+
+    /** ¿La referencia ya tenía otro pago aprobado? */
+    public boolean hayOtroAprobado(String referencia, Long pagoId) {
+        Long n = jdbc.queryForObject("SELECT count(*) FROM pago WHERE referencia = ? AND estado = ? AND id <> ?", Long.class,
+                referencia, APROBADO, pagoId);
+        return n != null && n > 0;
     }
 
     public boolean hayAprobadoPara(String referencia) {

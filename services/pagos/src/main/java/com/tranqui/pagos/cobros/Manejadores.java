@@ -3,6 +3,7 @@ package com.tranqui.pagos.cobros;
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.consumo.ManejadorEvento;
 import com.tranqui.eventos.data.ConceptoSolicitadoData;
+import com.tranqui.eventos.data.PagoSobranteData;
 import com.tranqui.eventos.data.ProfesionalActualizadoData;
 import com.tranqui.eventos.data.TurnoCanceladoData;
 import com.tranqui.eventos.data.TurnoExpiradoData;
@@ -55,6 +56,12 @@ public class Manejadores {
     ManejadorEvento<TurnoCanceladoData> reembolso(ReembolsosTurnos reembolsos) {
         return ManejadorEvento.de("reembolso", Topicos.TURNOS_TURNO_CANCELADO_V1, TurnoCanceladoData.class,
                 e -> reembolsos.alCancelar(e.data()));
+    }
+
+    @Bean
+    ManejadorEvento<PagoSobranteData> reembolsoSobrante(ReembolsosTurnos reembolsos) {
+        return ManejadorEvento.de("reembolso-sobrante", Topicos.TURNOS_PAGO_SOBRANTE_V1, PagoSobranteData.class,
+                e -> reembolsos.alSobrar(e.data()));
     }
 
     // ------------------------------------------------------------------ usuarios (participantes)

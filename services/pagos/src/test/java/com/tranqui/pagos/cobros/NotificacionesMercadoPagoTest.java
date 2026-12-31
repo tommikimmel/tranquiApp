@@ -1,6 +1,8 @@
 package com.tranqui.pagos.cobros;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mercadopago.exceptions.MPApiException;
+import com.mercadopago.net.MPResponse;
 import com.tranqui.pagos.cobros.NotificacionesMercadoPago.Resultado;
 import com.tranqui.pagos.datos.CuentasMp;
 import com.tranqui.pagos.interno.ClienteInterno;
@@ -11,9 +13,11 @@ import com.tranqui.pagos.suscripciones.SuscripcionService;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -63,10 +67,12 @@ class NotificacionesMercadoPagoTest {
     }
 
     @Test
-    void preapproval_siMercadoPagoFallaAsumeAutorizado() throws Exception {
-        when(admin.obtenerPreapproval("pre")).thenThrow(new IllegalStateException("caído"));
-        notificaciones(true).procesar("{\"topic\":\"subscription_preapproval\"}", "pre");
-        verify(suscripciones).processMercadoPagoPreapprovalWebhook("pre", "authorized");
+    void preapproval_siNoSeConoceElEstado_fallaParaQueSeReintente() {
+        when(admin.obtenerPreapproval("pre")).thenThrow(new IllegalStateException("caído")).thenReturn(null);
+        var n = notificaciones(true);
+        assertThatThrownBy(() -> n.procesar("{\"topic\":\"subscription_preapproval\"}", "pre")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> n.procesar("{\"topic\":\"subscription_preapproval\"}", "pre")).isInstanceOf(IllegalStateException.class);
+        verify(suscripciones, never()).processMercadoPagoPreapprovalWebhook(any(), any());
     }
 
     @Test
@@ -86,9 +92,26 @@ class NotificacionesMercadoPagoTest {
     }
 
     @Test
-    void cobroRecurrente_sinNadaUsaValoresPorDefecto() throws Exception {
-        notificaciones(true).procesar("{\"type\":\"subscription_authorized_payment\"}", null);
-        verify(suscripciones).processMercadoPagoPaymentWebhook(null, "", null, "approved");
+    void cobroRecurrente_siNoSeConoceElEstadoOElMonto_fallaParaQueSeReintente() throws Exception {
+        var n = notificaciones(true);
+        assertThatThrownBy(() -> n.procesar("{\"type\":\"subscription_authorized_payment\",\"data\":{\"id\":\"ap-3\"}}", "ap-3"))
+                .isInstanceOf(IllegalStateException.class);
+        when(admin.obtenerDetalleAuthorizedPayment("ap-3")).thenReturn(json.readTree(
+                "{\"payment\":{\"id\":778,\"status\":\"approved\"},\"preapproval_id\":\"pre\",\"status\":\"processed\"}"));
+        assertThatThrownBy(() -> n.procesar("{\"type\":\"subscription_authorized_payment\",\"data\":{\"id\":\"ap-3\"}}", "ap-3"))
+                .isInstanceOf(IllegalStateException.class);
+        verify(suscripciones, never()).processMercadoPagoPaymentWebhook(any(), any(), any(), any());
+    }
+
+    @Test
+    void cobroRecurrente_usaElEstadoDelPagoYNoElDelCobro() throws Exception {
+        when(admin.obtenerDetalleAuthorizedPayment("ap-4")).thenReturn(
+                json.readTree("{\"status\":\"scheduled\",\"preapproval_id\":\"pre\",\"transaction_amount\":1500}"),
+                json.readTree("{\"payment\":{\"id\":779,\"status\":\"approved\"},\"preapproval_id\":\"pre\",\"transaction_amount\":1500,\"status\":\"processed\"}"));
+        String aviso = "{\"type\":\"subscription_authorized_payment\",\"data\":{\"id\":\"ap-4\"}}";
+        assertThat(notificaciones(true).procesar(aviso, "ap-4")).isEqualTo(Resultado.IGNORADO);
+        assertThat(notificaciones(true).procesar(aviso, "ap-4")).isEqualTo(Resultado.PROCESADO);
+        verify(suscripciones).processMercadoPagoPaymentWebhook("779", "pre", new BigDecimal("1500"), "approved");
     }
 
     @Test
@@ -110,17 +133,28 @@ class NotificacionesMercadoPagoTest {
     void pagoDeLaPlataforma_conReferenciaDeSuscripcion() throws Exception {
         when(admin.obtenerPagoAdmin(6L)).thenReturn(new MercadoPagoAdminApi.PagoAdminMp(6L, "approved", "sub-4", BigDecimal.ONE));
         assertThat(notificaciones(true).procesar("{\"type\":\"payment\",\"data\":{\"id\":\"6\"}}", "6")).isEqualTo(Resultado.PROCESADO);
-        verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-4", "6", BigDecimal.ONE, "approved");
+        verify(suscripciones).processMercadoPagoPaymentByExternalReference("sub-4", "6", BigDecimal.ONE, "approved", null);
     }
 
     @Test
-    void pagoDeLaPlataforma_sinReferenciaOIlegible_seIgnora() throws Exception {
+    void pagoDeLaPlataforma_sinReferenciaOInexistente_seIgnora() throws Exception {
         when(admin.obtenerPagoAdmin(7L)).thenReturn(new MercadoPagoAdminApi.PagoAdminMp(7L, "approved", "turno-1", BigDecimal.ONE));
-        when(admin.obtenerPagoAdmin(8L)).thenThrow(new IllegalStateException("403"));
+        when(admin.obtenerPagoAdmin(8L)).thenThrow(new MPApiException("no existe", new MPResponse(404, Map.of(), "{}")));
         var n = notificaciones(true);
         assertThat(n.procesar("{\"type\":\"payment\",\"user_id\":\"otro\",\"data\":{\"id\":\"7\"}}", "7")).isEqualTo(Resultado.IGNORADO);
         assertThat(n.procesar("{\"type\":\"payment\",\"data\":{\"id\":\"8\"}}", "8")).isEqualTo(Resultado.IGNORADO);
         verify(aprobaciones, never()).aplicar(any(), any(), any(), any());
+    }
+
+    @Test
+    void pagoDeLaPlataforma_siNoSePuedeConsultar_fallaParaQueSeReintente() throws Exception {
+        when(admin.obtenerPagoAdmin(9L)).thenThrow(new MPApiException("caído", new MPResponse(500, Map.of(), "{}")))
+                .thenReturn(null).thenReturn(new MercadoPagoAdminApi.PagoAdminMp(9L, null, "sub-4", BigDecimal.ONE));
+        var n = notificaciones(true);
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> n.procesar("{\"type\":\"payment\",\"data\":{\"id\":\"9\"}}", "9")).isInstanceOf(Exception.class);
+        }
+        verify(suscripciones, never()).processMercadoPagoPaymentByExternalReference(any(), any(), any(), any(), any());
     }
 
     @Test

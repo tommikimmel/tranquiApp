@@ -8,5 +8,7 @@
   "profesionalId" : 1,
   "fecha" : "2026-11-03",
   "horaInicio" : "texto",
-  "avisarPaciente" : false
+  "avisarPaciente" : false,
+  "mpPaymentId" : "texto",
+  "pagoSobrante" : false
 }

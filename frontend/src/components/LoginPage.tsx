@@ -171,7 +171,7 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
       onLoginSuccess(user)
     } catch (err: any) {
       console.error('Error de autenticación Google:', err)
-      setError(err.message || 'No se pudo iniciar sesión. Por favor, intentá de nuevo.')
+      setError((err.message !== 'Unauthorized' && err.message) || 'No se pudo iniciar sesión. Por favor, intentá de nuevo.')
     } finally {
       setLoading(false)
     }
@@ -232,7 +232,10 @@ export default function LoginPage({ onLoginSuccess, onBack }: LoginPageProps) {
       localStorage.setItem('tranqui_user', JSON.stringify(user));
       onLoginSuccess(user)
     } catch (err: any) {
-      const errMsg = err.message || 'Credenciales no válidas.'
+      // En el login, el 401 de la API ("Unauthorized") es un email o una contraseña equivocados.
+      const errMsg = err.message === 'Unauthorized'
+        ? 'El email o la contraseña no son correctos.'
+        : err.message || 'Credenciales no válidas.'
       showAlert(errMsg, 'error')
       if (errMsg.includes('verificar tu correo')) {
         setPendingEmail(loginEmail.trim().toLowerCase())

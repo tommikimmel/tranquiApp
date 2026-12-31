@@ -83,6 +83,12 @@ public class Suscripciones {
                 .stream().findFirst();
     }
 
+    /** Toma la fila hasta el fin de la transacción: los cobros, checkouts y cancelaciones de una suscripción van de a uno. */
+    @Transactional
+    public void bloquear(Long id) {
+        jdbc.queryForList("SELECT id FROM subscriptions WHERE id = ? FOR UPDATE", id);
+    }
+
     public Optional<Suscripcion> porProfesionalId(Long professionalId) {
         return jdbc.query("SELECT " + COLUMNAS + " FROM subscriptions WHERE professional_id = ?", mapeo, professionalId)
                 .stream().findFirst();
@@ -103,9 +109,16 @@ public class Suscripciones {
     }
 
     public List<Suscripcion> activasVencidasConGracia(LocalDateTime now) {
-        return jdbc.query("SELECT " + COLUMNAS + " FROM subscriptions WHERE status = 'ACTIVE' "
+        return jdbc.query("SELECT " + COLUMNAS + " FROM subscriptions WHERE status IN ('ACTIVE', 'PAST_DUE') "
                 + "AND next_billing_date IS NOT NULL AND grace_until IS NOT NULL AND grace_until < ?",
                 mapeo, Timestamp.valueOf(now));
+    }
+
+    /** Terminó el período y no entró el pago de la renovación, con la gracia todavía en curso. */
+    public List<Suscripcion> activasSinRenovar(LocalDateTime now) {
+        return jdbc.query("SELECT " + COLUMNAS + " FROM subscriptions WHERE status = 'ACTIVE' "
+                + "AND cancel_at_period_end = false AND current_period_end < ? AND (grace_until IS NULL OR grace_until >= ?)",
+                mapeo, Timestamp.valueOf(now), Timestamp.valueOf(now));
     }
 
     public List<Suscripcion> manualesPorVencer(LocalDateTime now, LocalDateTime sieteDias) {
@@ -152,7 +165,21 @@ public class Suscripciones {
     /** Carga inicial: inserta con el id y versión explícitos del monolito. */
     @Transactional
     public void insertar(Suscripcion s) {
-        jdbc.update("INSERT INTO subscriptions (" + COLUMNAS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        insertar(s, "");
+    }
+
+    /** Si otro pedido la creó en el mismo momento, queda la de ese pedido. */
+    @Transactional
+    public void crearSiNoExiste(Suscripcion s) {
+        Long id = jdbc.queryForObject("SELECT nextval('subscriptions_id_seq')", Long.class);
+        insertar(new Suscripcion(id, s.version(), s.professionalId(), s.planId(), s.status(), s.seats(), s.billingSource(),
+                s.mpPreapprovalId(), s.amountArs(), s.billingCycle(), s.nextBillingDate(), s.currentPeriodStart(),
+                s.currentPeriodEnd(), s.graceUntil(), s.cancelAtPeriodEnd(), s.cancelledAt(), s.renewalReminderSent(),
+                s.createdAt(), s.updatedAt()), " ON CONFLICT (professional_id) DO NOTHING");
+    }
+
+    private void insertar(Suscripcion s, String siExiste) {
+        jdbc.update("INSERT INTO subscriptions (" + COLUMNAS + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" + siExiste,
                 s.id(),
                 s.version() != null ? s.version() : 0,
                 s.professionalId(),
@@ -239,6 +266,15 @@ public class Suscripciones {
     public long cantidad() {
         Long n = jdbc.queryForObject("SELECT count(*) FROM subscriptions", Long.class);
         return n != null ? n : 0;
+    }
+
+    public boolean cargaInicialHecha() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM carga_inicial_suscripciones)", Boolean.class));
+    }
+
+    @Transactional
+    public void marcarCargaInicial() {
+        jdbc.update("INSERT INTO carga_inicial_suscripciones DEFAULT VALUES");
     }
 
     @Transactional

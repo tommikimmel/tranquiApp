@@ -30,11 +30,13 @@ public class Aprobaciones {
     private final Cobros cobros;
     private final Pagos pagos;
     private final OutboxPublisher outbox;
+    private final ReembolsosTurnos reembolsos;
 
-    public Aprobaciones(Cobros cobros, Pagos pagos, OutboxPublisher outbox) {
+    public Aprobaciones(Cobros cobros, Pagos pagos, OutboxPublisher outbox, ReembolsosTurnos reembolsos) {
         this.cobros = cobros;
         this.pagos = pagos;
         this.outbox = outbox;
+        this.reembolsos = reembolsos;
     }
 
     /**
@@ -77,7 +79,12 @@ public class Aprobaciones {
                     new PagoRechazadoData(pagoId.get(), turnoId, transactionId, estadoMp));
             return;
         }
-        cobros.cambiarEstado(referencia, Cobros.PAGADO);
+        cobros.cambiarEstado(referencia, Cobros.PAGADO); // de a un pago por cobro: el segundo espera acá y ve al primero
+        if (documento && pagos.hayOtroAprobado(referencia, pagoId.get())) {
+            log.warn("Pago {} de más para {}: se devuelve", transactionId, referencia);
+            reembolsos.documentoDuplicado(transactionId);
+            return;
+        }
         if (documento) {
             outbox.publicar(Topicos.PAGOS_CONCEPTO_APROBADO_V1, "solicitud", String.valueOf(solicitudId), 1,
                     new ConceptoAprobadoData(solicitudId, profesionalId, pacienteId,

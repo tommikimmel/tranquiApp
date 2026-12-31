@@ -706,7 +706,9 @@ export default function LandingPage({
   const [homeCardView, setHomeCardView] = useState<'turnos' | 'documentos' | null>(null)
   const [showHelpModal, setShowHelpModal] = useState(false)
   const [cancelTurnoId, setCancelTurnoId] = useState<number | null>(null)
-  const [detailTurno, setDetailTurno] = useState<any | null>(null)
+  const [detailTurnoId, setDetailTurnoId] = useState<number | null>(null)
+  // Se busca en la lista, para que el detalle abierto también se actualice.
+  const detailTurno = myAppointments.find(a => a.id === detailTurnoId)
 
   useEffect(() => {
     if (showPrescriptionsModal) {
@@ -745,20 +747,26 @@ export default function LandingPage({
   // Check real availability for every visible professional on the selected date — one batched
   // request instead of one request per professional (used to fire N parallel HTTP calls every
   // time the date filter changed).
+  const fechaConsultada = useRef('')
   useEffect(() => {
     if (!availabilityDate || professionals.length === 0) {
+      fechaConsultada.current = ''
       setAvailabilityMap({})
+      setCheckingAvailability(false)
       return
     }
     let cancelled = false
-    setCheckingAvailability(true)
+    // Con la misma fecha es un refresco del listado: los conteos anteriores siguen a la vista hasta que lleguen los nuevos.
+    const esRefresco = fechaConsultada.current === availabilityDate
+    fechaConsultada.current = availabilityDate
+    if (!esRefresco) setCheckingAvailability(true)
     api.getConteosDisponibilidad(professionals.map(p => p.id), availabilityDate)
       .then((counts: Record<string, number>) => {
         if (cancelled) return
         setAvailabilityMap(counts || {})
       })
       .catch(() => {
-        if (!cancelled) setAvailabilityMap({})
+        if (!cancelled && !esRefresco) setAvailabilityMap({})
       })
       .finally(() => {
         if (!cancelled) setCheckingAvailability(false)
@@ -776,18 +784,28 @@ export default function LandingPage({
     }
   }
 
-  // Refresh the channel list whenever the widget opens and whenever the patient comes
-  // back from an individual chat to the list, so it never shows stale conversations.
+  // La conversación que el paciente está mirando ahora, si hay una.
+  const chatALaVista = showFloatingChat && chatSubView === 'chat' ? activeDoctorId : null
+
+  // Al entrar (para avisar los no leídos con el chat cerrado), al abrir la lista y al salir de una conversación.
   useEffect(() => {
-    if (showFloatingChat && chatSubView === 'list') {
-      refreshChatChannels()
-    }
-  }, [currentUser, showFloatingChat, chatSubView])
+    if (chatALaVista === null) refreshChatChannels()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser, showFloatingChat, chatALaVista])
 
   // Also refresh on every message this patient receives over the WebSocket — regardless of
   // which chat (if any) is currently open — so a new conversation or a new last message
   // shows up in the list without having to close and reopen the widget.
-  const { messages: chatMessages, sendMessage: sendChatMessage } = useChat(activeDoctorId, () => refreshChatChannels())
+  const { messages: chatMessages, sendMessage: sendChatMessage } = useChat(chatALaVista, (msg) => {
+    if (chatALaVista !== null && msg.remitenteId === chatALaVista) {
+      // Ya lo está leyendo: pedir el historial lo marca como leído en el servidor.
+      api.getChatHistorial(chatALaVista)
+        .catch((err) => console.error('Error al marcar el mensaje como leído:', err))
+        .finally(refreshChatChannels)
+    } else {
+      refreshChatChannels()
+    }
+  })
   const [chatInput, setChatInput] = useState('')
   const chatMessagesEndRef = useRef<HTMLDivElement | null>(null)
 
@@ -800,6 +818,12 @@ export default function LandingPage({
 
 
   const pestanaBloqueada = usePestanaBloqueada()
+
+  const cargarPortal = () => Promise.all([api.getMisTurnos(), api.getMisRecetas()]).then(([turnos, recetas]) => {
+    setMyAppointments(turnos || [])
+    setMyPrescriptions(recetas || [])
+    return turnos || []
+  })
 
   // Patient WebSocket Live Notifications Handler
   useEffect(() => {
@@ -823,13 +847,7 @@ export default function LandingPage({
               console.log("Paciente WebSocket notification received:", data)
               
               // Refresh patient portal data in real time
-              Promise.all([
-                api.getMisTurnos(),
-                api.getMisRecetas()
-              ]).then(([turnos, recetas]) => {
-                setMyAppointments(turnos || [])
-                setMyPrescriptions(recetas || [])
-              }).catch((err) => console.error("Error refreshing patient portal data via WS:", err))
+              cargarPortal().catch((err) => console.error("Error refreshing patient portal data via WS:", err))
 
             } catch (e) {
               console.error("Error processing websocket notification for patient:", e)
@@ -854,9 +872,8 @@ export default function LandingPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUser?.id, currentUser?.rol, pestanaBloqueada])
 
-  useEffect(() => {
-    setLoading(true)
-    api.getMedicos()
+  const cargarMedicos = () => {
+    return api.getMedicos()
       .then((res: any) => {
         const mapped = res.map((m: any) => ({
           ...m,
@@ -879,21 +896,43 @@ export default function LandingPage({
         setProfessionals(mapped)
       })
       .catch((err) => console.error("Error al cargar médicos:", err))
-      .finally(() => setLoading(false))
+  }
+
+  useEffect(() => {
+    setLoading(true)
+    cargarMedicos().finally(() => setLoading(false))
   }, [currentUser])
+
+  // Lo que cambia fuera de esta pantalla se actualiza solo, sin indicador de carga: al volver a la pestaña y cada minuto.
+  useEffect(() => {
+    if (pestanaBloqueada) return
+    let ultimo = 0
+    const refrescar = () => {
+      // Volver a la pestaña dispara focus y visibilitychange juntos: con uno alcanza.
+      if (document.visibilityState === 'hidden' || Date.now() - ultimo < 2000) return
+      ultimo = Date.now()
+      cargarMedicos()
+      if (currentUser?.rol === 'PACIENTE') {
+        cargarPortal().catch((err) => console.error("Error al actualizar los turnos:", err))
+        refreshChatChannels()
+      }
+    }
+    const reloj = setInterval(refrescar, 60 * 1000)
+    window.addEventListener('focus', refrescar)
+    document.addEventListener('visibilitychange', refrescar)
+    return () => {
+      clearInterval(reloj)
+      window.removeEventListener('focus', refrescar)
+      document.removeEventListener('visibilitychange', refrescar)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUser, pestanaBloqueada])
 
   const refreshPatientData = () => {
     if (currentUser && currentUser.rol === 'PACIENTE') {
       setLoadingPortal(true)
-      Promise.all([
-        api.getMisTurnos(),
-        api.getMisRecetas()
-      ])
-        .then(([turnos, recetas]) => {
-          setMyAppointments(turnos || [])
-          setMyPrescriptions(recetas || [])
-          reconciliarTurnosPendientes(turnos || [])
-        })
+      cargarPortal()
+        .then(reconciliarTurnosPendientes)
         .catch((err) => console.error("Error loading patient data:", err))
         .finally(() => setLoadingPortal(false))
     }
@@ -1297,7 +1336,7 @@ export default function LandingPage({
           </button>
         );
         const abrirConTeclado = (appt: (typeof myAppointments)[number]) => (e: React.KeyboardEvent) => {
-          if (e.key === 'Enter' || e.key === ' ') setDetailTurno(appt)
+          if (e.key === 'Enter' || e.key === ' ') setDetailTurnoId(appt.id)
         };
 
         return (
@@ -1346,7 +1385,7 @@ export default function LandingPage({
                     <div
                       key={appt.id}
                       className="mis-turnos__fila"
-                      onClick={() => setDetailTurno(appt)}
+                      onClick={() => setDetailTurnoId(appt.id)}
                       role="button"
                       tabIndex={0}
                       onKeyDown={abrirConTeclado(appt)}
@@ -1354,7 +1393,7 @@ export default function LandingPage({
                       <div className="mis-turnos__datos">
                         <span className="mis-turnos__cuando">
                           <IconCalendar size={16} />
-                          {formatDateDDMMYYYY(appt.fecha)} · {appt.hour} hs
+                          {formatDateDDMMYYYY(appt.fecha)} · {appt.horaInicio || appt.hour} hs
                         </span>
                         <span className="mis-turnos__detalle">
                           <strong>{appt.patientName}</strong>
@@ -1407,7 +1446,7 @@ export default function LandingPage({
                     <div
                       key={appt.id}
                       className="mis-turnos__fila"
-                      onClick={() => setDetailTurno(appt)}
+                      onClick={() => setDetailTurnoId(appt.id)}
                       role="button"
                       tabIndex={0}
                       onKeyDown={abrirConTeclado(appt)}
@@ -1556,7 +1595,7 @@ export default function LandingPage({
         <Suspense fallback={null}>
           <TurnoDetailModal
             appt={detailTurno}
-            onClose={() => setDetailTurno(null)}
+            onClose={() => setDetailTurnoId(null)}
             onCancel={handleCancelAppointmentByPatient}
           />
         </Suspense>
@@ -1620,7 +1659,7 @@ export default function LandingPage({
               <circle cx="12" cy="11.5" r="1" fill="currentColor" stroke="none" />
               <circle cx="15.5" cy="11.5" r="1" fill="currentColor" stroke="none" />
             </svg>
-            {chatChannels.some((c: any) => (c.mensajesSinLeer || 0) > 0) && (
+            {chatChannels.some((c: any) => (c.mensajesSinLeer || 0) > 0 && Number(c.id) !== chatALaVista) && (
               <span
                 className="aviso-no-leido aviso-no-leido--fab"
                 role="status"

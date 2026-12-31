@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 
 /**
  * Implementación simulada de {@link MercadoPagoAdminApi} para entornos de desarrollo y tests
@@ -31,7 +32,7 @@ public class MercadoPagoAdminApiSimulada implements MercadoPagoAdminApi {
     public PreapprovalMp crearPreapproval(String email, String planName, BigDecimal monto, boolean esAnual, Long subscriptionId) {
         log.info("Mercado Pago Preapproval en modo simulación para sub {}", subscriptionId);
         String mockUrl = (frontendUrl != null ? frontendUrl : "http://localhost:3000") + "/panel?sub_mock=success&sub_id=" + subscriptionId;
-        return new PreapprovalMp("MOCK-PRE-" + subscriptionId, mockUrl, "authorized");
+        return new PreapprovalMp("MOCK-PRE-" + subscriptionId + "-" + UUID.randomUUID(), mockUrl, "authorized");
     }
 
     @Override

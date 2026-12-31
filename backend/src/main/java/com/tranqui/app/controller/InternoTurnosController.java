@@ -7,6 +7,7 @@ import com.tranqui.app.model.Usuario;
 import com.tranqui.app.repository.TurnoRepository;
 import com.tranqui.app.repository.UsuarioRepository;
 import com.tranqui.app.service.CopiaTurnos;
+import com.tranqui.app.service.DatosPersonales;
 import com.tranqui.app.service.FichaPaciente;
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.TurnoActualizadoData;
@@ -112,11 +113,18 @@ public class InternoTurnosController {
         if (email == null || email.isEmpty()) {
             throw new IllegalArgumentException("Falta el mail del paciente.");
         }
+        if (!email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new IllegalArgumentException("Datos del paciente inválidos: el mail del paciente no es válido.");
+        }
         String telefono = pedido.telefono();
+        if (telefono != null && !telefono.trim().isEmpty() && !DatosPersonales.telefonoValido(telefono)) {
+            throw new IllegalArgumentException(
+                    "Datos del paciente inválidos: el teléfono debe contener solo números, entre 6 y 15 dígitos.");
+        }
         if (telefono != null && !telefono.trim().isEmpty() && !telefono.trim().startsWith("+54")) {
             telefono = "+54 " + telefono.trim();
         }
-        Usuario paciente = usuarioRepository.findByEmail(email).orElse(null);
+        Usuario paciente = usuarioRepository.bloquearPorEmail(email).orElse(null);
         boolean nuevo = paciente == null;
         if (nuevo) {
             paciente = Usuario.builder().nombre(pedido.nombre()).email(email).telefono(telefono).rol(Rol.PACIENTE).build();
@@ -127,6 +135,7 @@ public class InternoTurnosController {
         if (pedido.numAfiliado() != null && !pedido.numAfiliado().isBlank()) {
             paciente.setNumAfiliado(pedido.numAfiliado());
         }
+        DatosPersonales.validarLargos(paciente);
         paciente = usuarioRepository.saveAndFlush(paciente);
         if (nuevo) {
             outboxPublisher.publicar(Topicos.IDENTIDAD_USUARIO_REGISTRADO_V1, String.valueOf(paciente.getId()),

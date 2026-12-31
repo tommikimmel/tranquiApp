@@ -84,7 +84,7 @@ public class TurnoController {
 
     @PostMapping("/turnos/reservar")
     public Dtos.TurnoResponseDto reservar(@RequestBody Dtos.ReservaTurnoDto dto, HttpServletRequest request) {
-        return reservas.reservar(dto, conRol(request, "PSIQUIATRA"));
+        return reservas.reservar(dto, (UsuarioJwt.Usuario) request.getAttribute(FiltroAutenticacionUsuario.ATRIBUTO_USUARIO));
     }
 
     @GetMapping("/medicos/turnos/hoy")

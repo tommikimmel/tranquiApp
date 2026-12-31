@@ -1,5 +1,6 @@
 package com.tranqui.app.controller;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tranqui.app.model.InformeClinico;
 import com.tranqui.app.model.Notificacion;
 import com.tranqui.app.model.SeguimientoDiario;
@@ -165,12 +166,12 @@ public class ClinicalController {
     @PreAuthorize("hasRole('PSIQUIATRA')")
     public ResponseEntity<PacienteDto> actualizarPaciente(
             @PathVariable Long pacienteId,
-            @RequestBody PacienteDto dto,
+            @RequestBody ObjectNode cambios,
             @AuthenticationPrincipal UserDetails userDetails) {
         if (userDetails == null) {
             return ResponseEntity.status(401).build();
         }
-        return ResponseEntity.ok(clinicalService.actualizarPaciente(pacienteId, userDetails.getUsername(), dto));
+        return ResponseEntity.ok(clinicalService.actualizarPaciente(pacienteId, userDetails.getUsername(), cambios));
     }
 
     // Soft-delete (ver ClinicalService.eliminarInforme): la fila nunca se borra, solo se marca

@@ -37,6 +37,12 @@ class SubscriptionServiceUnitTest {
     private SubscriptionEventRepository eventRepository;
 
     @Mock
+    private SubscriptionCheckoutRepository checkoutRepository;
+
+    @Mock
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Mock
     private PlanRepository planRepository;
 
     @Mock
@@ -100,6 +106,7 @@ class SubscriptionServiceUnitTest {
                 .mpPreapprovalId("PRE-123")
                 .build();
 
+        lenient().when(checkoutRepository.save(any(SubscriptionCheckout.class))).thenAnswer(i -> i.getArgument(0));
         lenient().when(subscriptionRepository.save(any(Subscription.class))).thenAnswer(i -> {
             Subscription s = i.getArgument(0);
             if (s.getId() == null) {
@@ -122,7 +129,8 @@ class SubscriptionServiceUnitTest {
 
         String url = subscriptionService.iniciarCheckout(1L, 10L, "monthly");
         assertEquals("http://mp.checkout/url", url);
-        verify(mercadoPagoService).cancelarSuscripcionPreapproval("PRE-123");
+        // El débito vigente sigue hasta que se acredite el pago del checkout nuevo.
+        verify(mercadoPagoService, never()).cancelarSuscripcionPreapproval("PRE-123");
 
         // Annual
         String urlAnnual = subscriptionService.iniciarCheckout(1L, 10L, "annual");
@@ -136,14 +144,13 @@ class SubscriptionServiceUnitTest {
 
         when(usuarioRepository.findById(1L)).thenReturn(Optional.of(profesional));
         when(planRepository.findById(10L)).thenReturn(Optional.empty());
-        assertThrows(EntityNotFoundException.class, () -> subscriptionService.iniciarCheckout(1L, 10L, "monthly"));
+        assertThrows(IllegalArgumentException.class, () -> subscriptionService.iniciarCheckout(1L, 10L, "monthly"));
 
         when(planRepository.findById(10L)).thenReturn(Optional.of(plan));
         when(subscriptionRepository.findByProfessionalId(1L)).thenReturn(Optional.empty());
         assertThrows(IllegalStateException.class, () -> subscriptionService.iniciarCheckout(1L, 10L, "monthly"));
 
         plan.setPriceArsAnual(null);
-        when(subscriptionRepository.findByProfessionalId(1L)).thenReturn(Optional.of(sub));
         assertThrows(IllegalStateException.class, () -> subscriptionService.iniciarCheckout(1L, 10L, "annual"));
     }
 
@@ -269,6 +276,7 @@ class SubscriptionServiceUnitTest {
 
     @Test
     void processMercadoPagoPaymentWebhook_rejected() {
+        sub.setCurrentPeriodEnd(LocalDateTime.now().minusDays(1));
         when(subscriptionRepository.findByMpPreapprovalId("PRE-123")).thenReturn(Optional.of(sub));
         when(paymentRepository.save(any(SubscriptionPayment.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -278,7 +286,7 @@ class SubscriptionServiceUnitTest {
 
         assertNotNull(p);
         assertEquals(SubscriptionStatus.PAST_DUE, sub.getStatus());
-        verify(resendEmailService).enviarAvisoPagoFallidoSuscripcion(anyString(), anyString(), anyString(), any(), any());
+        verify(resendEmailService).enviarAvisoPagoFallidoSuscripcion(anyString(), anyString(), anyString(), any(), any(), any());
     }
 
     @Test
@@ -290,10 +298,17 @@ class SubscriptionServiceUnitTest {
         assertTrue(sub.getCancelAtPeriodEnd());
         verify(resendEmailService).enviarConfirmacionCancelacionSuscripcion(anyString(), anyString(), anyString(), any());
 
-        // authorized
+        // authorized: autorizar el débito no es pagar
         sub.setStatus(SubscriptionStatus.SUBSCRIPTION_PENDING);
         subscriptionService.processMercadoPagoPreapprovalWebhook("PRE-123", "authorized");
-        assertEquals(SubscriptionStatus.ACTIVE, sub.getStatus());
+        assertEquals(SubscriptionStatus.SUBSCRIPTION_PENDING, sub.getStatus());
+    }
+
+    @Test
+    void cancelarPorCuentaEliminada_conSuscripcionesExternas_noHaceNada() {
+        ReflectionTestUtils.setField(subscriptionService, "suscripcionesExterno", true);
+        subscriptionService.cancelarPorCuentaEliminada(1L);
+        verifyNoInteractions(subscriptionRepository, checkoutRepository, mercadoPagoService);
     }
 
     @Test

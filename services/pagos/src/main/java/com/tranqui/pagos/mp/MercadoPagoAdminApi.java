@@ -17,7 +17,12 @@ public interface MercadoPagoAdminApi {
         }
     }
 
-    record PagoAdminMp(Long id, String status, String externalReference, BigDecimal transactionAmount) {}
+    /** {@code preapprovalId}: la suscripción de Mercado Pago que originó el débito, si vino informada. */
+    record PagoAdminMp(Long id, String status, String externalReference, BigDecimal transactionAmount, String preapprovalId) {
+        public PagoAdminMp(Long id, String status, String externalReference, BigDecimal transactionAmount) {
+            this(id, status, externalReference, transactionAmount, null);
+        }
+    }
 
     /**
      * Crea un Preapproval en Mercado Pago para la suscripción recurrente del profesional.

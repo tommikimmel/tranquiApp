@@ -78,14 +78,26 @@ export default function DashboardHome({
   // upcoming list, weekly/monthly grid cells, day min/max bounds) must exclude them — otherwise
   // they'd visually occupy a real calendar slot next to actually-scheduled turnos. They're
   // surfaced separately below via documentAppointments instead.
-  const scheduledAppointments = useMemo(
-    () => (allAppointments || []).filter(a => a.ocupaAgenda !== false),
+  // La API manda `hour` sin minutos ("10"); la hora completa viene en `horaInicio` ("10:30").
+  const turnosConHora = useMemo(
+    () => (allAppointments || []).map(a => ({ ...a, hour: a.horaInicio || a.hour })),
     [allAppointments]
+  )
+  const scheduledAppointments = useMemo(
+    () => turnosConHora.filter(a => a.ocupaAgenda !== false),
+    [turnosConHora]
   )
   const documentAppointments = useMemo(
     () => (allAppointments || []).filter(a => a.ocupaAgenda === false && a.status !== 'cancelled'),
     [allAppointments]
   )
+
+  // Un turno de hoy sigue a mano (con su botón de Meet) hasta que termina, no hasta que empieza.
+  const duracionTurno = medicoInfo?.duracionTurnoMinutos ?? 45;
+  const noTermino = (hora: string, ahora: Date) => {
+    const [h, m] = hora.split(':').map(Number);
+    return h * 60 + (m || 0) + duracionTurno > ahora.getHours() * 60 + ahora.getMinutes();
+  };
 
   // Find the next active/confirmed appointment closest to now
   const nextAppt = useMemo(() => {
@@ -95,8 +107,6 @@ export default function DashboardHome({
     const month = String(now.getMonth() + 1).padStart(2, '0');
     const day = String(now.getDate()).padStart(2, '0');
     const todayStr = `${year}-${month}-${day}`;
-    const currentHour = now.getHours();
-    const currentMin = now.getMinutes();
 
     const upcoming = scheduledAppointments
       .filter(a => a.status !== 'completed' && a.status !== 'cancelled' && a.attendanceStatus !== 'AUSENTE' && a.attendanceStatus !== 'COMPLETADA')
@@ -107,17 +117,11 @@ export default function DashboardHome({
       });
 
     return upcoming.find(a => {
-      if (a.fecha === todayStr) {
-        const parts = a.hour.split(':');
-        const apptHour = parseInt(parts[0]);
-        const apptMin = parseInt(parts[1] || '0');
-        if (apptHour > currentHour) return true;
-        if (apptHour === currentHour) return apptMin >= currentMin;
-        return false;
-      }
+      if (a.fecha === todayStr) return noTermino(a.hour, now);
       return a.fecha > todayStr;
     }) || upcoming[0];
-  }, [scheduledAppointments, currentTime]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduledAppointments, currentTime, duracionTurno]);
 
   const todayDateStr = (() => {
     const now = currentTime;
@@ -128,9 +132,6 @@ export default function DashboardHome({
   // left today but a turno tomorrow morning still sees it in "Próximos Eventos" instead of an
   // empty "no more sessions today" message.
   const upcomingAppointments = useMemo(() => {
-    const now = currentTime;
-    const currentHour = now.getHours();
-    const currentMin = now.getMinutes();
     if (!scheduledAppointments) return [];
     return scheduledAppointments
       .filter(a => {
@@ -138,15 +139,11 @@ export default function DashboardHome({
         if (a.attendanceStatus === 'AUSENTE' || a.attendanceStatus === 'COMPLETADA') return false;
         if (a.fecha > todayDateStr) return true;
         if (a.fecha < todayDateStr) return false;
-        const parts = a.hour.split(':');
-        const apptHour = parseInt(parts[0]);
-        const apptMin = parseInt(parts[1] || '0');
-        if (apptHour > currentHour) return true;
-        if (apptHour === currentHour) return apptMin >= currentMin;
-        return false;
+        return noTermino(a.hour, currentTime);
       })
       .sort((a, b) => a.fecha === b.fecha ? a.hour.localeCompare(b.hour) : a.fecha.localeCompare(b.fecha));
-  }, [scheduledAppointments, currentTime, todayDateStr]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduledAppointments, currentTime, todayDateStr, duracionTurno]);
 
   const upcomingExternalEvents = useMemo(() => {
     if (!externalEvents) return [];
@@ -385,7 +382,7 @@ export default function DashboardHome({
   // (not scheduledAppointments): this is a plain card list, not an hour-bucketed grid, so
   // document-only requests belong here too — AppointmentCard renders them without a fake hour.
   const selectedDayStr = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}-${String(currentDate.getDate()).padStart(2, '0')}`;
-  const dayAppointments = allAppointments.filter(a => a.fecha === selectedDayStr && a.status !== 'cancelled');
+  const dayAppointments = turnosConHora.filter(a => a.fecha === selectedDayStr && a.status !== 'cancelled');
   const dayExternalEvents = externalEvents.filter(e => e.fecha === selectedDayStr);
 
   return (
@@ -840,7 +837,9 @@ export default function DashboardHome({
                 </h3>
                 <div className="hoja__subtitulo">
                   <span>
-                    Registrado el {formatDate(selectedAppt.fecha)}
+                    {selectedAppt.ocupaAgenda === false
+                      ? `Solicitado el ${formatDate(selectedAppt.fecha)}`
+                      : `Turno del ${formatDate(selectedAppt.fecha)} a las ${selectedAppt.hour} hs`}
                   </span>
                   {selectedAppt.modalidad && (
                     <span className={`pildora ${selectedAppt.modalidad === 'ONLINE' ? 'pildora--azul' : 'pildora--violeta'}`}>
@@ -885,7 +884,7 @@ export default function DashboardHome({
                   <div>
                     <label className="ficha__etiqueta">DNI</label>
                     <span className="ficha__valor">
-                      {selectedAppt.patientInfo?.dni || '-'}
+                      {selectedAppt.patientInfo?.dni || selectedAppt.patientInfo?.numeroDocumento || '-'}
                     </span>
                   </div>
                   <div>
@@ -999,7 +998,8 @@ export default function DashboardHome({
                         onChange={(e) => setRescheduleHour(e.target.value)}
                         className="form-select"
                       >
-                        {baseSlots.map(slot => (
+                        {/* La hora actual del turno siempre está, aunque no sea en punto. */}
+                        {[...new Set([selectedAppt.hour, ...baseSlots])].sort().map(slot => (
                           <option key={slot} value={slot}>{slot} hs</option>
                         ))}
                       </select>

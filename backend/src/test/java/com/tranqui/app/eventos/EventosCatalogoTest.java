@@ -51,6 +51,7 @@ class EventosCatalogoTest {
             Map.entry(Topicos.PROFESIONALES_TARIFA_ACTUALIZADA_V2, List.of("servicio de profesionales (Fase 5)")),
             Map.entry(Topicos.PROFESIONALES_RECETA_EMITIDA_V1, List.of("RecetaService#emitirReceta")),
             Map.entry(Topicos.TURNOS_TURNO_ACTUALIZADO_V1, List.of("servicio de turnos (Fase 6)")),
+            Map.entry(Topicos.TURNOS_PAGO_SOBRANTE_V1, List.of("servicio de turnos (Cobros#pagoAprobado)")),
             Map.entry(Topicos.SUSCRIPCIONES_SUSCRIPCION_CAMBIO_ESTADO_V1, List.of("SubscriptionService#logEvent (deprecado)")),
             Map.entry(Topicos.SUSCRIPCIONES_SUSCRIPCION_CAMBIO_ESTADO_V2, List.of("SubscriptionService#logEvent", "servicio de pagos (Fase 8)")),
             Map.entry(Topicos.SUSCRIPCIONES_AVISO_PROGRAMADO_V1, List.of("SubscriptionService#registerManualPayment", "SubscriptionService#activarPagoSuscripcion", "SubscriptionService#processMercadoPagoPreapprovalWebhook", "SubscriptionService#cancelarSuscripcionPorProfesional", "SubscriptionReconciliationScheduler", "AdminSubscriptionController#updateSubscriptionStatus")),
@@ -65,7 +66,7 @@ class EventosCatalogoTest {
     void todosLosTopicosTienenProductorAsignado() {
         List<String> todosLosTopicos = Topicos.TODOS_LOS_TOPICOS;
         assertThat(todosLosTopicos).isNotEmpty();
-        assertThat(todosLosTopicos).hasSize(44);
+        assertThat(todosLosTopicos).hasSize(45);
 
         for (String topico : todosLosTopicos) {
             assertThat(Topicos.esValido(topico))

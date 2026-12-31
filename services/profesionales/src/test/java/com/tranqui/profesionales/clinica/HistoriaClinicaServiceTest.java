@@ -1,5 +1,7 @@
 package com.tranqui.profesionales.clinica;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tranqui.eventos.outbox.OutboxPublisher;
 import com.tranqui.profesionales.datos.Informes;
 import com.tranqui.profesionales.datos.Personas;
@@ -125,7 +127,7 @@ class HistoriaClinicaServiceTest {
 
     @Test
     void actualizarPaciente_erroresDeIdentidad() {
-        Dtos.PacienteDto dto = mock(Dtos.PacienteDto.class);
+        ObjectNode dto = JsonNodeFactory.instance.objectNode();
         when(interno.actualizarPaciente(eq(1L), any())).thenThrow(HttpClientErrorException.create(HttpStatus.BAD_REQUEST, "Bad",
                 null, "Datos del paciente inválidos: dni".getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8));
         assertThatThrownBy(() -> service.actualizarPaciente(1L, "lucia@mail.com", dto))

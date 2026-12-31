@@ -120,6 +120,8 @@ public class Perfiles {
             throw new IllegalArgumentException("La línea 3 del sello no puede superar los 25 caracteres.");
         }
 
+        ValidacionPerfil.validar(p, tarifas.deProfesional(p.id()), dto);
+
         // Matrícula: con matriculaInfo pisa lo que trae; sin ella solo el número de matrícula "viejo".
         String matricula = anterior.matricula();
         String matriculaTipo = anterior.matriculaTipo();
@@ -290,11 +292,15 @@ public class Perfiles {
                 .map(t -> new MedicoDto.TarifaDto(t.servicioId(), t.label(), t.precio(), t.habilitado(), t.requiereObraSocial(),
                         t.obraSocial(), t.precioOnline(), t.precioPresencial(), t.requiereAgenda(), t.esReceta()))
                 .toList();
-        // El "Desde $X" público sale de la tarifa "particular", no del precio viejo del perfil.
+        // El "Desde $X" público sale de la tarifa "particular" o, si está oculta, de la consulta visible más barata.
         BigDecimal precio = tarifasDto.stream()
                 .filter(t -> "particular".equals(t.id()) && t.enabled())
                 .map(MedicoDto.TarifaDto::price)
                 .findFirst()
+                .or(() -> tarifasDto.stream()
+                        .filter(t -> t.enabled() && t.requiereAgenda() && !t.requiereObraSocial() && t.price().signum() > 0)
+                        .map(MedicoDto.TarifaDto::price)
+                        .min(BigDecimal::compareTo))
                 .orElse(p.precio() != null ? p.precio() : new BigDecimal("60000"));
 
         MedicoDto.MatriculaInfoDto matricula = null;
@@ -324,11 +330,13 @@ public class Perfiles {
     /**
      * Un profesional sin tarifas arranca con las de siempre, como al abrir "Honorarios y servicios" en el
      * monolito. La de receta solo habilitada si su plan permite recetar. Se avisa al monolito (turnos).
+     * A un profesional nuevo se le guardan ocultas: solo se ofrece lo que él elija.
      */
     private List<Tarifa> tarifasPorDefecto(Profesional m) {
         boolean puedeRecetar = m.puedeRecetar();
+        boolean visibles = !profesionales.sugeridosOcultos(m.id());
         List<Tarifa> iniciales = TARIFAS_POR_DEFECTO.stream()
-                .map(t -> new Tarifa(t.servicioId(), t.label(), t.precio(), t.esReceta() ? puedeRecetar : t.habilitado(),
+                .map(t -> new Tarifa(t.servicioId(), t.label(), t.precio(), visibles && (!t.esReceta() || puedeRecetar),
                         t.requiereObraSocial(), t.obraSocial(), t.precioOnline(), t.precioPresencial(), t.requiereAgenda(),
                         t.esReceta() && puedeRecetar))
                 .toList();

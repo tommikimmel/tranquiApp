@@ -146,8 +146,9 @@ public class FichaPaciente {
                 b.obraSocial(dto.obraSocial());
             }
         } else {
-            // "Borrar datos cargados": sin credencial se borran la credencial y la obra social, como hoy.
-            b.credencialCodEntidad(null).credencialPan(null).credencialPlan(null).credencialToken(null).obraSocial(null);
+            // "Borrar datos cargados" manda también la obra social en null; si vino con valor, se conserva.
+            b.credencialCodEntidad(null).credencialPan(null).credencialPlan(null).credencialToken(null)
+                    .obraSocial(dto.obraSocial());
         }
 
         Usuario guardado = usuarios.actualizar(b.build());

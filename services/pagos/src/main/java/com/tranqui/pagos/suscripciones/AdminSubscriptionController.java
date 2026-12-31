@@ -312,6 +312,8 @@ public class AdminSubscriptionController {
 
         Suscripciones.Suscripcion sub = suscripciones.porId(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Suscripción no encontrada"));
+        suscripciones.bloquear(id);
+        sub = suscripciones.porId(id).orElseThrow();
 
         String oldStatus = sub.status();
         String newStatus = newStatusStr.toUpperCase();
@@ -323,10 +325,13 @@ public class AdminSubscriptionController {
 
         boolean cancelAtPeriodEnd = sub.cancelAtPeriodEnd();
         LocalDateTime cancelledAt = sub.cancelledAt();
+        LocalDateTime vencimiento = sub.currentPeriodEnd();
 
         if ("CANCELLED".equals(newStatus)) {
             cancelAtPeriodEnd = true;
             cancelledAt = now;
+            vencimiento = suscripcionService.vencimientoAlCancelar(sub);
+            suscripcionService.reemplazarPendientes(sub);
             if (sub.mpPreapprovalId() != null && !sub.mpPreapprovalId().isBlank()) {
                 try {
                     mercadoPagoAdminApi.cancelarPreapproval(sub.mpPreapprovalId());
@@ -338,7 +343,7 @@ public class AdminSubscriptionController {
             try {
                 String nombrePlan = planes.porId(sub.planId()).map(Planes.Plan::name).orElse("Profesional");
                 avisoSuscripcionPublisher.publicar(sub, nombrePlan, SuscripcionAvisoData.CANCELACION_CONFIRMADA,
-                        null, sub.currentPeriodEnd(), null, null, null, null);
+                        null, vencimiento, null, null, null, null);
             } catch (Exception e) {
                 // ignore
             }
@@ -356,7 +361,7 @@ public class AdminSubscriptionController {
                 sub.id(), sub.version(), sub.professionalId(), sub.planId(), newStatus,
                 sub.seats(), sub.billingSource(), sub.mpPreapprovalId(), sub.amountArs(),
                 sub.billingCycle(), sub.nextBillingDate(), sub.currentPeriodStart(),
-                sub.currentPeriodEnd(), sub.graceUntil(), cancelAtPeriodEnd, cancelledAt,
+                vencimiento, sub.graceUntil(), cancelAtPeriodEnd, cancelledAt,
                 sub.renewalReminderSent(), sub.createdAt(), now
         );
         suscripciones.actualizar(actualizada);

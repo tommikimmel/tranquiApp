@@ -49,8 +49,9 @@ public class DateConfig {
             }
             try {
                 return parseLocalDate(dateStr);
-            } catch (Exception e) {
-                throw new IOException(e.getMessage());
+            } catch (IllegalArgumentException e) {
+                // Con la excepción de Jackson, el error sabe de qué campo es.
+                throw ctxt.weirdStringException(dateStr, LocalDate.class, e.getMessage());
             }
         }
     }

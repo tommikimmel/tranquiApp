@@ -82,6 +82,19 @@ class ManejadoresPagosTest {
     }
 
     @Test
+    void reembolsoDeUnPagoDeMas_mandaUnSoloMailYNoElDeLaCancelacion() {
+        Avisos avisos = avisosConContactos();
+        ResendEmailService mails = mock(ResendEmailService.class);
+        LocalDate fecha = LocalDate.now().plusDays(5);
+
+        new ManejadoresPagos().mailReembolsoRealizado(avisos, mails).manejar(evento(new ReembolsoRealizadoData(
+                9L, 9L, 30L, BigDecimal.TEN, "x", 1L, 2L, fecha, "10:00", true, "mp-2", true)));
+
+        verify(mails).enviarPagoDeMasDevueltoPaciente("ana@mail.com", "Ana", "Lucía", fecha, java.time.LocalTime.of(10, 0), BigDecimal.TEN);
+        org.mockito.Mockito.verifyNoMoreInteractions(mails);
+    }
+
+    @Test
     void reembolsoDelMonolito_noMandaOtroMail() {
         Avisos avisos = avisosConContactos();
         ResendEmailService mails = mock(ResendEmailService.class);

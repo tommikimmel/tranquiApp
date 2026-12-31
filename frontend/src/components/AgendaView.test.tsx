@@ -237,6 +237,69 @@ describe('AgendaView / AgendaModalidadGrid — bookable slot grid', () => {
   })
 })
 
+describe('AgendaView — guardar no pierde franjas', () => {
+  beforeEach(() => { localStorage.clear() })
+  const franja = (diaSemana: number, horaInicio: string, horaFin: string) => ({ diaSemana, horaInicio, horaFin })
+  const conDuracion = (duracionTurnoMinutos: number, intervaloEntreTurnosMinutos: number) =>
+    ({ duracionTurnoMinutos, intervaloEntreTurnosMinutos, ofrecePresencial: true, ofreceOnline: false })
+  const guardar = () => userEvent.click(screen.getByRole('button', { name: /Guardar cambios/ }))
+
+  it.each([
+    [45, 0, [franja(1, '09:00', '12:00'), franja(1, '14:00', '17:00'), franja(3, '09:00', '12:00')]],
+    [50, 10, [franja(1, '08:20', '11:55'), franja(2, '13:05', '19:40')]],
+    [60, 0, [franja(1, '09:00', '09:30')]],
+    [30, 0, [franja(1, '09:00', '12:00'), franja(1, '12:00', '13:00')]],
+    [45, 0, [franja(1, '09:00', '12:00'), franja(1, '11:00', '13:00')]],
+    [45, 15, [franja(2, '03:10', '06:00'), franja(6, '09:00', '13:00'), franja(7, '10:00', '11:00')]],
+  ])('abrir y guardar sin editar devuelve las mismas franjas (%i min, intervalo %i)', async (duracion, intervalo, guardado) => {
+    const { onSave } = renderAgenda({ medicoInfo: conDuracion(duracion, intervalo), initialAvailabilityPresencial: guardado })
+    await guardar()
+    expect(onSave).toHaveBeenCalledWith('PRESENCIAL', guardado)
+  })
+
+  it('muestra los horarios que realmente se ofrecen y quitar uno no toca el resto', async () => {
+    const { onSave } = renderAgenda({
+      medicoInfo: conDuracion(45, 0), initialAvailabilityPresencial: [franja(1, '09:00', '12:00'), franja(1, '14:00', '17:00')],
+    })
+    for (const hora of ['09:00', '09:45', '10:30', '11:15', '14:00', '16:15']) {
+      expect(slotButton('Lunes', hora)).toHaveAttribute('aria-pressed', 'true')
+    }
+    await userEvent.click(slotButton('Lunes', '09:00'))
+    await guardar()
+    expect(onSave).toHaveBeenLastCalledWith('PRESENCIAL', [franja(1, '09:45', '12:00'), franja(1, '14:00', '17:00')])
+
+    await userEvent.click(slotButton('Lunes', '09:00'))
+    await guardar()
+    expect(onSave).toHaveBeenLastCalledWith('PRESENCIAL', [franja(1, '09:00', '12:00'), franja(1, '14:00', '17:00')])
+  })
+
+  it('cambiar la duración y volver no recorta las franjas', async () => {
+    const guardado = [franja(1, '09:00', '12:00')]
+    const { onSave } = renderAgenda({ medicoInfo: conDuracion(45, 0), initialAvailabilityPresencial: guardado })
+    for (const min of ['50', '45']) {
+      await userEvent.selectOptions(screen.getAllByRole('combobox')[0], min)
+      await guardar()
+      expect(onSave).toHaveBeenLastCalledWith('PRESENCIAL', guardado)
+    }
+  })
+
+  it('una franja que no se puede ver en la grilla se avisa y solo se borra si se pide', async () => {
+    const guardado = [franja(1, '09:00', '09:30'), franja(6, '10:00', '12:00')]
+    const { onSave } = renderAgenda({ initialAvailabilityPresencial: guardado })
+    expect(screen.getByText(/Lunes de 09:00 a 09:30/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar Sábado de 10:00 a 12:00' }))
+    await guardar()
+    expect(onSave).toHaveBeenCalledWith('PRESENCIAL', [guardado[0]])
+  })
+
+  it('un horario agregado encima de una franja que no entraba la reemplaza sin superponerse', async () => {
+    const { onSave } = renderAgenda({ initialAvailabilityPresencial: [franja(1, '09:00', '09:30')] })
+    await userEvent.click(slotButton('Lunes', '09:00'))
+    await guardar()
+    expect(onSave).toHaveBeenCalledWith('PRESENCIAL', [franja(1, '09:00', '10:00')])
+  })
+})
+
 describe('AgendaView — dual modalidad (presencial + online)', () => {
   it('lets the médico switch tabs and copy slots from the other modalidad agenda', async () => {
     const user = userEvent.setup()

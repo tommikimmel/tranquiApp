@@ -1,5 +1,7 @@
 package com.tranqui.turnos.turnos;
 
+import com.tranqui.eventos.data.DisponibilidadProfesionalData.Franja;
+import com.tranqui.turnos.agenda.Horarios;
 import com.tranqui.turnos.datos.Personas;
 import com.tranqui.turnos.datos.Profesionales;
 import com.tranqui.turnos.datos.Turno;
@@ -36,7 +38,8 @@ class GestionTest {
     private final Profesionales profesionales = mock(Profesionales.class);
     private final Publicador publicador = mock(Publicador.class);
     private final ClienteInterno interno = mock(ClienteInterno.class);
-    private final Gestion gestion = new Gestion(turnos, personas, profesionales, publicador, interno, "https://tranqui.test");
+    private final Gestion gestion = new Gestion(turnos, personas, profesionales,
+            new Horarios(turnos, profesionales, interno), publicador, interno, "https://tranqui.test");
     private Turno t;
 
     private static Personas.Persona persona(long id, String email) {
@@ -105,6 +108,10 @@ class GestionTest {
         assertThat(t.documentoEnviado).isTrue();
         verify(publicador).documentoEnviado(eq(t), any(), eq("ADJUNTO"));
 
+        assertThatThrownBy(() -> gestion.documentoEnviado(10L, "lucia@mail.com", archivo, "a.pdf")).hasMessageContaining("ya fue enviado");
+        verify(interno).enviarDocumento(any());
+
+        t.documentoEnviado = false;
         when(personas.porId(1L)).thenReturn(Optional.of(persona(1L, " ")));
         assertThatThrownBy(() -> gestion.documentoEnviado(10L, "lucia@mail.com", archivo, "a.pdf")).hasMessageContaining("email registrado");
     }
@@ -125,6 +132,7 @@ class GestionTest {
         t.asistenciaConfirmadaPaciente = true;
         LocalDate nueva = LocalDate.now().plusDays(9);
         when(profesionales.porId(2L)).thenReturn(Optional.empty());
+        when(profesionales.franjas(2L, "PRESENCIAL")).thenReturn(List.of(new Franja(nueva.getDayOfWeek().getValue(), "09:00", "13:00", null)));
         gestion.reprogramar(10L, nueva.toString(), "11:30", "lucia@mail.com");
         assertThat(t.horaFin).isEqualTo(LocalTime.of(12, 15));
         assertThat(t.tokenConfirmacionAsistencia).isNull();
@@ -135,6 +143,7 @@ class GestionTest {
     private void duracion(Integer minutos) {
         when(profesionales.porId(2L)).thenReturn(Optional.of(new Profesionales.Agenda(2L, minutos, 0, true, true, null,
                 null, null, null, null, null, null, null)));
+        when(profesionales.franjas(2L, "PRESENCIAL")).thenReturn(List.of(new Franja(1, "08:00", "20:00", null)));
     }
 
     @ParameterizedTest
@@ -153,6 +162,36 @@ class GestionTest {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("medianoche");
         assertThat(t.horaInicio).isEqualTo(LocalTime.of(10, 0));
         verify(turnos, never()).guardar(any());
+    }
+
+    @Test
+    void reprogramar_unSobreturnoPuedeEncimarseFueraDeLaAgenda_peroNoALaMismaHora() {
+        LocalDate nueva = LocalDate.now().plusDays(9);
+        assertThatThrownBy(() -> gestion.reprogramar(10L, nueva.toString(), "20:00", "lucia@mail.com")).hasMessageContaining("disponibilidad");
+        t.tipo = "SOBRETUNO";
+        Turno otro = new Turno();
+        otro.id = 11L;
+        otro.estado = Turno.CONFIRMADO;
+        otro.horaInicio = LocalTime.of(20, 30);
+        otro.horaFin = LocalTime.of(21, 15);
+        when(turnos.delDia(2L, nueva)).thenReturn(List.of(otro));
+        assertThatThrownBy(() -> gestion.reprogramar(10L, nueva.toString(), "20:30", "lucia@mail.com")).hasMessageContaining("otro turno");
+        gestion.reprogramar(10L, nueva.toString(), "20:00", "lucia@mail.com");
+        assertThat(t.horaInicio).isEqualTo(LocalTime.of(20, 0));
+    }
+
+    @Test
+    void reprogramar_unTurnoComunNoPuedeEncimarseAUnSobreturno() {
+        LocalDate nueva = LocalDate.now().plusDays(9);
+        when(profesionales.franjas(2L, "PRESENCIAL")).thenReturn(List.of(new Franja(nueva.getDayOfWeek().getValue(), "09:00", "13:00", null)));
+        Turno sobreturno = new Turno();
+        sobreturno.id = 11L;
+        sobreturno.tipo = "SOBRETUNO";
+        sobreturno.estado = Turno.CONFIRMADO;
+        sobreturno.horaInicio = LocalTime.of(10, 15);
+        sobreturno.horaFin = LocalTime.of(11, 0);
+        when(turnos.delDia(2L, nueva)).thenReturn(List.of(sobreturno));
+        assertThatThrownBy(() -> gestion.reprogramar(10L, nueva.toString(), "10:00", "lucia@mail.com")).hasMessageContaining("otro turno");
     }
 
     @Test

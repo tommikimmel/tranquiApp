@@ -1259,4 +1259,368 @@ class IdentidadIntegracionTest {
         assertThat(conClave.mustChangePassword()).isFalse();
         assertThat(passwordEncoder.matches("NuevaPass1", conClave.password())).isTrue();
     }
+
+    // ================================================================================
+    // Registro sobre una cuenta creada por una reserva
+    // ================================================================================
+
+    private Long cuentaDeReserva(String email) {
+        return usuarios.insertarNuevo(Usuario.builder().email(email).rol("PACIENTE").nombre("Nombre Reserva")
+                .telefono("+54 1144445555").obraSocial("OSDE").emailVerificado(false).build());
+    }
+
+    private static Map<String, Object> registro(String email, String clave) {
+        return new HashMap<>(Map.of("email", email, "password", clave, "rol", "PACIENTE", "nombre", "Marta",
+                "apellido", "Sosa", "aceptaTerminos", true));
+    }
+
+    private ResponseEntity<String> publicar(String ruta, Object cuerpo) {
+        return restTemplate.postForEntity(ruta, cuerpo, String.class);
+    }
+
+    private String codigoDe(Long id) {
+        return usuarios.buscarPorId(id).orElseThrow().codigoVerificacion();
+    }
+
+    @Test
+    void registro_sobreUnaCuentaDeReserva_laCompletaAlVerificarElMail() {
+        Long id = cuentaDeReserva("reserva@tranqui.com");
+
+        assertThat(publicar("/api/auth/register", registro("Reserva@Tranqui.com", "Tranqui123")).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        // Hasta que no se prueba que el mail es suyo, la cuenta queda como estaba.
+        Usuario antes = usuarios.buscarPorId(id).orElseThrow();
+        assertThat(antes.nombre()).isEqualTo("Nombre Reserva");
+        assertThat(antes.password()).isNull();
+        assertThat(antes.emailVerificado()).isFalse();
+        assertThat(buscarEventosOutbox(Topicos.IDENTIDAD_USUARIO_REGISTRADO_V1)).isEmpty();
+        assertThat(buscarEventosOutbox(Topicos.IDENTIDAD_CODIGO_VERIFICACION_GENERADO_V1)).hasSize(1);
+        assertThat(publicar("/api/auth/login", new LoginRequestDto("reserva@tranqui.com", "Tranqui123")).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(publicar("/api/auth/login", new LoginRequestDto("reserva@tranqui.com", "Otra12345")).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(publicar("/api/auth/verify-email", new VerifyEmailDto("reserva@tranqui.com", "no")).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        assertThat(publicar("/api/auth/verify-email", new VerifyEmailDto("reserva@tranqui.com", codigoDe(id))).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        Usuario despues = usuarios.buscarPorEmail("reserva@tranqui.com").orElseThrow();
+        assertThat(despues.id()).isEqualTo(id);
+        assertThat(despues.nombre()).isEqualTo("Marta");
+        assertThat(despues.apellido()).isEqualTo("Sosa");
+        assertThat(despues.telefono()).isEqualTo("+54 1144445555");
+        assertThat(despues.obraSocial()).isEqualTo("OSDE");
+        assertThat(despues.terminosAceptadosEn()).isNotNull();
+        assertThat(despues.emailVerificado()).isTrue();
+        List<JsonNode> eventos = buscarEventosOutbox(Topicos.IDENTIDAD_USUARIO_REGISTRADO_V1);
+        assertThat(eventos).hasSize(1);
+        assertThat(eventos.get(0).get("aggregateVersion").asInt()).isEqualTo(despues.aggregateVersion());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM registro_pendiente", Integer.class)).isZero();
+        assertThat(publicar("/api/auth/login", new LoginRequestDto("reserva@tranqui.com", "Tranqui123")).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(publicar("/api/auth/register", registro("reserva@tranqui.com", "Tranqui123")).getBody())
+                .isEqualTo("El email ya está registrado");
+    }
+
+    /** Como si el registro pendiente se hubiera hecho hace {@code minutos}; el último código sigue vigente. */
+    private void envejecerPendiente(Long id, int minutos) {
+        jdbc.update("UPDATE registro_pendiente SET creado_en = ? WHERE usuario_id = ?",
+                java.sql.Timestamp.valueOf(LocalDateTime.now().minusMinutes(minutos)), id);
+    }
+
+    @Test
+    void registroPendiente_otraClaveSeRechazaYSeActivaConLaPrimera() {
+        Long id = cuentaDeReserva("encurso@tranqui.com");
+        assertThat(publicar("/api/auth/register", registro("encurso@tranqui.com", "Primera123")).getStatusCode()).isEqualTo(HttpStatus.OK);
+        String codigo = codigoDe(id);
+
+        Map<String, Object> otro = registro("encurso@tranqui.com", "Segunda123");
+        otro.put("nombre", "Otra Persona");
+        ResponseEntity<String> r = publicar("/api/auth/register", otro);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(r.getBody()).contains("registro en curso").contains("15 minutos");
+        assertThat(codigoDe(id)).isEqualTo(codigo);
+        assertThat(buscarEventosOutbox(Topicos.IDENTIDAD_CODIGO_VERIFICACION_GENERADO_V1)).hasSize(1);
+
+        // Reenviar cambia el código, no los datos.
+        assertThat(publicar("/api/auth/resend-code", new VerifyEmailDto("encurso@tranqui.com", null)).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(publicar("/api/auth/verify-email", new VerifyEmailDto("encurso@tranqui.com", codigoDe(id))).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        Usuario u = usuarios.buscarPorId(id).orElseThrow();
+        assertThat(passwordEncoder.matches("Primera123", u.password())).isTrue();
+        assertThat(u.nombre()).isEqualTo("Marta");
+    }
+
+    @Test
+    void registroPendiente_laMismaClaveSeAceptaSinExtenderElPlazo() {
+        Long id = cuentaDeReserva("repite@tranqui.com");
+        publicar("/api/auth/register", registro("repite@tranqui.com", "Primera123"));
+        envejecerPendiente(id, 10);
+
+        Map<String, Object> corregido = registro("repite@tranqui.com", "Primera123");
+        corregido.put("nombre", "Marta Inés");
+        assertThat(publicar("/api/auth/register", corregido).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(publicar("/api/auth/resend-code", new VerifyEmailDto("repite@tranqui.com", null)).getStatusCode()).isEqualTo(HttpStatus.OK);
+        // Quedan 5 minutos de los 15 del primer registro, también para el código.
+        assertThat(jdbc.queryForObject("SELECT creado_en FROM registro_pendiente WHERE usuario_id = ?", LocalDateTime.class, id))
+                .isBefore(LocalDateTime.now().minusMinutes(9));
+        assertThat(usuarios.buscarPorId(id).orElseThrow().codigoVerificacionExpiresAt()).isBefore(LocalDateTime.now().plusMinutes(6));
+
+        assertThat(publicar("/api/auth/verify-email", new VerifyEmailDto("repite@tranqui.com", codigoDe(id))).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(usuarios.buscarPorId(id).orElseThrow().nombre()).isEqualTo("Marta Inés");
+    }
+
+    @Test
+    void registroPendiente_vencidoNoSeReenviaNiSeActivaYSeReemplaza() {
+        Long id = cuentaDeReserva("vencido@tranqui.com");
+        publicar("/api/auth/register", registro("vencido@tranqui.com", "Primera123"));
+        envejecerPendiente(id, 16);
+        String codigo = codigoDe(id);
+
+        assertThat(publicar("/api/auth/resend-code", new VerifyEmailDto("vencido@tranqui.com", null)).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(codigoDe(id)).isEqualTo(codigo);
+        assertThat(publicar("/api/auth/verify-email", new VerifyEmailDto("vencido@tranqui.com", codigo)).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(usuarios.buscarPorId(id).orElseThrow().emailVerificado()).isFalse();
+
+        Map<String, Object> segundo = registro("vencido@tranqui.com", "Segunda123");
+        segundo.putAll(Map.of("rol", "PSIQUIATRA", "profession", "psicologo", "titulo", "Lic. en Psicología"));
+        assertThat(publicar("/api/auth/register", segundo).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(perfilesRegistro.buscarPorUsuarioId(id)).isEmpty();
+        assertThat(publicar("/api/auth/verify-email", new VerifyEmailDto("vencido@tranqui.com", codigoDe(id))).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        Usuario u = usuarios.buscarPorId(id).orElseThrow();
+        assertThat(passwordEncoder.matches("Segunda123", u.password())).isTrue();
+        assertThat(u.rol()).isEqualTo("PSIQUIATRA");
+        assertThat(u.profession()).isEqualTo("psicologo");
+        assertThat(u.verificadoAdmin()).isNull();
+        assertThat(perfilesRegistro.buscarPorUsuarioId(id).orElseThrow().titulo()).isEqualTo("Lic. en Psicología");
+    }
+
+    @Test
+    void registroPendiente_dosSimultaneosConClavesDistintas_quedaUnoSolo() throws Exception {
+        var hilos = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 5; i++) {
+                String email = "simultaneo" + i + "@tranqui.com";
+                Long id = cuentaDeReserva(email);
+                var largada = new java.util.concurrent.CyclicBarrier(2);
+                Map<String, java.util.concurrent.Future<HttpStatusCode>> pedidos = new LinkedHashMap<>();
+                for (String clave : List.of("Primera123", "Segunda123")) {
+                    pedidos.put(clave, hilos.submit(() -> {
+                        largada.await();
+                        return publicar("/api/auth/register", registro(email, clave)).getStatusCode();
+                    }));
+                }
+                List<String> aceptadas = new ArrayList<>();
+                for (var p : pedidos.entrySet()) {
+                    HttpStatusCode estado = p.getValue().get();
+                    assertThat(estado).isIn(HttpStatus.OK, HttpStatus.CONFLICT);
+                    if (estado.is2xxSuccessful()) aceptadas.add(p.getKey());
+                }
+                assertThat(aceptadas).hasSize(1);
+                assertThat(publicar("/api/auth/verify-email", new VerifyEmailDto(email, codigoDe(id))).getStatusCode()).isEqualTo(HttpStatus.OK);
+                assertThat(passwordEncoder.matches(aceptadas.get(0), usuarios.buscarPorId(id).orElseThrow().password())).isTrue();
+            }
+        } finally {
+            hilos.shutdownNow();
+        }
+    }
+
+    @Test
+    void registro_sobreUnaCuentaReal_sigueRechazado() {
+        // Con contraseña sin verificar, de Google (verificada, sin contraseña), con términos aceptados y eliminada.
+        usuarios.insertarNuevo(Usuario.builder().email("clave@tranqui.com").rol("PACIENTE").nombre("A")
+                .password(passwordEncoder.encode("Pass1234")).emailVerificado(false).build());
+        usuarios.insertarNuevo(Usuario.builder().email("google@tranqui.com").rol("PACIENTE").nombre("B").emailVerificado(true).build());
+        usuarios.insertarNuevo(Usuario.builder().email("terminos@tranqui.com").rol("PACIENTE").nombre("C").emailVerificado(false)
+                .terminosAceptadosEn(LocalDateTime.now()).build());
+        usuarios.insertarNuevo(Usuario.builder().email("eliminada@tranqui.com").rol("PACIENTE").nombre("D").emailVerificado(false)
+                .cuentaEliminada(true).build());
+        for (String email : List.of("clave@tranqui.com", "google@tranqui.com", "terminos@tranqui.com", "eliminada@tranqui.com")) {
+            ResponseEntity<String> r = publicar("/api/auth/register", registro(email, "Tranqui123"));
+            assertThat(r.getStatusCode()).as(email).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(r.getBody()).isEqualTo("El email ya está registrado");
+        }
+    }
+
+    @Test
+    void google_sobreUnaCuentaDeReserva_laDejaVerificadaYDescartaElRegistroPendiente() {
+        Long id = cuentaDeReserva("google.reserva@tranqui.com");
+        assertThat(publicar("/api/auth/register", registro("google.reserva@tranqui.com", "Tranqui123")).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        assertThat(publicar("/api/auth/google", new GoogleLoginDto("mock-google.reserva@tranqui.com")).getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        Usuario u = usuarios.buscarPorId(id).orElseThrow();
+        assertThat(u.emailVerificado()).isTrue();
+        assertThat(u.password()).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM registro_pendiente", Integer.class)).isZero();
+        assertThat(publicar("/api/auth/register", registro("google.reserva@tranqui.com", "Tranqui123")).getBody())
+                .isEqualTo("El email ya está registrado");
+    }
+
+    @Test
+    void registroPendiente_noPisaLaClaveQueElDuenioRecuperoPorMail() {
+        Long id = cuentaDeReserva("recupera@tranqui.com");
+        publicar("/api/auth/register", registro("recupera@tranqui.com", "Ajena1234"));
+        publicar("/api/auth/forgot-password", new ForgotPasswordDto("recupera@tranqui.com"));
+        String codigo = usuarios.buscarPorId(id).orElseThrow().resetPasswordCode();
+        assertThat(publicar("/api/auth/reset-password", new ResetPasswordDto("recupera@tranqui.com", codigo, "Propia1234")).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        assertThat(publicar("/api/auth/verify-email", new VerifyEmailDto("recupera@tranqui.com", codigoDe(id))).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+
+        Usuario u = usuarios.buscarPorId(id).orElseThrow();
+        assertThat(passwordEncoder.matches("Propia1234", u.password())).isTrue();
+        assertThat(u.nombre()).isEqualTo("Nombre Reserva");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM registro_pendiente", Integer.class)).isZero();
+    }
+
+    // ================================================================================
+    // Validación de los datos
+    // ================================================================================
+
+    @Test
+    void registro_datosInvalidos_400NombrandoElCampo() {
+        Map<String, Object[]> casos = new LinkedHashMap<>();
+        casos.put("el nombre es obligatorio", new Object[] {"nombre", "  "});
+        casos.put("el apellido es obligatorio", new Object[] {"apellido", ""});
+        casos.put("el nombre no puede superar los 100 caracteres", new Object[] {"nombre", "n".repeat(101)});
+        casos.put("la fecha de nacimiento", new Object[] {"fechaNacimiento", "2090-01-01"});
+        casos.put("el sexo", new Object[] {"sexo", "cualquiera"});
+        casos.put("el teléfono", new Object[] {"telefono", "abc"});
+        casos.put("la obra social no puede superar los 100 caracteres", new Object[] {"obraSocial", "o".repeat(101)});
+        casos.put("la jurisdicción de la matrícula no puede superar los 100 caracteres", new Object[] {"licenseJurisdiction", "j".repeat(101)});
+        cuentaDeReserva("invalido.reserva@tranqui.com");
+        for (String email : List.of("invalido@tranqui.com", "invalido.reserva@tranqui.com")) {
+            casos.forEach((mensaje, cambio) -> {
+                Map<String, Object> cuerpo = registro(email, "Tranqui123");
+                cuerpo.put((String) cambio[0], cambio[1]);
+                ResponseEntity<String> r = publicar("/api/auth/register", cuerpo);
+                assertThat(r.getStatusCode()).as(mensaje).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(r.getBody()).contains(mensaje);
+            });
+            Map<String, Object> sinNombre = registro(email, "Tranqui123");
+            sinNombre.remove("nombre");
+            assertThat(publicar("/api/auth/register", sinNombre).getBody()).contains("el nombre es obligatorio");
+        }
+        assertThat(usuarios.buscarPorEmail("invalido@tranqui.com")).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM registro_pendiente", Integer.class)).isZero();
+    }
+
+    private ResponseEntity<String> guardarMiCuenta(Usuario u, Map<String, Object> cambios) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(emisorJwtUsuario.emitir(u.email(), u.rol(), u.nombre(), u.id()));
+        // Como el autoguardado: la cuenta entera con el cambio encima.
+        Map<String, Object> cuerpo = restTemplate.exchange("/api/auth/mi-cuenta", HttpMethod.GET, new HttpEntity<>(headers),
+                new org.springframework.core.ParameterizedTypeReference<Map<String, Object>>() {}).getBody();
+        cuerpo.putAll(cambios);
+        return restTemplate.exchange("/api/auth/mi-cuenta", HttpMethod.PUT, new HttpEntity<>(cuerpo, headers), String.class);
+    }
+
+    @Test
+    void miCuenta_datosInvalidos_400NombrandoElCampoYNoGuarda() {
+        Long id = usuarios.insertarNuevo(Usuario.builder().email("valida@tranqui.com").rol("PACIENTE").nombre("Ana").apellido("Paz")
+                .emailVerificado(true).tipoDocumento("DNI").numeroDocumento(30111222).build());
+        Usuario u = usuarios.buscarPorId(id).orElseThrow();
+        Object[][] casos = {
+                {"nombre", " ", "el nombre es obligatorio"},
+                {"apellido", "", "el apellido es obligatorio"},
+                {"fechaNacimiento", "2090-01-01", "la fecha de nacimiento"},
+                {"fechaNacimiento", LocalDate.now().toString(), "la fecha de nacimiento"},
+                {"fechaNacimiento", "1899-12-31", "la fecha de nacimiento"},
+                {"fechaNacimiento", "ayer", "fecha de nacimiento"},
+                {"numeroDocumento", -5, "el número de documento"},
+                {"numeroDocumento", 123456, "el número de documento"},
+                {"numeroDocumento", 99999999999L, "número de documento"},
+                {"tipoDocumento", "CI", "el tipo de documento"},
+                {"telefono", "abc", "el teléfono"},
+                {"telefono", "abc1234567", "el teléfono"},
+                {"sexo", "cualquiera", "el sexo"},
+                {"domicilioPiso", "123", "el piso no puede superar los 2 caracteres"},
+                {"numAfiliado", "9".repeat(51), "el número de afiliado no puede superar los 50 caracteres"},
+        };
+        for (Object[] c : casos) {
+            ResponseEntity<String> r = guardarMiCuenta(u, Map.of((String) c[0], c[1]));
+            assertThat(r.getStatusCode()).as(c[0] + "=" + c[1]).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(r.getBody()).contains((String) c[2]);
+        }
+        assertThat(usuarios.buscarPorId(id).orElseThrow().version()).isZero();
+
+        assertThat(guardarMiCuenta(u, Map.of("tipoDocumento", "PASAPORTE", "numeroDocumento", 123456, "sexo", "X",
+                "fechaNacimiento", "1900-01-01", "telefono", "351 599-8822")).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void miCuenta_unaCuentaViejaIncompleta_guardaDeAPartes() {
+        Long id = usuarios.insertarNuevo(Usuario.builder().email("vieja@tranqui.com").rol("PACIENTE").nombre("Vieja")
+                .emailVerificado(true).tipoDocumento("DNI").numeroDocumento(-5).telefono("abc").sexo("libre")
+                .fechaNacimiento(LocalDate.of(2090, 1, 1)).build());
+        Usuario u = usuarios.buscarPorId(id).orElseThrow();
+
+        // Lo que ya estaba mal no impide guardar otro campo, aunque el formulario mande vacío lo que no tiene.
+        Map<String, Object> cambio = new HashMap<>(Map.of("obraSocial", "OSDE", "apellido", ""));
+        assertThat(guardarMiCuenta(u, cambio).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(usuarios.buscarPorId(id).orElseThrow().obraSocial()).isEqualTo("OSDE");
+
+        // El documento se carga en dos pasos: se vacía el número y después se escribe.
+        Map<String, Object> sinNumero = new HashMap<>();
+        sinNumero.put("numeroDocumento", null);
+        assertThat(guardarMiCuenta(u, sinNumero).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(guardarMiCuenta(u, Map.of("numeroDocumento", 30111222)).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void completarPerfil_datosInvalidos_400() {
+        Long id = usuarios.insertarNuevo(Usuario.builder().email("completar@tranqui.com").rol("PACIENTE").nombre("Ana").emailVerificado(true).build());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(emisorJwtUsuario.emitir("completar@tranqui.com", "PACIENTE", "Ana", id));
+        Map<String, Object> cuerpo = Map.of("nombre", "Ana", "apellido", "Paz", "sexo", "F", "fechaNacimiento", "2090-01-01",
+                "tipoDocumento", "DNI", "numeroDocumento", 12, "telefono", "1155556666");
+        ResponseEntity<String> r = restTemplate.exchange("/api/auth/complete-profile", HttpMethod.POST, new HttpEntity<>(cuerpo, headers), String.class);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(r.getBody()).contains("la fecha de nacimiento").contains("el número de documento");
+    }
+
+    @Test
+    void login_sinContrasena_401ConElMismoMensaje() {
+        usuarios.insertarNuevo(Usuario.builder().email("sinclave@tranqui.com").rol("PACIENTE").nombre("Ana")
+                .password(passwordEncoder.encode("Pass1234")).emailVerificado(true).build());
+        for (String clave : new String[] {null, "", "Erronea123"}) {
+            ResponseEntity<String> r = publicar("/api/auth/login", new LoginRequestDto("sinclave@tranqui.com", clave));
+            assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(r.getBody()).isEqualTo("Credenciales incorrectas");
+        }
+    }
+
+    // ================================================================================
+    // Eliminar la cuenta con turnos vigentes
+    // ================================================================================
+
+    @Test
+    void eliminarCuenta_conTurnosVigentesOSinPoderSaberlo_noElimina() {
+        Long id = usuarios.insertarNuevo(Usuario.builder().email("conturnos@tranqui.com").rol("PACIENTE").nombre("Ana")
+                .password(passwordEncoder.encode("Pass1234")).emailVerificado(true).build());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(emisorJwtUsuario.emitir("conturnos@tranqui.com", "PACIENTE", "Ana", id));
+        HttpEntity<EliminarCuentaDto> pedido = new HttpEntity<>(new EliminarCuentaDto("Pass1234"), headers);
+
+        when(interno.turnosActivos(id)).thenReturn(2L);
+        ResponseEntity<String> r = restTemplate.exchange("/api/auth/mi-cuenta/eliminar", HttpMethod.POST, pedido, String.class);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(r.getBody()).contains("turnos").contains("Cancelalos");
+
+        when(interno.turnosActivos(id)).thenThrow(new org.springframework.web.client.ResourceAccessException("caído"));
+        r = restTemplate.exchange("/api/auth/mi-cuenta/eliminar", HttpMethod.POST, pedido, String.class);
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(r.getBody()).contains("turnos");
+
+        assertThat(usuarios.buscarPorId(id).orElseThrow().isCuentaEliminada()).isFalse();
+        assertThat(buscarEventosOutbox(Topicos.IDENTIDAD_USUARIO_ELIMINADO_V1)).isEmpty();
+    }
 }

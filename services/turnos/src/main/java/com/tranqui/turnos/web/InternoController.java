@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 
@@ -33,6 +34,9 @@ public class InternoController {
     /** {@code InternoMonolitoController.EnlacesAsistenciaDto}. */
     public record EnlacesAsistencia(String confirmarUrl, String noAsistiraUrl) {}
 
+    /** Contrato C1: lo usa identidad antes de eliminar una cuenta. */
+    public record Activos(long cantidad) {}
+
     private final Turnos turnos;
     private final Gestion gestion;
     private final CargaInicial carga;
@@ -47,12 +51,23 @@ public class InternoController {
     @GetMapping("/turnos")
     public List<TurnoServicio> turnos(
             @RequestParam(name = "desde", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime desde) {
-        if (!carga.listo()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Todavía se están copiando los datos iniciales");
-        }
+        exigirCargaLista();
         return turnos.cambiadosDesde(desde).stream()
                 .map(t -> new TurnoServicio(t.version, Publicador.datos(t)))
                 .toList();
+    }
+
+    /** Los turnos de agenda desde hoy, confirmados o esperando el pago, como paciente o como profesional. */
+    @GetMapping("/activos")
+    public Activos activos(@RequestParam("usuarioId") Long usuarioId) {
+        exigirCargaLista();
+        return new Activos(turnos.activos(usuarioId, LocalDate.now()));
+    }
+
+    private void exigirCargaLista() {
+        if (!carga.listo()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Todavía se están copiando los datos iniciales");
+        }
     }
 
     @GetMapping("/turnos/{id}/enlaces-asistencia")

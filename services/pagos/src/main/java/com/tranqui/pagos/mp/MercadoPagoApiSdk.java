@@ -2,6 +2,7 @@ package com.tranqui.pagos.mp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mercadopago.MercadoPagoConfig;
 import com.mercadopago.client.payment.PaymentClient;
 import com.mercadopago.client.payment.PaymentRefundClient;
 import com.mercadopago.client.preference.PreferenceBackUrlsRequest;
@@ -9,6 +10,7 @@ import com.mercadopago.client.preference.PreferenceClient;
 import com.mercadopago.client.preference.PreferenceItemRequest;
 import com.mercadopago.client.preference.PreferenceRequest;
 import com.mercadopago.core.MPRequestOptions;
+import com.mercadopago.net.MPHttpClient;
 import com.mercadopago.net.MPResultsResourcesPage;
 import com.mercadopago.net.MPSearchRequest;
 import com.mercadopago.resources.payment.Payment;
@@ -95,7 +97,12 @@ public class MercadoPagoApiSdk implements MercadoPagoApi {
 
     @Override
     public void reembolsar(String accessToken, long paymentId) throws Exception {
-        new PaymentRefundClient().refund(paymentId, con(accessToken));
+        // El SDK pisa la clave de idempotencia con una al azar en cada pedido: se fija justo antes de mandarlo.
+        MPHttpClient conClaveFija = pedido -> {
+            pedido.getHeaders().put("X-Idempotency-Key", "reembolso-" + paymentId);
+            return MercadoPagoConfig.getHttpClient().send(pedido);
+        };
+        new PaymentRefundClient(conClaveFija).refund(paymentId, con(accessToken));
     }
 
     @Override

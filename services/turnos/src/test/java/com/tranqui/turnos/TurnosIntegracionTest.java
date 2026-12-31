@@ -10,6 +10,7 @@ import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.DisponibilidadProfesionalData;
 import com.tranqui.eventos.data.PagoAprobadoData;
 import com.tranqui.eventos.data.PerfilProfesionalData;
+import com.tranqui.eventos.data.ReembolsoRealizadoData;
 import com.tranqui.eventos.data.TarifasProfesionalData;
 import com.tranqui.eventos.data.TurnoActualizadoData;
 import com.tranqui.eventos.jwt.ServiceJwt;
@@ -29,6 +30,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -57,10 +60,18 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -258,7 +269,7 @@ class TurnosIntegracionTest {
         JsonNode reservado = evento(Topicos.TURNOS_TURNO_RESERVADO_V1);
         assertThat(reservado.get("aggregateType").asText()).isEqualTo("turno");
         assertThat(reservado.get("aggregateVersion").asInt()).isEqualTo(1);
-        assertThat(reservado.get("data").get("tituloCobro").asText()).isEqualTo("Consulta Psiquiátrica - Dra. Lucía");
+        assertThat(reservado.get("data").get("tituloCobro").asText()).isEqualTo("Consulta con Dra. Lucía");
         assertThat(contar(Topicos.TURNOS_TURNO_ACTUALIZADO_V1)).isEqualTo(1);
         assertThat(evento(Topicos.TURNOS_TURNO_ACTUALIZADO_V1).get("data").toString()).doesNotContain("tokenReserva");
 
@@ -281,9 +292,12 @@ class TurnosIntegracionTest {
 
     @Test
     void reserva_sinDatosDelPaciente_409_salvoElProfesionalEnSuAgenda() {
-        when(interno.buscarOCrearPaciente(any())).thenReturn(new ClienteInterno.PacienteMonolito(PACIENTE, 3, "PACIENTE",
+        ClienteInterno.PacienteMonolito incompleta = new ClienteInterno.PacienteMonolito(PACIENTE, 3, "PACIENTE",
                 "martina@mail.com", "Martina", null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, true));
+                null, null, true);
+        personas.guardar(incompleta.persona(false));
+        when(interno.paciente(PACIENTE)).thenReturn(incompleta);
+        when(interno.buscarOCrearPaciente(any())).thenReturn(incompleta);
         String cuerpo = reserva(LocalDate.now().plusDays(5), "09:00");
 
         for (String sesion : new String[]{token("martina@mail.com", "PACIENTE")}) {
@@ -292,9 +306,20 @@ class TurnosIntegracionTest {
             assertThat(r.getBody()).contains("Para reservar, completá tus datos: apellido, sexo");
         }
         assertThat(turnos.cantidad()).isZero();
+        verify(interno, never()).buscarOCrearPaciente(any());
 
         String profesional = token(personas.porId(MEDICO).orElseThrow().email(), "PSIQUIATRA");
         assertThat(pedir(HttpMethod.POST, "/api/turnos/reservar", profesional, cuerpo).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void reserva_conLosDatosRecienCompletados_noDependeDeLaCopiaVieja() {
+        personas.guardar(new ClienteInterno.PacienteMonolito(PACIENTE, 2, "PACIENTE", "martina@mail.com", "Martina", null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, true).persona(false));
+        when(interno.paciente(PACIENTE)).thenReturn(pacienteMonolito());
+
+        assertThat(pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"),
+                reserva(LocalDate.now().plusDays(5), "09:00")).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
     @Test
@@ -315,6 +340,221 @@ class TurnosIntegracionTest {
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(r.getBody()).contains("El horario seleccionado ya no está disponible");
         verify(interno, never()).buscarOCrearPaciente(any());
+    }
+
+    // ------------------------------------------------------------------ pedidos simultáneos
+
+    /** Los mandan todos a la vez y devuelve los códigos de respuesta. */
+    private List<ResponseEntity<String>> aLaVez(List<Callable<ResponseEntity<String>>> pedidos) throws Exception {
+        ExecutorService hilos = Executors.newFixedThreadPool(pedidos.size());
+        try {
+            List<ResponseEntity<String>> respuestas = new ArrayList<>();
+            for (Future<ResponseEntity<String>> f : hilos.invokeAll(pedidos)) {
+                respuestas.add(f.get());
+            }
+            return respuestas;
+        } finally {
+            hilos.shutdownNow();
+        }
+    }
+
+    /** Identidad responde recién cuando llegaron todos: así todos pasaron el primer control antes de que alguno guarde. */
+    private void identidadEsperaA(int pedidos) {
+        CyclicBarrier todos = new CyclicBarrier(pedidos);
+        when(interno.buscarOCrearPaciente(any())).thenAnswer(inv -> {
+            todos.await(15, TimeUnit.SECONDS);
+            Personas.Persona p = personas.porEmail(inv.<ClienteInterno.BuscarOCrearPaciente>getArgument(0).email()).orElseThrow();
+            return new ClienteInterno.PacienteMonolito(p.id(), 3, "PACIENTE", p.email(), p.nombre(), "Paz", "+54 11 5555", "30111222",
+                    null, null, null, "F", LocalDate.of(1990, 3, 7), null, "DNI", 30111222, null, null, null, null, null, true);
+        });
+    }
+
+    private static List<Integer> codigos(List<ResponseEntity<String>> respuestas) {
+        return respuestas.stream().map(r -> r.getStatusCode().value()).sorted().toList();
+    }
+
+    @Test
+    void reservasSimultaneas_delMismoHorario_soloUnaQueda() throws Exception {
+        int n = 8;
+        identidadEsperaA(n);
+        LocalDate fecha = LocalDate.now().plusDays(5);
+        List<Callable<ResponseEntity<String>>> pedidos = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            String mail = "p" + i + "@mail.com";
+            personas.guardar(persona(40L + i, "PACIENTE", "P" + i, mail));
+            String cuerpo = reserva(fecha, "09:45").replace(" Martina@Mail.com ", mail);
+            pedidos.add(() -> pedir(HttpMethod.POST, "/api/turnos/reservar", token(mail, "PACIENTE"), cuerpo));
+        }
+
+        assertThat(codigos(aLaVez(pedidos))).containsExactly(200, 409, 409, 409, 409, 409, 409, 409);
+        assertThat(turnos.cantidad()).isEqualTo(1);
+        assertThat(contar(Topicos.TURNOS_TURNO_RESERVADO_V1)).isEqualTo(1);
+    }
+
+    @Test
+    void reservasSimultaneas_delMismoPaciente_soloUnaQueda() throws Exception {
+        identidadEsperaA(5);
+        List<Callable<ResponseEntity<String>>> pedidos = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            String cuerpo = reserva(LocalDate.now().plusDays(3 + i), "09:45");
+            pedidos.add(() -> pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), cuerpo));
+        }
+
+        assertThat(codigos(aLaVez(pedidos))).containsExactly(200, 409, 409, 409, 409);
+        assertThat(turnos.cantidad()).isEqualTo(1);
+    }
+
+    @Test
+    void documentoPedidoVariasVecesALaVez_esUnoSolo_aunqueHayaUnTurnoActivo() throws Exception {
+        turnoGuardado(50, Turno.CONFIRMADO, LocalDate.now().plusDays(4), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        identidadEsperaA(4);
+        String cuerpo = reserva(LocalDate.now(), "09:00").replace("PARTICULAR", "CERTIFICADO");
+
+        List<ResponseEntity<String>> r = aLaVez(Collections.nCopies(4,
+                () -> pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), cuerpo)));
+
+        assertThat(codigos(r)).containsExactly(200, 200, 200, 200);
+        assertThat(turnos.cantidad()).isEqualTo(2);
+        assertThat(contar(Topicos.TURNOS_TURNO_RESERVADO_V1)).isEqualTo(1);
+        assertThat(contar(Topicos.TURNOS_DOCUMENTO_SOLICITADO_V1)).isEqualTo(1);
+        for (ResponseEntity<String> uno : r) {
+            assertThat(mapper.readTree(uno.getBody()).get("turnoId")).isEqualTo(mapper.readTree(r.get(0).getBody()).get("turnoId"));
+        }
+    }
+
+    @Test
+    void reprogramacionesSimultaneas_alMismoHorario_soloUnaQueda() throws Exception {
+        LocalDate destino = LocalDate.now().plusDays(9);
+        List<Callable<ResponseEntity<String>>> pedidos = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            Turno t = turnoGuardado(50 + i, Turno.CONFIRMADO, LocalDate.now().plusDays(3 + i), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+            pedidos.add(() -> reprogramar(t.id, destino.toString(), "10:00"));
+        }
+
+        assertThat(codigos(aLaVez(pedidos))).containsExactly(200, 409, 409, 409, 409);
+        assertThat(turnos.delDia(MEDICO, destino)).hasSize(1);
+    }
+
+    @Test
+    void cancelarVariasVecesALaVez_avisaUnaSola() throws Exception {
+        turnoGuardado(50, Turno.CONFIRMADO, LocalDate.now().plusDays(6), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+
+        List<ResponseEntity<String>> r = aLaVez(Collections.nCopies(5,
+                () -> pedir(HttpMethod.POST, "/api/turnos/50/cancelar", token("martina@mail.com", "PACIENTE"), null)));
+
+        assertThat(codigos(r)).containsOnly(200);
+        assertThat(contar(Topicos.TURNOS_TURNO_CANCELADO_V1)).isEqualTo(1);
+        assertThat(contar(Topicos.TURNOS_TURNO_ACTUALIZADO_V1)).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------ validación de la reserva y la reprogramación
+
+    private ResponseEntity<String> reprogramar(long id, String fecha, String hora) {
+        return pedir(HttpMethod.PUT, "/api/turnos/" + id + "/reprogramar?fecha=" + fecha + "&hora=" + hora,
+                token("lucia@mail.com", "PSIQUIATRA"), null);
+    }
+
+    @Test
+    void reservaIncompleta_400ConElCampo_yNoLlegaAIdentidad() {
+        String completa = reserva(LocalDate.now().plusDays(5), "09:45");
+        String sesion = token("martina@mail.com", "PACIENTE");
+        Map<String, String> casos = Map.of(
+                completa.replaceAll("\"fecha\":\"[^\"]*\",", ""), "fecha",
+                completa.replaceAll("\"hora\":\"[^\"]*\",", ""), "hora",
+                completa.replaceAll("\"emailPaciente\":\"[^\"]*\",", ""), "mail",
+                completa.replace("09:45:00", "99:99"), "hora",
+                completa.replaceAll("\"fecha\":\"[^\"]*\"", "\"fecha\":\"ayer\""), "fecha",
+                completa.replace("}", ",\"metadataAfiliado\":\"" + "9".repeat(101) + "\"}"), "afiliado");
+        casos.forEach((cuerpo, campo) -> {
+            ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", sesion, cuerpo);
+            assertThat(r.getStatusCode()).as(cuerpo).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(r.getBody()).contains(campo);
+        });
+        assertThat(turnos.cantidad()).isZero();
+        verify(interno, never()).buscarOCrearPaciente(any());
+    }
+
+    @Test
+    void reservaSinTipo_esParticular() {
+        ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"),
+                reserva(LocalDate.now().plusDays(5), "09:45").replace("\"tipo\":\"PARTICULAR\",", ""));
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(turnos.delDia(MEDICO, LocalDate.now().plusDays(5)).get(0).tipo).isEqualTo("PARTICULAR");
+    }
+
+    @Test
+    void reservaConElMailDeOtro_403_salvoElProfesionalEnSuAgenda() {
+        String cuerpo = reserva(LocalDate.now().plusDays(5), "09:45");
+        personas.guardar(persona(31L, "PACIENTE", "Otro", "otro@mail.com"));
+        personas.guardar(persona(17L, "PSIQUIATRA", "Dr. Otro", "otro.dr@mail.com"));
+
+        assertThat(pedir(HttpMethod.POST, "/api/turnos/reservar", token("otro@mail.com", "PACIENTE"), cuerpo).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(pedir(HttpMethod.POST, "/api/turnos/reservar", token("otro.dr@mail.com", "PSIQUIATRA"), cuerpo).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        verify(interno, never()).buscarOCrearPaciente(any());
+        assertThat(pedir(HttpMethod.POST, "/api/turnos/reservar", token("lucia@mail.com", "PSIQUIATRA"), cuerpo).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void reservaDeUnServicioOcultoOInexistente_409() {
+        profesionales.reemplazarTarifas(MEDICO, List.of(
+                new TarifasProfesionalData.Tarifa("particular", "Particular", new BigDecimal("60000"), true, false, null, null, null, true, false),
+                new TarifasProfesionalData.Tarifa("terapia", "Terapia", new BigDecimal("1"), false, false, null, null, null, true, false),
+                new TarifasProfesionalData.Tarifa("sobreturno", "Sobreturno", new BigDecimal("1"), false, false, null, null, null, true, false)));
+        String base = reserva(LocalDate.now().plusDays(5), "09:45");
+        for (String cuerpo : List.of(base.replace("PARTICULAR", "SOBRETUNO"), base.replace("PARTICULAR", "CERTIFICADO"),
+                base.replace("PARTICULAR", "RECETA"), base.replace("}", ",\"servicioId\":\"terapia\"}"),
+                base.replace("}", ",\"servicioId\":\"no-existe\"}"))) {
+            ResponseEntity<String> r = pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"), cuerpo);
+            assertThat(r.getStatusCode()).as(cuerpo).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(r.getBody()).contains("no ofrece ese servicio");
+        }
+        assertThat(turnos.cantidad()).isZero();
+        verify(interno, never()).buscarOCrearPaciente(any());
+    }
+
+    @Test
+    void reprogramar_soloAUnHorarioFuturoLibreYDeSuAgenda() {
+        LocalDate fecha = LocalDate.now().plusDays(6);
+        turnoGuardado(50, Turno.CONFIRMADO, fecha, LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        turnoGuardado(51, Turno.CONFIRMADO, fecha, LocalTime.of(10, 30), "APROBADO", LocalDateTime.now());
+        turnoGuardado(52, Turno.CANCELADO, fecha, LocalTime.of(11, 15), null, LocalDateTime.now());
+        turnoGuardado(53, Turno.CONFIRMADO, LocalDate.now().minusDays(1), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+
+        assertThat(reprogramar(50, LocalDate.now().minusDays(2).toString(), "10:00").getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        for (String[] malo : new String[][]{{fecha.toString(), "09"}, {"cualquiera", "10:00"}, {"", "10:00"}, {fecha.toString(), ""}}) {
+            assertThat(reprogramar(50, malo[0], malo[1]).getStatusCode()).as(malo[0] + " " + malo[1]).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        for (String hora : List.of("03:00", "11:30", "23:30", "10:00")) {
+            assertThat(reprogramar(50, fecha.toString(), hora).getStatusCode()).as(hora).isEqualTo(HttpStatus.CONFLICT);
+        }
+        assertThat(reprogramar(52, fecha.toString(), "11:15").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(reprogramar(53, fecha.toString(), "11:15").getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(contar(Topicos.TURNOS_TURNO_REPROGRAMADO_V1)).isZero();
+
+        // Se corre media hora sobre su propio horario: no se pisa a sí mismo.
+        assertThat(reprogramar(50, fecha.toString(), "09:30").getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(turnos.porId(50L).orElseThrow().horaInicio).isEqualTo(LocalTime.of(9, 30));
+    }
+
+    @Test
+    void activos_cuentaLosTurnosDeAgendaVigentesDelPacienteYDelProfesional() {
+        turnoGuardado(50, Turno.CONFIRMADO, LocalDate.now(), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        turnoGuardado(51, Turno.PENDIENTE_PAGO, LocalDate.now().plusDays(6), LocalTime.of(9, 0), null, LocalDateTime.now());
+        turnoGuardado(52, Turno.CANCELADO, LocalDate.now().plusDays(6), LocalTime.of(9, 0), null, LocalDateTime.now());
+        turnoGuardado(53, Turno.CONFIRMADO, LocalDate.now().minusDays(1), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        turnoGuardado(54, Turno.CONFIRMADO, LocalDate.now().plusDays(6), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+        jdbc.update("UPDATE turno SET ocupa_agenda = false WHERE id = 54");
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(new ServiceJwt(CLAVE_SERVICIO).emitirToken("identidad"));
+
+        for (long[] caso : new long[][]{{PACIENTE, 2}, {MEDICO, 2}, {999, 0}}) {
+            assertThat(http.exchange("/internal/turnos/activos?usuarioId=" + caso[0], HttpMethod.GET, new HttpEntity<>(headers), String.class)
+                    .getBody()).isEqualTo("{\"cantidad\":" + caso[1] + "}");
+        }
+        assertThat(pedir(HttpMethod.GET, "/internal/turnos/activos?usuarioId=1", null, null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
     // ------------------------------------------------------------------ pagos
@@ -344,8 +584,10 @@ class TurnosIntegracionTest {
     void pagoDeUnTurnoVencido_conElHorarioTomadoSeReembolsa_yConElHorarioLibreSeConfirma() throws Exception {
         LocalDate fecha = LocalDate.now().plusDays(4);
         Turno vencido = turnoGuardado(60, Turno.CANCELADO, fecha, LocalTime.of(9, 0), null, LocalDateTime.now().minusMinutes(20));
+        canceladoPor(vencido, "SISTEMA");
         turnoGuardado(61, Turno.CONFIRMADO, fecha, LocalTime.of(9, 0), "APROBADO", LocalDateTime.now().minusMinutes(10));
         Turno libre = turnoGuardado(62, Turno.CANCELADO, fecha, LocalTime.of(11, 15), null, LocalDateTime.now().minusMinutes(20));
+        canceladoPor(libre, "SISTEMA");
 
         cobros.pagoAprobado(new PagoAprobadoData(1L, vencido.id, "mp-v", new BigDecimal("60000"), "mercadopago"));
         cobros.pagoAprobado(new PagoAprobadoData(2L, libre.id, "mp-l", new BigDecimal("60000"), "mercadopago"));
@@ -359,6 +601,172 @@ class TurnosIntegracionTest {
         assertThat(cancelado.get("correspondeReembolso").asBoolean()).isTrue();
         assertThat(cancelado.get("resultadoReembolso").asText()).isEqualTo("EN_PROCESO");
         assertThat(turnos.porId(libre.id).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+    }
+
+    /** Un turno sin pagar de las 9:00 y otro ya confirmado: qué pasa al acreditarse el pago del primero (D16). */
+    @ParameterizedTest
+    @CsvSource({
+            "SOBRETUNO,  PARTICULAR, 09:15, CONFIRMADO",
+            "PARTICULAR, SOBRETUNO,  09:15, CONFIRMADO",
+            "SOBRETUNO,  SOBRETUNO,  09:15, CONFIRMADO",
+            "SOBRETUNO,  PARTICULAR, 09:00, CANCELADO",
+            "PARTICULAR, SOBRETUNO,  09:00, CANCELADO",
+            "PARTICULAR, PARTICULAR, 09:15, CANCELADO"})
+    void pagoConOtroTurnoEncimado_unSobreturnoSoloChocaALaMismaHora(String tipo, String tipoOtro, LocalTime horaOtro, String queda) {
+        LocalDate fecha = LocalDate.now().plusDays(4);
+        Turno pagado = turnoGuardado(63, Turno.PENDIENTE_PAGO, fecha, LocalTime.of(9, 0), null, LocalDateTime.now());
+        Turno otro = turnoGuardado(64, Turno.CONFIRMADO, fecha, horaOtro, "APROBADO", LocalDateTime.now());
+        jdbc.update("UPDATE turno SET tipo = ? WHERE id = ?", tipo, pagado.id);
+        jdbc.update("UPDATE turno SET tipo = ? WHERE id = ?", tipoOtro, otro.id);
+
+        pagar(pagado, "mp-63");
+
+        assertThat(turnos.porId(pagado.id).orElseThrow().estado).isEqualTo(queda);
+        assertThat(contar(Topicos.TURNOS_TURNO_CANCELADO_V1)).isEqualTo("CANCELADO".equals(queda) ? 1 : 0);
+        assertThat(turnos.porId(otro.id).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+    }
+
+    private void canceladoPor(Turno t, String quien) {
+        jdbc.update("UPDATE turno SET cancelado_por = ? WHERE id = ?", quien, t.id);
+    }
+
+    private void pagar(Turno t, String mpPaymentId) {
+        cobros.pagoAprobado(new PagoAprobadoData(1L, t.id, mpPaymentId, new BigDecimal("60000"), "mercadopago"));
+    }
+
+    private Callable<ResponseEntity<String>> pago(Turno t, String mpPaymentId) {
+        return () -> {
+            pagar(t, mpPaymentId);
+            return ResponseEntity.ok().build();
+        };
+    }
+
+    private List<String> sobrantes() {
+        return jdbc.queryForList("SELECT payload->'data'->>'mpPaymentId' FROM outbox WHERE topic = 'turnos.pago.sobrante.v1' ORDER BY id",
+                String.class);
+    }
+
+    @Test
+    void pagosDistintosALaVez_unoEsElDelTurnoYLosDemasSeDevuelven() throws Exception {
+        for (boolean agenda : new boolean[]{true, false}) {
+            jdbc.update("DELETE FROM outbox");
+            Turno t = turnoGuardado(agenda ? 50 : 51, Turno.PENDIENTE_PAGO, LocalDate.now().plusDays(4), LocalTime.of(9, 0), null, LocalDateTime.now());
+            jdbc.update("UPDATE turno SET ocupa_agenda = ? WHERE id = ?", agenda, t.id);
+
+            aLaVez(List.of(pago(t, "mp-a"), pago(t, "mp-b"), pago(t, "mp-c")));
+
+            Turno confirmado = turnos.porId(t.id).orElseThrow();
+            assertThat(confirmado.estado).isEqualTo(Turno.CONFIRMADO);
+            List<String> todos = new ArrayList<>(sobrantes());
+            assertThat(todos).hasSize(2).doesNotContain(confirmado.pagoTransactionId);
+            todos.add(confirmado.pagoTransactionId);
+            assertThat(todos).containsExactlyInAnyOrder("mp-a", "mp-b", "mp-c");
+            assertThat(contar(Topicos.TURNOS_TURNO_CONFIRMADO_V1)).isEqualTo(1);
+            assertThat(contar(Topicos.TURNOS_TURNO_CANCELADO_V1)).isZero();
+        }
+    }
+
+    @Test
+    void elMismoAvisoDiezVeces_confirmaUnaSolaVezYNoDevuelveNada() throws Exception {
+        Turno t = turnoGuardado(50, Turno.PENDIENTE_PAGO, LocalDate.now().plusDays(4), LocalTime.of(9, 0), null, LocalDateTime.now());
+
+        aLaVez(Collections.nCopies(10, pago(t, "mp-a")));
+
+        assertThat(contar(Topicos.TURNOS_TURNO_CONFIRMADO_V1)).isEqualTo(1);
+        assertThat(sobrantes()).isEmpty();
+    }
+
+    @Test
+    void elReembolsoDelPagoDeMas_noCambiaElTurno_yElDelTurnoSi() {
+        Turno t = turnoGuardado(50, Turno.CONFIRMADO, LocalDate.now().plusDays(4), LocalTime.of(9, 0), "APROBADO", LocalDateTime.now());
+
+        cobros.reembolsado(new ReembolsoRealizadoData(1L, 2L, t.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-otro", true));
+        assertThat(turnos.porId(t.id).orElseThrow()).satisfies(igual -> {
+            assertThat(igual.estado).isEqualTo(Turno.CONFIRMADO);
+            assertThat(igual.pagoEstado).isEqualTo("APROBADO");
+            assertThat(igual.version).isEqualTo(5);
+        });
+
+        cobros.reembolsado(new ReembolsoRealizadoData(1L, 1L, t.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-50", null));
+        assertThat(turnos.porId(t.id).orElseThrow().pagoEstado).isEqualTo("REEMBOLSADO");
+    }
+
+    @Test
+    void pagoTrasUnaCancelacion_seDevuelveYElTurnoSigueCancelado() {
+        LocalDate fecha = LocalDate.now().plusDays(6);
+        String paciente = token("martina@mail.com", "PACIENTE");
+        Turno sinPagar = turnoGuardado(50, Turno.PENDIENTE_PAGO, fecha, LocalTime.of(9, 0), null, LocalDateTime.now());
+        Turno pago = turnoGuardado(51, Turno.CONFIRMADO, fecha, LocalTime.of(9, 45), "APROBADO", LocalDateTime.now());
+        Turno viejo = turnoGuardado(52, Turno.CANCELADO, fecha, LocalTime.of(10, 30), null, LocalDateTime.now());
+        // Venció solo y después lo canceló el paciente: vale lo que hizo la persona.
+        Turno vencido = turnoGuardado(53, Turno.PENDIENTE_PAGO, fecha, LocalTime.of(11, 15), null, LocalDateTime.now().minusMinutes(6));
+        programadas.vencerReservas();
+        for (Turno t : List.of(sinPagar, pago, vencido)) {
+            assertThat(pedir(HttpMethod.POST, "/api/turnos/" + t.id + "/cancelar", paciente, null).getStatusCode()).isEqualTo(HttpStatus.OK);
+        }
+        cobros.reembolsado(new ReembolsoRealizadoData(1L, 1L, pago.id, BigDecimal.TEN, "x", PACIENTE, MEDICO, null, null, true, "mp-51", null));
+
+        for (Turno t : List.of(sinPagar, pago, viejo, vencido)) {
+            pagar(t, "nuevo-" + t.id);
+            assertThat(turnos.porId(t.id).orElseThrow().estado).isEqualTo(Turno.CANCELADO);
+        }
+
+        assertThat(sobrantes()).containsExactly("nuevo-50", "nuevo-51", "nuevo-52", "nuevo-53");
+        assertThat(turnos.porId(pago.id).orElseThrow().pagoEstado).isEqualTo("REEMBOLSADO");
+        assertThat(contar(Topicos.TURNOS_TURNO_CONFIRMADO_V1)).isZero();
+    }
+
+    @Test
+    void pagoTrasElVencimientoOElAbandono_confirmaSiSigueLibreYEsFuturo() {
+        LocalDate fecha = LocalDate.now().plusDays(4);
+        Turno vencido = turnoGuardado(50, Turno.PENDIENTE_PAGO, fecha, LocalTime.of(9, 0), null, LocalDateTime.now().minusMinutes(6));
+        Turno pasado = turnoGuardado(52, Turno.PENDIENTE_PAGO, LocalDate.now().minusDays(1), LocalTime.of(9, 0), null, LocalDateTime.now().minusDays(2));
+        programadas.vencerReservas();
+        Turno abandonado = turnoGuardado(51, Turno.PENDIENTE_PAGO, fecha, LocalTime.of(9, 45), null, LocalDateTime.now());
+        pedir(HttpMethod.POST, "/api/turnos/51/abandonar-pago?token=" + abandonado.tokenReserva, null, null);
+
+        for (Turno t : List.of(vencido, abandonado, pasado)) {
+            pagar(t, "mp-" + t.id);
+        }
+
+        assertThat(turnos.porId(50L).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+        assertThat(turnos.porId(50L).orElseThrow().canceladoPor).isNull();
+        assertThat(turnos.porId(51L).orElseThrow().estado).isEqualTo(Turno.CONFIRMADO);
+        assertThat(turnos.porId(52L).orElseThrow().estado).isEqualTo(Turno.CANCELADO);
+        assertThat(contar(Topicos.TURNOS_TURNO_CANCELADO_V1)).isEqualTo(1);
+    }
+
+    @Test
+    void pagosTardiosDelMismoHorarioALaVez_soloUnoQuedaConfirmado() throws Exception {
+        LocalDate fecha = LocalDate.now().plusDays(4);
+        List<Callable<ResponseEntity<String>>> pagos = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            Turno t = turnoGuardado(50 + i, i % 2 == 0 ? Turno.CANCELADO : Turno.PENDIENTE_PAGO, fecha, LocalTime.of(9, 0), null,
+                    LocalDateTime.now().minusMinutes(20));
+            canceladoPor(t, i % 2 == 0 ? "SISTEMA" : null);
+            pagos.add(pago(t, "mp-" + t.id));
+        }
+
+        aLaVez(pagos);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM turno WHERE estado = 'CONFIRMADO'", Long.class)).isEqualTo(1);
+        assertThat(contar(Topicos.TURNOS_TURNO_CANCELADO_V1)).isEqualTo(5);
+    }
+
+    @Test
+    void pagoTardioYReservaDelMismoHorarioALaVez_soloUnoSeLoQueda() throws Exception {
+        LocalDate fecha = LocalDate.now().plusDays(5);
+        personas.guardar(persona(31L, "PACIENTE", "Otra", "otra@mail.com"));
+        for (int i = 0; i < 10; i++) {
+            jdbc.update("DELETE FROM turno");
+            Turno t = turnoGuardado(50, Turno.CANCELADO, fecha, LocalTime.of(9, 0), null, LocalDateTime.now().minusMinutes(20));
+            jdbc.update("UPDATE turno SET cancelado_por = 'SISTEMA', paciente_id = 31 WHERE id = 50");
+
+            aLaVez(List.of(pago(t, "mp-50"), () -> pedir(HttpMethod.POST, "/api/turnos/reservar", token("martina@mail.com", "PACIENTE"),
+                    reserva(fecha, "09:00"))));
+
+            assertThat(turnos.delDia(MEDICO, fecha)).hasSize(1);
+        }
     }
 
     // ------------------------------------------------------------------ cancelación
@@ -462,6 +870,13 @@ class TurnosIntegracionTest {
         JsonNode enviado = evento(Topicos.TURNOS_DOCUMENTO_ENVIADO_V1);
         assertThat(enviado.get("aggregateType").asText()).isEqualTo("turno");
         assertThat(enviado.get("data").get("origen").asText()).isEqualTo("ADJUNTO");
+
+        // Ya enviado: no sale otro mail.
+        assertThat(pedir(HttpMethod.POST, "/api/turnos/95/documento-enviado", token("lucia@mail.com", "PSIQUIATRA"),
+                "{\"archivoData\":\"data:application/pdf;base64,JVBERi0=\",\"archivoNombre\":\"certificado.pdf\"}").getStatusCode())
+                .isEqualTo(HttpStatus.CONFLICT);
+        verify(interno).enviarDocumento(any());
+        assertThat(contar(Topicos.TURNOS_DOCUMENTO_ENVIADO_V1)).isEqualTo(1);
     }
 
     // ------------------------------------------------------------------ tareas programadas

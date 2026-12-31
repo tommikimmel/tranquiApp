@@ -32,8 +32,8 @@ public final class Etiquetas {
         return "un documento";
     }
 
-    /** {@code MercadoPagoService#tituloCobroTurno}: el ítem del checkout. */
+    /** El ítem del checkout. Sin la profesión: la copia de turnos no la tiene, y no todos son psiquiatras. */
     public static String tituloCobro(String nombreProfesional) {
-        return "Consulta Psiquiátrica - " + nombreProfesional;
+        return "Consulta con " + nombreProfesional;
     }
 }

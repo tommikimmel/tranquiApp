@@ -115,7 +115,9 @@ class FuenteIdentidadIntegracionTest {
         altaConPagos(7L);
         when(interno.guardarIdentidad(eq(7L), any())).thenReturn(deIdentidad(7L, "Nueva", 12));
 
-        perfiles.actualizarPerfil("ana@mail.com", mock(MedicoDto.class));
+        MedicoDto dto = mock(MedicoDto.class);
+        when(dto.cuil()).thenReturn(null); // el mock devuelve 0, que no es un CUIL
+        perfiles.actualizarPerfil("ana@mail.com", dto);
 
         Profesionales.Profesional p = profesionales.porId(7L).orElseThrow();
         assertThat(p.nombre()).isEqualTo("Nueva");
