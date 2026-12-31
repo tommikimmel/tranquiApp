@@ -35,7 +35,9 @@ Configuradas en `gateway/src/main/resources/application.yml` (y sobreescritas po
 | `/api/chat/**` | `http://backend:8080` | Chat Service | 2 s / 10 s | 120 req/min (User/IP) | `chat-cb` |
 | `/ws-tranqui/**` | `http://backend:8080` | WebSocket / Chat | 2 s / 10 s | 60 req/min (User/IP) | — |
 | `/internal/**` | `http://backend:8080` | Servicios internos | 2 s / 10 s | 600 req/min (Service) | `internal-cb` |
-| `/api/**` | `http://backend:8080` | Monolito (catch-all) | 2 s / 10 s | 120 req/min (User/IP) | `monolito-cb` |
+| `/api/internal/novedades/**` | `http://backend:8080` | Monolito (envío de novedades) | 2 s / 10 s | 120 req/min (User/IP) | `monolito-cb` |
+
+No hay regla general para `/api/**`: una ruta sin regla da 404. Una ruta nueva necesita la suya (la controla `RutasApiTest`).
 
 ---
 
