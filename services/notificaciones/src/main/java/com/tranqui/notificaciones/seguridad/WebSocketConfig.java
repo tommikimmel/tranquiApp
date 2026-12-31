@@ -9,6 +9,7 @@ import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageDeliveryException;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -90,6 +91,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     autenticar(accessor);
                 } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
                     autorizarSuscripcion(accessor);
+                } else if (SimpMessageType.MESSAGE.equals(accessor.getMessageType())) {
+                    // Este servicio no recibe mensajes de los clientes: los avisos los manda solo el servidor.
+                    throw new MessageDeliveryException("Destino no permitido");
                 }
                 return message;
             }
