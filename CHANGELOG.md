@@ -6,6 +6,19 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.3.3] - 2026-12-30
+
+### Corregido
+
+- **Horarios cerca de la medianoche:** si la franja de un profesional terminaba cerca de las 24 h, el cálculo de horarios libres no
+  terminaba nunca y podía agotar la memoria del servidor. Ahora termina y no ofrece turnos que se pasan del fin de la franja (ver
+  `docs/specs/2026-12-30-turnos-bucle-medianoche.md`).
+- **Reinicios de cAdvisor:** el medidor de cada parte se quedaba sin memoria y se reiniciaba (93 veces en menos de dos días).
+  Ahora mide solo procesador y memoria, que es lo que usa el panel. Hace falta un deploy (ver
+  `docs/specs/2026-12-30-cadvisor-solo-cpu-memoria.md`).
+- **Memoria por parte en el panel de observabilidad:** después de un deploy se sumaba la memoria del contenedor viejo a la del
+  nuevo. Ahora se muestra solo la actual (ver `docs/specs/2026-12-30-memoria-por-parte.md`).
+
 ## [v2.3.2] - 2026-12-30
 
 ### Cambiado

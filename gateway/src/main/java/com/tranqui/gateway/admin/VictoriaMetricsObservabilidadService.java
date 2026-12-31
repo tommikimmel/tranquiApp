@@ -91,7 +91,7 @@ public class VictoriaMetricsObservabilidadService {
         String queryDiscoLibre = "node_filesystem_avail_bytes{mountpoint=\"/\"}";
         String queryDiscoTotal = "node_filesystem_size_bytes{mountpoint=\"/\"}";
         String queryCpuContenedores = "sum by (name) (rate(container_cpu_usage_seconds_total{name!=\"\"}[5m])) * 100";
-        String queryRamContenedores = "container_memory_usage_bytes{name!=\"\"}";
+        String queryRamContenedores = "sum by (name) (container_memory_usage_bytes{name!=\"\"})";
 
         Mono<JsonNode> cpuVpsMono = ejecutarQueryRange(queryCpuVps, start, end, step);
         Mono<JsonNode> ramVpsMono = ejecutarQueryRange(queryRamVps, start, end, step);
