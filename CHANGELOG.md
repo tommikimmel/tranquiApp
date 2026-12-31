@@ -10,6 +10,8 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 - **Asistencia:** el profesional marca si el paciente llegó, faltó o terminó la sesión desde la ficha del turno. Los ausentes suman
   en las inasistencias y se ven así en el detalle del día. Al reprogramar un turno, la asistencia vuelve a "Sin marcar".
+- **Turnos sin marcar:** Inicio muestra los turnos de los últimos 30 días que terminaron sin la asistencia marcada. El servidor solo la
+  acepta en turnos de agenda confirmados, y "Terminado" desde la hora de inicio.
 
 ## [v2.4.3] - 2026-12-31
 

@@ -131,8 +131,14 @@ public class Gestion {
         if (valor == null || !ASISTENCIAS.contains(valor)) {
             throw new IllegalArgumentException("Estado de asistencia inválido: " + asistencia);
         }
-        if ("AUSENTE".equals(valor) && LocalDateTime.now(reloj.withZone(Horarios.ZONA)).isBefore(LocalDateTime.of(t.fecha, t.horaInicio))) {
-            throw new IllegalArgumentException("No podés marcar ausente a un paciente si el turno todavía no empezó.");
+        if (!"ESPERANDO".equals(valor) && (!t.ocupaAgenda || !Turno.CONFIRMADO.equals(t.estado))) {
+            throw new IllegalStateException("Solo se puede marcar la asistencia de un turno confirmado.");
+        }
+        if (("AUSENTE".equals(valor) || "COMPLETADA".equals(valor))
+                && LocalDateTime.now(reloj.withZone(Horarios.ZONA)).isBefore(LocalDateTime.of(t.fecha, t.horaInicio))) {
+            throw new IllegalArgumentException("AUSENTE".equals(valor)
+                    ? "No podés marcar ausente a un paciente si el turno todavía no empezó."
+                    : "No podés marcar un turno como terminado si todavía no empezó.");
         }
         t.asistencia = valor;
         turnos.guardar(t);
