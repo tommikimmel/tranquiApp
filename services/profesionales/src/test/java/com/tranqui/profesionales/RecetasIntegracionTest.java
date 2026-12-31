@@ -534,15 +534,21 @@ class RecetasIntegracionTest {
         ResponseEntity<String> meMed = pedir(HttpMethod.GET, "/api/recetas/me", tokenMed, null);
         assertThat(meMed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(meMed.getBody()).contains("receta.pdf");
+        assertThat(mapper.readTree(meMed.getBody()).get(0).at("/medico/email").asText()).isEqualTo("dra.ana@tranqui.com");
+        ResponseEntity<String> idMed = pedir(HttpMethod.GET, "/api/recetas/" + recetaId, tokenMed, null);
+        assertThat(mapper.readTree(idMed.getBody()).at("/medico/email").asText()).isEqualTo("dra.ana@tranqui.com");
+        assertThat(emitida.getMedico().getEmail()).isEqualTo("dra.ana@tranqui.com");
 
         // GET /me paciente
         ResponseEntity<String> mePac = pedir(HttpMethod.GET, "/api/recetas/me", tokenPac, null);
         assertThat(mePac.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(mePac.getBody()).contains("receta.pdf");
+        assertThat(mePac.getBody()).contains("receta.pdf").contains("\"matricula\":\"12345\"")
+                .doesNotContain("dra.ana@tranqui.com");
 
         // GET /{id} por paciente dueño -> 200
         ResponseEntity<String> idPac = pedir(HttpMethod.GET, "/api/recetas/" + recetaId, tokenPac, null);
         assertThat(idPac.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(idPac.getBody()).contains("receta.pdf").doesNotContain("dra.ana@tranqui.com");
 
         // GET /{id} por ajeno -> 403
         Persona ajeno = new Persona(3L, 1, "PACIENTE", "otro.paciente@gmail.com", "Pedro", "Otro",
@@ -621,5 +627,20 @@ class RecetasIntegracionTest {
         assertThat(medReq.getPresentacion()).isEqualTo("50mg");
         assertThat(medReq.getCantidad()).isEqualTo(1);
         assertThat(medReq.getPermiteSustitucion()).isEqualTo("N"); // noSustituible=true -> "N"
+    }
+
+    @Test
+    @DisplayName("Los catálogos de diagnósticos y medicamentos responden con y sin parámetros")
+    void catalogos_respondenConYSinParametros() {
+        String t = token("dra.ana@tranqui.com", "PSIQUIATRA");
+
+        for (String ruta : List.of("/api/recetas/diagnosticos", "/api/recetas/diagnosticos?texto=ansiedad",
+                "/api/recetas/medicamentos", "/api/recetas/medicamentos?texto=clona&pagina=2")) {
+            assertThat(pedir(HttpMethod.GET, ruta, t, null).getStatusCode()).as(ruta).isEqualTo(HttpStatus.OK);
+        }
+        verify(qbi2).buscarDiagnosticos("");
+        verify(qbi2).buscarDiagnosticos("ansiedad");
+        verify(qbi2).buscarMedicamentos("", 1);
+        verify(qbi2).buscarMedicamentos("clona", 2);
     }
 }

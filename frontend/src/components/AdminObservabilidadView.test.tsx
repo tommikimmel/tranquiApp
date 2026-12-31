@@ -256,7 +256,7 @@ describe('AdminObservabilidadView', () => {
     const punto = (valor: number) => [{ timestamp: 1774380000, valor }]
     vi.mocked(api.getAdminSalud).mockResolvedValue({
       ...mockSalud,
-      servicios: [mockSalud.servicios[0], { ...mockSalud.servicios[1], nombre: 'pagos', estado: 'DOWN' }, { ...mockSalud.servicios[1], nombre: 'chat' }, { ...mockSalud.servicios[1], nombre: 'chat-management', estado: 'DEGRADADO' }, { ...mockSalud.servicios[1], estado: 'NO_REGISTRADO' }]
+      servicios: [mockSalud.servicios[0], { ...mockSalud.servicios[1], nombre: 'pagos', estado: 'DOWN' }, { ...mockSalud.servicios[1], nombre: 'chat' }, { ...mockSalud.servicios[1], nombre: 'chat-management', estado: 'DEGRADADO' }, { ...mockSalud.servicios[1], estado: 'NO_REGISTRADO' }, { ...mockSalud.servicios[1], nombre: 'calendario', estado: 'DESCONOCIDO' }]
     })
     vi.mocked(api.getAdminObservabilidad).mockImplementation((cat) => {
       const metricas = cat === 'recursos' ? { ...mockRecursos.metricas, cpuVps: punto(97), ramVps: punto(91), discoPorcentajeLibre: 5 }
@@ -269,8 +269,8 @@ describe('AdminObservabilidadView', () => {
     render(<AdminObservabilidadView />)
 
     expect(await screen.findByText('Hay cosas para revisar')).toBeInTheDocument()
-    expect(screen.getByText('No funciona bien: Pagos, Mensajes.')).toBeInTheDocument()
-    expect(screen.getByText('1 de 3')).toBeInTheDocument()
+    expect(screen.getByText('No funciona bien: Pagos, Mensajes, Sistema central.')).toBeInTheDocument()
+    expect(screen.getByText('1 de 4')).toBeInTheDocument()
     expect(screen.getByText(/procesador del servidor está casi al límite/)).toBeInTheDocument()
     expect(screen.getByText(/memoria del servidor está casi llena/)).toBeInTheDocument()
     expect(screen.getByText(/poco espacio en el disco/)).toBeInTheDocument()
@@ -281,14 +281,15 @@ describe('AdminObservabilidadView', () => {
     expect(screen.getByText('Hay avisos internos demorados.')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Partes de la plataforma' }))
-    expect(screen.getByText('No funciona')).toBeInTheDocument()
+    expect(screen.getAllByText('No funciona')).toHaveLength(2)
     expect(screen.getByText('Con problemas')).toBeInTheDocument()
     expect(screen.getByText('Nombre técnico: chat, chat-management')).toBeInTheDocument()
     // Primero lo que anda mal, con sus avisos sin entregar.
     const filas = [...document.querySelectorAll('.obs-partes__fila')].map(f => f.textContent)
     expect(filas[0]).toMatch(/^Pagos No funciona.*Responde en0,7 s.*2 sin entregar/)
-    expect(filas[1]).toMatch(/^Mensajes Con problemas/)
-    expect(filas.at(-1)).toMatch(/^Sistema central Sin datos/)
+    expect(filas[1]).toMatch(/^Sistema central No funciona/)
+    expect(filas[2]).toMatch(/^Mensajes Con problemas/)
+    expect(filas.at(-1)).toMatch(/^Google Calendar Sin datos/)
   })
   it('muestra las series por contenedor y por servicio, el valor al pasar el mouse y actualiza a pedido', async () => {
     const serie = [{ nombre: 'tranqui-gateway', puntos: [{ timestamp: 1774380000, valor: 12 }, { timestamp: 1774383600, valor: 20 }] }]

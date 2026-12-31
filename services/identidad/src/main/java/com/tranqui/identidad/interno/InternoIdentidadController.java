@@ -12,6 +12,7 @@ import com.tranqui.identidad.datos.PerfilesRegistro;
 import com.tranqui.identidad.datos.Usuario;
 import com.tranqui.identidad.datos.Usuarios;
 import com.tranqui.identidad.web.NoEncontradoException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
@@ -171,7 +172,7 @@ public class InternoIdentidadController {
 
         boolean cambiaObraSocial = pedido.obraSocial() != null && !pedido.obraSocial().isBlank();
         boolean cambiaAfiliado = pedido.numAfiliado() != null && !pedido.numAfiliado().isBlank();
-        Usuario existente = usuarios.buscarPorEmail(email).orElse(null);
+        Usuario existente = usuarios.bloquearPorEmail(email).orElse(null);
 
         if (existente == null) {
             Usuario.Builder nuevo = Usuario.builder()
@@ -184,7 +185,13 @@ public class InternoIdentidadController {
                     .emailVerificado(false);
             if (cambiaObraSocial) nuevo.obraSocial(pedido.obraSocial());
             if (cambiaAfiliado) nuevo.numAfiliado(pedido.numAfiliado());
-            Long id = usuarios.insertarNuevo(nuevo.build());
+            Long id;
+            try {
+                id = usuarios.insertarNuevo(nuevo.build());
+            } catch (DuplicateKeyException e) {
+                // Otro pedido la creó recién: sigue como una cuenta que ya existía.
+                return buscarOCrear(pedido);
+            }
             Usuario creado = buscar(id);
             outboxPublisher.publicar(Topicos.IDENTIDAD_USUARIO_REGISTRADO_V1, "usuario", String.valueOf(creado.id()),
                     creado.aggregateVersion(), new UsuarioRegistradoData(creado.id(), creado.email(), creado.nombre(),
@@ -192,13 +199,14 @@ public class InternoIdentidadController {
             return paciente(creado);
         }
 
-        if (!cambiaObraSocial && !cambiaAfiliado) {
-            return paciente(existente);
-        }
         Usuario.Builder cambios = existente.toBuilder();
         if (cambiaObraSocial) cambios.obraSocial(pedido.obraSocial());
         if (cambiaAfiliado) cambios.numAfiliado(pedido.numAfiliado());
-        Usuario guardado = usuarios.actualizar(cambios.build());
+        Usuario cambiado = cambios.build();
+        if (cambiado.equals(existente)) {
+            return paciente(existente);
+        }
+        Usuario guardado = usuarios.actualizar(cambiado);
         fichaPaciente.publicarActualizado(guardado);
         return paciente(guardado);
     }

@@ -928,6 +928,60 @@ class SuscripcionesS2bIntegracionTest {
     }
 
     @Test
+    void cancelar_soloMandaElMailDeAccesoSiHuboUnPeriodoPago() throws Exception {
+        Long id = crearSub(11L, "VERIFIED", "pre-mail", null);
+        String cambios = "SELECT count(*) FROM outbox WHERE topic = 'suscripciones.suscripcion.cambio-estado.v2'";
+        // Sin período, y con un vencimiento que no corresponde a ningún pago.
+        for (LocalDateTime fin : java.util.Arrays.asList(null, AHORA.plusDays(20))) {
+            for (var cancelar : formasDeCancelar(id, "pre-mail")) {
+                jdbc.update("UPDATE subscriptions SET status = 'PAST_DUE', cancel_at_period_end = false, current_period_end = ? WHERE id = ?", fin, id);
+                Long antes = jdbc.queryForObject(cambios, Long.class);
+                cancelar.call();
+                assertThat(subDe(11L).status()).isEqualTo("CANCELLED");
+                assertThat(avisos("CANCELACION_CONFIRMADA")).isEmpty();
+                assertThat(jdbc.queryForObject(cambios, Long.class)).isEqualTo(antes + 1);
+            }
+        }
+
+        cobrar("pre-mail", "pago-mail", "15000", "approved");
+        // Vigente o ya vencido, el período se pagó.
+        for (LocalDateTime fin : List.of(subDe(11L).currentPeriodEnd(), AHORA.minusDays(1))) {
+            for (var cancelar : formasDeCancelar(id, "pre-mail")) {
+                jdbc.update("UPDATE subscriptions SET status = 'PAST_DUE', cancel_at_period_end = false, current_period_end = ? WHERE id = ?", fin, id);
+                int antes = avisos("CANCELACION_CONFIRMADA").size();
+                cancelar.call();
+                assertThat(avisos("CANCELACION_CONFIRMADA")).hasSize(antes + 1);
+            }
+        }
+    }
+
+    @Test
+    void cancelar_laRespuestaPrometeAccesoSoloConElPeriodoPagoVigente() throws Exception {
+        String token = token("psiquiatra@mail.com", "PSIQUIATRA");
+        String sinAcceso = "Suscripción cancelada exitosamente.";
+        String conAcceso = sinAcceso + " Mantendrás acceso a todas las funcionalidades hasta el fin del período abonado.";
+        Long id = crearSub(11L, "VERIFIED", "pre-msg", null);
+        // Sin pago, vencida, con un vencimiento impago y con la matrícula rechazada; pedirlo de nuevo dice lo mismo.
+        for (Object[] caso : new Object[][]{{"VERIFIED", null}, {"ACTIVE", AHORA.minusDays(1)}, {"PAST_DUE", AHORA.plusDays(20)}, {"REJECTED", null}}) {
+            jdbc.update("UPDATE subscriptions SET status = ?, cancel_at_period_end = false, current_period_end = ? WHERE id = ?", caso[0], caso[1], id);
+            for (int i = 0; i < 2; i++) assertThat(mensajeAlCancelar(token)).as("%s", caso[0]).isEqualTo(sinAcceso);
+        }
+
+        jdbc.update("UPDATE subscriptions SET status = 'VERIFIED', cancel_at_period_end = false, current_period_end = NULL WHERE id = ?", id);
+        cobrar("pre-msg", "pago-msg", "15000", "approved");
+        for (int i = 0; i < 2; i++) assertThat(mensajeAlCancelar(token)).isEqualTo(conAcceso);
+        // Cancelada por el admin con el período pago: el acceso sigue.
+        jdbc.update("UPDATE subscriptions SET status = 'CANCELLED' WHERE id = ?", id);
+        assertThat(mensajeAlCancelar(token)).isEqualTo(conAcceso);
+    }
+
+    private String mensajeAlCancelar(String token) throws Exception {
+        ResponseEntity<String> res = pedir(HttpMethod.POST, "/api/subscriptions/cancel", token, null);
+        assertThat(res.getStatusCode()).as(res.getBody()).isEqualTo(HttpStatus.OK);
+        return mapper.readTree(res.getBody()).get("message").asText();
+    }
+
+    @Test
     void cancelar_repetido_noAcortaUnPeriodoOtorgadoSinPago() throws Exception {
         LocalDateTime fin = AHORA.plusDays(10);
         Long id = crearSub(11L, "ACTIVE", "pre-rep", fin);
@@ -1041,6 +1095,41 @@ class SuscripcionesS2bIntegracionTest {
         verify(mpAdmin, times(4)).crearPreapproval(any(), any(), any(), anyBoolean(), any());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts", Long.class)).isEqualTo(4);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM subscription_checkouts WHERE cancelado_en IS NULL", Long.class)).isEqualTo(1);
+    }
+
+    @Test
+    void checkout_ciclo_mensualOAnualSinDistinguirMayusculas() {
+        String token = token("pro@mail.com", "PROFESIONAL");
+        jdbc.update("UPDATE plans SET price_ars_anual = 150000 WHERE id = 1");
+        for (String invalido : List.of("weekly", "anual", "12")) {
+            ResponseEntity<String> res = pedir(HttpMethod.POST, "/api/subscriptions/checkout", token, new Dtos.CheckoutRequestDto(1L, invalido));
+            assertThat(res.getStatusCode()).as(invalido).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(res.getBody()).contains("billingCycle");
+        }
+        assertThat(suscripciones.porProfesionalId(10L)).isEmpty();
+        for (String[] caso : new String[][]{{null, "monthly"}, {" ", "monthly"}, {"MONTHLY", "monthly"}, {"Annual", "annual"}, {"ANNUAL", "annual"}}) {
+            assertThat(pedir(HttpMethod.POST, "/api/subscriptions/checkout", token, new Dtos.CheckoutRequestDto(1L, caso[0])).getStatusCode())
+                    .as(caso[0]).isEqualTo(HttpStatus.OK);
+            assertThat(jdbc.queryForObject("SELECT billing_cycle FROM subscription_checkouts ORDER BY created_at DESC LIMIT 1", String.class))
+                    .as(caso[0]).isEqualTo(caso[1]);
+        }
+    }
+
+    @Test
+    void editarPlan_precioObligatorioYMayorACero() {
+        String admin = token("admin@mail.com", "ADMIN");
+        for (String cuerpo : List.of("{\"name\":\"X\"}", "{\"priceArs\":null}", "{\"priceArs\":0}", "{\"priceArs\":-1}", "{\"priceArs\":0.001}",
+                "{\"priceArs\":\"\"}", "{\"priceArs\":\"abc\"}", "{\"priceArs\":100,\"priceArsAnual\":0}", "{\"priceArs\":100,\"priceArsAnual\":-5}")) {
+            assertThat(pedir(HttpMethod.PUT, "/api/admin/subscriptions/plans/1", admin, cuerpo).getStatusCode())
+                    .as(cuerpo).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+        assertThat(planes.porId(1L).orElseThrow().priceArs()).isEqualByComparingTo("15000");
+        assertThat(planes.porId(1L).orElseThrow().name()).isEqualTo("Plan Consultorio");
+
+        assertThat(pedir(HttpMethod.PUT, "/api/admin/subscriptions/plans/1", admin, "{\"priceArs\":100.5,\"priceArsAnual\":1000}").getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(planes.porId(1L).orElseThrow().priceArs()).isEqualByComparingTo("100.5");
+        assertThat(planes.porId(1L).orElseThrow().priceArsAnual()).isEqualByComparingTo("1000");
     }
 
     @Test

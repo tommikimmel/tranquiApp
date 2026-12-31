@@ -6,6 +6,28 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **Chat:** solo hablan un profesional con un paciente o con un visitador, con sesión iniciada. Cada mensaje tiene hasta 2000
+  caracteres y, si no se puede enviar, se ve el motivo sin perder el texto.
+- **Soporte y notificaciones:** el profesional puede usarlos sin una suscripción activa.
+- **Buscador:** muestra solo los datos que el paciente necesita para elegir y contactar al profesional.
+- **Administración:** el único administrador no puede quitarse el rol ni eliminar su cuenta, las cuentas eliminadas ya no aparecen
+  en los listados y solo se verifica a profesionales. Los precios de los planes tienen que ser mayores a cero.
+- **Gateway:** cada ruta de la API tiene su servicio; una que no existe da 404.
+
+### Corregido
+
+- **Documentos:** se cobran según la tarifa del profesional, y suman a los ingresos sin contar como sesiones ni como pacientes.
+- **Suscripciones:** el ingreso mensual reparte el plan anual en 12 meses, y al cancelar solo se menciona el acceso si queda un
+  período pago.
+- **Pacientes:** la ficha y la búsqueda usan el documento cargado, y la edad cambia el día del cumpleaños.
+- **Turnos:** se ve la duración que configuró el profesional, y no se puede marcar ausente antes de la hora.
+- **Recetas:** funciona la búsqueda de diagnósticos y medicamentos.
+- **Cuentas:** se valida el nombre, los mails muestran los datos como texto y varias altas a la vez con el mismo mail dan una sola
+  cuenta sin error.
+- **Estado de la plataforma:** un servicio caído se cuenta y se ve como caído.
+
 ## [v2.4.1] - 2026-12-31
 
 ### Cambiado

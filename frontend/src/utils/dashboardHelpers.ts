@@ -66,7 +66,9 @@ export const getPatientInitials = (fullName: string) => {
 
 export const calcAge = (fechaNacimiento?: string | null) => {
   if (!fechaNacimiento) return null;
-  const birth = new Date(fechaNacimiento);
+  const iso = normalizeToIsoDate(fechaNacimiento);
+  // Sin hora, new Date() la toma en UTC y en Argentina queda el día anterior.
+  const birth = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00` : iso);
   if (isNaN(birth.getTime())) return null;
   const today = new Date();
   let age = today.getFullYear() - birth.getFullYear();

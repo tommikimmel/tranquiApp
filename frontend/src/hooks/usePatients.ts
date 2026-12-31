@@ -106,7 +106,7 @@ export function usePatients() {
   const filteredPatients = patients.filter(p =>
     p.nombre.toLowerCase().includes(searchQuery.toLowerCase()) ||
     p.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (p.dni && p.dni.includes(searchQuery))
+    documentoPaciente(p).includes(searchQuery)
   )
 
   return {
@@ -119,6 +119,9 @@ export function usePatients() {
     fetchPatients,
   }
 }
+
+// Según por dónde se cargó, el documento viene en `dni` o en `numeroDocumento`.
+export const documentoPaciente = (p: Pick<Partial<Patient>, 'dni' | 'numeroDocumento'>) => String(p.dni || p.numeroDocumento || '')
 
 // The patient fields QBI2/Innovamed requires to emit an electronic prescription (see
 // RecetaService.emitirReceta's datosFaltantes check on the backend) plus the ones a
@@ -141,17 +144,6 @@ export function getInitials(name: string) {
   if (!name) return 'P'
   const parts = name.split(' ')
   return parts.map(p => p[0]).join('').substring(0, 2).toUpperCase()
-}
-
-export function calcAge(fechaNacimiento?: string | null): number | null {
-  if (!fechaNacimiento) return null
-  const birth = new Date(fechaNacimiento)
-  if (isNaN(birth.getTime())) return null
-  const today = new Date()
-  let age = today.getFullYear() - birth.getFullYear()
-  const m = today.getMonth() - birth.getMonth()
-  if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age--
-  return age >= 0 && age < 130 ? age : null
 }
 
 // Structured domicilio (calle/numero/piso/dpto/localidad/provincia/CP) reads better than the

@@ -13,8 +13,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.web.client.ResourceAccessException;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
@@ -83,6 +86,24 @@ class GestionTest {
         assertThatThrownBy(() -> gestion.asistencia(10L, "TARDE", "lucia@mail.com")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> gestion.asistencia(10L, null, "lucia@mail.com")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> gestion.asistencia(10L, "LLEGO", "ana@mail.com")).isInstanceOf(ProhibidoException.class);
+    }
+
+    /** El turno es a las 10:00 de Argentina, las 13:00 UTC. */
+    @Test
+    void asistencia_ausenteSoloDesdeQueElTurnoEmpieza() {
+        t.fecha = LocalDate.of(2030, 1, 7);
+        gestion.reloj = Clock.fixed(Instant.parse("2030-01-07T12:59:59Z"), ZoneOffset.UTC);
+        assertThatThrownBy(() -> gestion.asistencia(10L, "ausente", "lucia@mail.com"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("todavía no empezó");
+        verify(turnos, never()).guardar(any());
+        for (String otra : List.of("LLEGO", "COMPLETADA", "ESPERANDO")) {
+            gestion.asistencia(10L, otra, "lucia@mail.com");
+            assertThat(t.asistencia).isEqualTo(otra);
+        }
+
+        gestion.reloj = Clock.fixed(Instant.parse("2030-01-07T13:00:00Z"), ZoneOffset.UTC);
+        gestion.asistencia(10L, "AUSENTE", "lucia@mail.com");
+        assertThat(t.asistencia).isEqualTo("AUSENTE");
     }
 
     @Test

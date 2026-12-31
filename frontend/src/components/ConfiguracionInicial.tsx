@@ -610,7 +610,7 @@ export default function ConfiguracionInicial({
                   </div>
                 )}
                 {errores.horarios && <span className="registro-error-campo">{errores.horarios}</span>}
-                <span className="form-helper">Turnos de {m.duracionTurnoMinutos || 50} minutos{m.ofreceOnline && m.ofrecePresencial ? ', para online y presencial' : ''}. Lo cambiás cuando quieras en Agenda.</span>
+                <span className="form-helper">Turnos de {m.duracionTurnoMinutos || 45} minutos{m.ofreceOnline && m.ofrecePresencial ? ', para online y presencial' : ''}. Lo cambiás cuando quieras en Agenda.</span>
               </div>
 
               {consultaGuardada ? (

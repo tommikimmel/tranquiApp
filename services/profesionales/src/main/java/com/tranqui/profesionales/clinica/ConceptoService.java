@@ -2,6 +2,7 @@ package com.tranqui.profesionales.clinica;
 
 import com.tranqui.eventos.Topicos;
 import com.tranqui.eventos.data.ConceptoSolicitadoData;
+import com.tranqui.eventos.data.TarifasProfesionalData.Tarifa;
 import com.tranqui.eventos.outbox.OutboxPublisher;
 import com.tranqui.profesionales.datos.Personas;
 import com.tranqui.profesionales.datos.Personas.Persona;
@@ -26,11 +27,13 @@ public class ConceptoService {
 
     private final Solicitudes solicitudes;
     private final Personas personas;
+    private final Tarifas tarifas;
     private final OutboxPublisher outbox;
 
-    public ConceptoService(Solicitudes solicitudes, Personas personas, OutboxPublisher outbox) {
+    public ConceptoService(Solicitudes solicitudes, Personas personas, Tarifas tarifas, OutboxPublisher outbox) {
         this.solicitudes = solicitudes;
         this.personas = personas;
+        this.tarifas = tarifas;
         this.outbox = outbox;
     }
 
@@ -42,13 +45,10 @@ public class ConceptoService {
             throw new IllegalArgumentException("Falta el profesional al que le pedís el documento.");
         }
         HistoriaClinicaService.exigirTexto(dto.tipoConcepto(), 30, "El tipo de documento");
-        if (dto.precio() != null && (dto.precio().signum() < 0 || dto.precio().compareTo(Tarifas.MONTO_MAXIMO) > 0)) {
-            throw new IllegalArgumentException("El precio del documento no es válido.");
-        }
         Persona medico = personas.porId(dto.medicoId())
                 .orElseThrow(() -> new NoEncontradoException("Médico no encontrado"));
 
-        BigDecimal precio = dto.precio() != null ? dto.precio() : BigDecimal.ZERO;
+        BigDecimal precio = precioDocumento(medico.id(), dto.tipoConcepto());
         LocalDateTime ahora = LocalDateTime.now();
 
         Long id = solicitudes.insertarNuevo(new Solicitudes.Solicitud(
@@ -66,6 +66,20 @@ public class ConceptoService {
         );
 
         return new Dtos.PagoResponseDto(id, "");
+    }
+
+    /** El de la tarifa con la que el profesional ofrece ese documento (la misma equivalencia que las reservas de turnos). */
+    private BigDecimal precioDocumento(Long profesionalId, String tipoConcepto) {
+        String servicioId = switch (tipoConcepto) {
+            case "RECETA", "RECETA_CONTROL" -> "receta-fuera";
+            case "CERTIFICADO", "CERTIFICADO_SALUD_MENTAL" -> "certificado";
+            default -> tipoConcepto;
+        };
+        return tarifas.deProfesional(profesionalId).stream()
+                .filter(t -> t.servicioId().equals(servicioId) && t.habilitado() && !t.requiereAgenda() && t.precio().signum() > 0)
+                .map(Tarifa::precio)
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("El profesional no ofrece ese documento."));
     }
 
     @Transactional(readOnly = true)

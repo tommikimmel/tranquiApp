@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -41,6 +42,7 @@ public class Gestion {
     private final Publicador publicador;
     private final ClienteInterno interno;
     private final String publicUrl;
+    Clock reloj = Clock.systemUTC(); // los tests lo fijan; se lee en la hora de Argentina
 
     public Gestion(Turnos turnos, Personas personas, Profesionales profesionales, Horarios horarios, Publicador publicador,
                    ClienteInterno interno, @Value("${app.public-url:http://localhost:8081}") String publicUrl) {
@@ -128,6 +130,9 @@ public class Gestion {
         String valor = asistencia != null ? asistencia.toUpperCase() : null;
         if (valor == null || !ASISTENCIAS.contains(valor)) {
             throw new IllegalArgumentException("Estado de asistencia inválido: " + asistencia);
+        }
+        if ("AUSENTE".equals(valor) && LocalDateTime.now(reloj.withZone(Horarios.ZONA)).isBefore(LocalDateTime.of(t.fecha, t.horaInicio))) {
+            throw new IllegalArgumentException("No podés marcar ausente a un paciente si el turno todavía no empezó.");
         }
         t.asistencia = valor;
         turnos.guardar(t);

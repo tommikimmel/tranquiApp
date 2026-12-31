@@ -455,7 +455,7 @@ spring:
 
         # --- PROFESIONALES ---
         # Fase 5: el buscador, "Mi perfil" y la agenda van al servicio de profesionales (o al monolito en la
-        # vuelta atrás, que responde las mismas rutas). Antes de la regla general de /api/medicos/**.
+        # vuelta atrás, que responde las mismas rutas).
         - id: profesionales
           uri: ${tranqui.services.profesionales.uri:${tranqui.services.monolito.uri}}
           predicates:
@@ -516,7 +516,7 @@ spring:
                 rate-limiter: "#{@tranquiRateLimiter}"
                 key-resolver: "#{@userOrIpKeyResolver}"
 
-        # Fase 9: estadísticas de turnos para el panel del médico (turnos). Antes de profesionales-monolito.
+        # Fase 9: estadísticas de turnos para el panel del médico (turnos).
         - id: turnos-stats
           uri: ${tranqui.services.turnos.uri}
           predicates:
@@ -545,37 +545,6 @@ spring:
               args:
                 rate-limiter: "#{@tranquiRateLimiter}"
                 key-resolver: "#{@userOrIpKeyResolver}"
-
-        # Lo demás de /api/medicos (las estadísticas del panel) sigue en el monolito (Fase 5 y Fase 7).
-        - id: profesionales-monolito
-          uri: ${tranqui.services.monolito.uri}
-          predicates:
-            - Path=/api/medicos/**
-          filters:
-            - name: CircuitBreaker
-              args:
-                name: monolito-profesionales
-                fallbackUri: forward:/fallback/profesionales
-            - name: Retry
-              args:
-                retries: 2
-                methods: GET
-                series: SERVER_ERROR
-                exceptions:
-                  - java.io.IOException
-                  - java.net.ConnectException
-                  - io.netty.channel.ConnectTimeoutException
-                  - io.netty.handler.timeout.ReadTimeoutException
-                backoff:
-                  firstBackoff: 50ms
-                  maxBackoff: 500ms
-                  factor: 2
-                  basedOnPreviousValue: false
-            - name: RequestRateLimiter
-              args:
-                rate-limiter: "#{@tranquiRateLimiter}"
-                key-resolver: "#{@userOrIpKeyResolver}"
-
 
         # --- CHAT WEBSOCKET ---
         - id: chat-ws
@@ -720,35 +689,23 @@ spring:
                 rate-limiter: "#{@tranquiRateLimiter}"
                 key-resolver: "#{@serviceKeyResolver}"
 
-        # --- MONOLITO FALLBACK (resto de /api/**) ---
-        - id: monolito-fallback
+        # El envío de novedades del monolito (exige su token). El script de mantenimiento lo llama directo, sin pasar por acá.
+        - id: novedades
           uri: ${tranqui.services.monolito.uri}
           predicates:
-            - Path=/api/**
+            - Path=/api/internal/novedades/**
           filters:
             - name: CircuitBreaker
               args:
                 name: monolito
                 fallbackUri: forward:/fallback/monolito
-            - name: Retry
-              args:
-                retries: 2
-                methods: GET
-                series: SERVER_ERROR
-                exceptions:
-                  - java.io.IOException
-                  - java.net.ConnectException
-                  - io.netty.channel.ConnectTimeoutException
-                  - io.netty.handler.timeout.ReadTimeoutException
-                backoff:
-                  firstBackoff: 50ms
-                  maxBackoff: 500ms
-                  factor: 2
-                  basedOnPreviousValue: false
             - name: RequestRateLimiter
               args:
                 rate-limiter: "#{@tranquiRateLimiter}"
                 key-resolver: "#{@userOrIpKeyResolver}"
+
+        # Sin regla general para /api/**: una ruta que no está en ninguna de las de arriba no existe y da 404 acá,
+        # también en la vuelta atrás. Una ruta nueva necesita su regla (la controla RutasApiTest).
 
 tranqui:
   gateway:

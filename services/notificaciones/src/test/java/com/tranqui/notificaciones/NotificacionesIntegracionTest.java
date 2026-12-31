@@ -383,6 +383,30 @@ class NotificacionesIntegracionTest {
     }
 
     @Test
+    void enVivo_losAvisosSoloLosMandaElServidor() throws Exception {
+        for (String destino : java.util.List.of("/topic/notificaciones/2", "/queue/x", "/user/dra@mail.com/queue/x", "/app/x")) {
+            java.util.concurrent.CompletableFuture<Object> recibido = new java.util.concurrent.CompletableFuture<>();
+            var duenio = conectar(token("dra@mail.com", "PSIQUIATRA"), new java.util.concurrent.CompletableFuture<>());
+            duenio.subscribe("/topic/notificaciones/2", new org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter() {
+                @Override
+                public void handleFrame(org.springframework.messaging.simp.stomp.StompHeaders h, Object payload) {
+                    recibido.complete("aviso");
+                }
+            });
+            java.util.concurrent.CompletableFuture<Throwable> errores = new java.util.concurrent.CompletableFuture<>();
+            var otro = conectar(token("paciente@mail.com", "PACIENTE"), errores);
+            Thread.sleep(300);
+
+            otro.send(destino, java.util.Map.of("titulo", "hola"));
+
+            assertThat(errores).as("envío a %s", destino).succeedsWithin(java.time.Duration.ofSeconds(5));
+            Thread.sleep(300);
+            assertThat(recibido).as(destino).isNotDone();
+            duenio.disconnect();
+        }
+    }
+
+    @Test
     void enVivo_noSePuedeSuscribirAlCanalDeOtroUsuario() throws Exception {
         java.util.concurrent.CompletableFuture<Throwable> errores = new java.util.concurrent.CompletableFuture<>();
         org.springframework.messaging.simp.stomp.StompSession sesion = conectar(token("paciente@mail.com", "PACIENTE"), errores);

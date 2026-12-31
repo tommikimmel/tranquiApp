@@ -173,20 +173,24 @@ public class Profesionales {
 
     /**
      * Mercado Pago vinculado, de pagos (evento o resincronización). Solo si la versión que llega no es más vieja que
-     * la guardada: el evento y la resincronización pueden llegar en cualquier orden.
+     * la guardada: el evento y la resincronización pueden llegar en cualquier orden. Devuelve si cambió algo.
      */
     @Transactional
     public boolean guardarMercadoPago(Long id, boolean vinculada, long version) {
-        return jdbc.update("UPDATE profesional SET mp_vinculada = ?, mp_version = ? WHERE id = ? AND mp_version <= ?",
-                vinculada, version, id, version) > 0;
+        return jdbc.update("UPDATE profesional SET mp_vinculada = ?, mp_version = ? WHERE id = ? AND mp_version <= ? "
+                        + "AND (mp_vinculada, mp_version) IS DISTINCT FROM (?, ?)",
+                vinculada, version, id, version, vinculada, version) > 0;
     }
 
     /** El estado de la suscripción, de pagos (evento v2 o resincronización), con el mismo control de versión. */
     @Transactional
     public boolean guardarSuscripcion(Long id, String estado, LocalDateTime periodoHasta, boolean puedeRecetar, long version) {
         return jdbc.update("UPDATE profesional SET suscripcion_estado = ?, suscripcion_periodo_hasta = ?, puede_recetar = ?, "
-                        + "suscripcion_version = ? WHERE id = ? AND suscripcion_version <= ?",
-                estado, momento(periodoHasta), puedeRecetar, version, id, version) > 0;
+                        + "suscripcion_version = ? WHERE id = ? AND suscripcion_version <= ? "
+                        + "AND (suscripcion_estado, suscripcion_periodo_hasta, puede_recetar, suscripcion_version) "
+                        + "IS DISTINCT FROM (?, ?, ?, ?)",
+                estado, momento(periodoHasta), puedeRecetar, version, id, version,
+                estado, momento(periodoHasta), puedeRecetar, version) > 0;
     }
 
     /** Guarda el perfil y devuelve la versión nueva para {@code profesional.actualizado}. */

@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class Horarios {
 
     private static final Logger log = LoggerFactory.getLogger(Horarios.class);
-    private static final ZoneId ZONA = ZoneId.of("America/Argentina/Cordoba");
+    public static final ZoneId ZONA = ZoneId.of("America/Argentina/Cordoba");
     static final int DURACION_POR_DEFECTO = 45;
     // La misma caché corta que tenía el monolito para los horarios ocupados de Google (CacheConfig).
     private static final long CACHE_MS = 90_000;

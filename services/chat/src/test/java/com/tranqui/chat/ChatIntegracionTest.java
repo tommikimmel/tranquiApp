@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tranqui.chat.copias.Copias;
 import com.tranqui.chat.interno.CargaInicial;
 import com.tranqui.chat.interno.ClienteInterno;
+import com.tranqui.chat.mensaje.MensajeService;
 import com.tranqui.eventos.EventEnvelope;
 import com.tranqui.eventos.EventObjectMapperFactory;
 import com.tranqui.eventos.RabbitMQConstantes;
@@ -20,11 +21,14 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -103,6 +107,7 @@ class ChatIntegracionTest {
     @Autowired TestRestTemplate http;
     @Autowired RabbitTemplate rabbit;
     @Autowired CargaInicial carga;
+    @Autowired MensajeService mensajes;
     @LocalServerPort int puerto;
 
     private final ObjectMapper mapper = EventObjectMapperFactory.create();
@@ -182,7 +187,7 @@ class ChatIntegracionTest {
     }
 
     @Test
-    void chatEnVivo_elMensajeLlegaAlDestinatarioConAvisoYSePublicaElEvento() throws Exception {
+    void chatEnVivo_elMensajeLlegaAlDestinatarioConAvisoYSinEventoEnLaOutbox() throws Exception {
         StompSession profesional = conectar(token("dra@mail.com", "PSIQUIATRA"));
         CompletableFuture<Map<String, Object>> mensaje = escuchar(profesional, "/user/queue/mensajes");
         CompletableFuture<Map<String, Object>> aviso = escuchar(profesional, "/topic/notificaciones/2");
@@ -202,16 +207,149 @@ class ChatIntegracionTest {
         assertThat(avisoRecibido.get("tipo")).isEqualTo("NUEVO_MENSAJE");
         assertThat(avisoRecibido.get("titulo")).isEqualTo("Nuevo mensaje de Ana");
 
-        // El evento sale por la outbox y no lleva el contenido (sección 5.3).
-        esperar(() -> jdbc.queryForObject("SELECT count(*) FROM outbox WHERE published_at IS NOT NULL", Long.class) == 1);
-        JsonNode sobre = mapper.readTree(jdbc.queryForObject("SELECT payload::text FROM outbox", String.class));
-        assertThat(sobre.get("eventType").asText()).isEqualTo("chat.mensaje.enviado");
-        assertThat(sobre.toString()).doesNotContain("hola doctora");
+        // Nadie consume un evento de mensaje enviado: no se publica.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM outbox", Long.class)).isZero();
         profesional.disconnect();
         paciente.disconnect();
     }
 
+    private long mensajesGuardados() {
+        return jdbc.queryForObject("SELECT count(*) FROM mensaje", Long.class);
+    }
+
+    /** Manda un mensaje y devuelve el aviso que recibe el remitente en /user/queue/errores. */
+    private Map<String, Object> errorAlEnviar(String email, String rol, Object cuerpo) throws Exception {
+        StompSession sesion = conectar(token(email, rol));
+        try {
+            CompletableFuture<Map<String, Object>> error = escuchar(sesion, "/user/queue/errores");
+            Thread.sleep(300);
+            sesion.send("/app/chat.enviar", cuerpo);
+            return error.get(10, TimeUnit.SECONDS);
+        } finally {
+            sesion.disconnect();
+        }
+    }
+
+    @Test
+    void enviar_soloEntreProfesionalYPacienteOVisitador() throws Exception {
+        copias.guardarParticipante(5L, "dr@mail.com", "Dr. Gil", "Gil", "PSIQUIATRA");
+        copias.guardarParticipante(6L, "admin@mail.com", "Admin", null, "ADMIN");
+        copias.guardarParticipante(7L, "deleted-7@tranquiapp.local", "Usuario eliminado", null, "PSIQUIATRA");
+        Object[][] rechazados = {
+                {"pac@mail.com", "PACIENTE", 3}, {"pac@mail.com", "PACIENTE", 1}, {"pac@mail.com", "PACIENTE", 4},
+                {"pac@mail.com", "PACIENTE", 6}, {"pac@mail.com", "PACIENTE", 7}, {"pac@mail.com", "PACIENTE", 99},
+                {"dra@mail.com", "PSIQUIATRA", 5}, {"dra@mail.com", "PSIQUIATRA", 2}, {"admin@mail.com", "ADMIN", 2}};
+        for (Object[] r : rechazados) {
+            Map<String, Object> error = errorAlEnviar((String) r[0], (String) r[1], Map.of("destinatarioId", r[2], "contenido", "hola"));
+            assertThat(error).as("%s a %s", r[0], r[2]).containsOnlyKeys("destinatarioId", "mensaje")
+                    .containsEntry("destinatarioId", r[2])
+                    .containsEntry("mensaje", "No podés enviarle mensajes a este usuario.");
+        }
+        assertThat(mensajesGuardados()).isZero();
+
+        Object[][] permitidos = {{"pac@mail.com", "PACIENTE", 2}, {"dra@mail.com", "PSIQUIATRA", 1},
+                {"visi@mail.com", "VISITADOR", 2}, {"dra@mail.com", "PSIQUIATRA", 4}};
+        for (Object[] r : permitidos) {
+            StompSession sesion = conectar(token((String) r[0], (String) r[1]));
+            CompletableFuture<Map<String, Object>> confirmacion = escuchar(sesion, "/user/queue/mensajes");
+            Thread.sleep(300);
+            sesion.send("/app/chat.enviar", Map.of("destinatarioId", r[2], "contenido", "hola"));
+            assertThat(confirmacion.get(10, TimeUnit.SECONDS).get("destinatarioId")).isEqualTo(r[2]);
+            sesion.disconnect();
+        }
+        assertThat(mensajesGuardados()).isEqualTo(4);
+    }
+
+    @Test
+    void enviar_hasta2000CaracteresYSinModificarElTexto() throws Exception {
+        assertThat(errorAlEnviar("pac@mail.com", "PACIENTE", Map.of("destinatarioId", 2, "contenido", "a".repeat(2001))))
+                .isEqualTo(Map.of("destinatarioId", 2, "mensaje", "El mensaje no puede superar los 2000 caracteres."));
+        assertThat(errorAlEnviar("pac@mail.com", "PACIENTE", Map.of("destinatarioId", 2, "contenido", "  ")))
+                .isEqualTo(Map.of("destinatarioId", 2, "mensaje", "El mensaje no puede estar vacío."));
+        assertThat(mensajesGuardados()).isZero();
+
+        StompSession paciente = conectar(token("pac@mail.com", "PACIENTE"));
+        CompletableFuture<Map<String, Object>> confirmacion = escuchar(paciente, "/user/queue/mensajes");
+        Thread.sleep(300);
+        String justo = " " + "a".repeat(1998) + " ";
+        paciente.send("/app/chat.enviar", Map.of("destinatarioId", 2, "contenido", justo));
+        assertThat(confirmacion.get(10, TimeUnit.SECONDS).get("contenido")).isEqualTo(justo);
+        paciente.disconnect();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void errorDeEnvio_sinDetallesInternosNiErrorEnElLog(CapturedOutput salida) throws Exception {
+        errorAlEnviar("pac@mail.com", "PACIENTE", Map.of("destinatarioId", 3, "contenido", "hola"));
+        Map<String, Object> ilegible = errorAlEnviar("pac@mail.com", "PACIENTE", Map.of("destinatarioId", "abc", "contenido", "texto privado"));
+
+        assertThat(ilegible).containsEntry("destinatarioId", null)
+                .containsEntry("mensaje", "No pudimos enviar el mensaje. Probá de nuevo.");
+        assertThat(salida.getAll()).doesNotContain("ERROR", "texto privado");
+    }
+
+    @Test
+    void errorDeEnvio_soloLoRecibeElRemitente() throws Exception {
+        StompSession otro = conectar(token("pac2@mail.com", "PACIENTE"));
+        CompletableFuture<Map<String, Object>> propio = escuchar(otro, "/user/queue/errores");
+        CompletableFuture<Map<String, Object>> ajeno = escuchar(otro, "/user/pac@mail.com/queue/errores");
+        Thread.sleep(300);
+
+        errorAlEnviar("pac@mail.com", "PACIENTE", Map.of("destinatarioId", 3, "contenido", "hola"));
+
+        Thread.sleep(500);
+        assertThat(propio).isNotDone();
+        assertThat(ajeno).isNotDone();
+        otro.disconnect();
+    }
+
+    @Test
+    void enVivo_losClientesSoloEnvianPorElServicio() throws Exception {
+        for (String destino : List.of("/user/dra@mail.com/queue/mensajes", "/topic/notificaciones/2")) {
+            StompSession profesional = conectar(token("dra@mail.com", "PSIQUIATRA"));
+            CompletableFuture<Map<String, Object>> recibido = escuchar(profesional, destino.startsWith("/user") ? "/user/queue/mensajes" : destino);
+            StompSession paciente = conectar(token("pac@mail.com", "PACIENTE"));
+            Thread.sleep(300);
+
+            paciente.send(destino, Map.of("contenido", "hola"));
+
+            Thread.sleep(700);
+            assertThat(recibido).as(destino).isNotDone();
+            profesional.disconnect();
+        }
+    }
+
     // ------------------------------------------------------------------ REST
+
+    @Test
+    void historial_deUnParNoPermitido_da403YNoMarcaLeidos() {
+        copias.guardarParticipante(7L, "deleted-7@tranquiapp.local", "Usuario eliminado", null, "PSIQUIATRA");
+        insertarMensaje(3, 1, "viejo", false);
+        insertarMensaje(7, 1, "de una cuenta eliminada", false);
+
+        for (long otro : new long[] {1, 3, 4, 7, 99}) {
+            assertThat(get("/api/chat/historial/" + otro, token("pac@mail.com", "PACIENTE")).getStatusCode())
+                    .as("historial con %s", otro).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM mensaje WHERE leido = false", Long.class)).isEqualTo(2);
+        assertThat(get("/api/chat/historial/2", token("visi@mail.com", "VISITADOR")).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void canales_elMailSoloLoRecibeElProfesional() throws Exception {
+        insertarMensaje(1, 2, "de Ana", false);
+        insertarMensaje(4, 2, "de Vico", false);
+
+        for (String[] u : new String[][] {{"pac@mail.com", "PACIENTE"}, {"visi@mail.com", "VISITADOR"}}) {
+            String cuerpo = get("/api/chat/canales", token(u[0], u[1])).getBody();
+            assertThat(mapper.readTree(cuerpo)).hasSize(1);
+            assertThat(cuerpo).doesNotContain("dra@mail.com");
+        }
+        String profesional = token("dra@mail.com", "PSIQUIATRA");
+        assertThat(mapper.readTree(get("/api/chat/canales", profesional).getBody()).get(0).get("email").asText()).isEqualTo("pac@mail.com");
+        assertThat(mapper.readTree(get("/api/chat/canales/visitadores", profesional).getBody()).get(0).get("email").asText())
+                .isEqualTo("visi@mail.com");
+    }
 
     @Test
     void historial_conElFormatoDelFrontendYMarcaLeidos() throws Exception {
@@ -272,6 +410,29 @@ class ChatIntegracionTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(get("/api/chat/historial/2", null).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(get("/api/chat/canales", token("admin@mail.com", "ADMIN")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void noLeidos_cuentanSoloLosParesPermitidos() throws Exception {
+        copias.guardarParticipante(5L, "dr@mail.com", "Dr. Gil", "Gil", "PSIQUIATRA");
+        copias.guardarParticipante(7L, "deleted-7@tranquiapp.local", "Usuario eliminado", null, "PACIENTE");
+        insertarMensaje(3, 1, "de otro paciente", false);
+        for (long remitente : new long[] {2, 5, 7, 99}) {
+            insertarMensaje(remitente, 2, "no permitido", false);
+        }
+        String paciente = token("pac@mail.com", "PACIENTE");
+        String profesional = token("dra@mail.com", "PSIQUIATRA");
+        assertThat(get("/api/chat/tiene-no-leidos", paciente).getBody()).isEqualTo("false");
+        assertThat(get("/api/chat/tiene-no-leidos", profesional).getBody()).isEqualTo("false");
+        assertThat(mensajes.resumen(2L).noLeidosPorPaciente()).isEmpty();
+
+        insertarMensaje(2, 1, "de la doctora", false);
+        insertarMensaje(1, 2, "de Ana", false);
+        insertarMensaje(4, 2, "de Vico", false);
+        assertThat(get("/api/chat/tiene-no-leidos", paciente).getBody()).isEqualTo("true");
+        assertThat(get("/api/chat/tiene-no-leidos", profesional).getBody()).isEqualTo("true");
+        assertThat(mensajes.resumen(2L).noLeidosPorPaciente()).isEqualTo(Map.of(1L, 1, 4L, 1));
+        assertThat(mensajesGuardados()).isEqualTo(8);
     }
 
     // ------------------------------------------------------------------ interno y carga inicial

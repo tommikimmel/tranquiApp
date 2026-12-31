@@ -441,6 +441,14 @@ class SuscripcionServiceTest {
     }
 
     @Test
+    void resumenAdmin_elAnualAportaUnDoceavoAlMrr() {
+        when(suscripciones.porEstado("ACTIVE")).thenReturn(List.of(sub("ACTIVE", null, "MP", null, false, "monthly"),
+                sub("ACTIVE", null, "MP", null, false, "annual")));
+        when(pagos.sumaAprobadosDesde(any())).thenReturn(BigDecimal.ZERO);
+        assertThat(service.getAdminOverviewStats().get("mrr")).isEqualTo(new BigDecimal("1083.33"));
+    }
+
+    @Test
     void resumenAdmin_calculaMrrYAlertaDeMonotributo() {
         when(suscripciones.porEstado("ACTIVE")).thenReturn(List.of(sub("ACTIVE", null, "MP", null, false, "monthly"),
                 new Suscripciones.Suscripcion(101L, 0, 11L, 1L, "ACTIVE", 1, "MP", null, null, "monthly",
