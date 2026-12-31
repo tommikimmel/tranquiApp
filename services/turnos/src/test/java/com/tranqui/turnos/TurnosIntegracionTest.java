@@ -633,7 +633,7 @@ class TurnosIntegracionTest {
     }
 
     private void pagar(Turno t, String mpPaymentId) {
-        cobros.pagoAprobado(new PagoAprobadoData(1L, t.id, mpPaymentId, new BigDecimal("60000"), "mercadopago"));
+        cobros.pagoAprobado(new PagoAprobadoData(1L, t.id, mpPaymentId, t.precio, "mercadopago"));
     }
 
     private Callable<ResponseEntity<String>> pago(Turno t, String mpPaymentId) {
