@@ -118,8 +118,7 @@ const carga = [
   'DELETE FROM tarifa_medico t USING perfil_devuelto p WHERE t.medico_id = p.id '
     + 'AND NOT EXISTS (SELECT 1 FROM tarifa_devuelta d WHERE d.profesional_id = t.medico_id AND d.servicio_id = t.servicio_id);',
   'COMMIT;',
-  '',
-].join('\n');
+].filter((linea) => linea !== '').join('\n') + '\n'; // una tabla vacía no puede dejar una línea en blanco en el COPY
 psql(base, ['-q', '-f', '-'], carga);
 
 const franjasMonolito = numero(base, "SELECT count(*) FROM disponibilidad d JOIN usuario u ON u.id = d.medico_id WHERE u.rol = 'PSIQUIATRA'");

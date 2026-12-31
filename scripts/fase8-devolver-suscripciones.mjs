@@ -6,16 +6,17 @@
 //
 // - Inserta lo que el monolito no tiene con sus mismos ids.
 // - Actualiza solo los campos mutables:
-//   * subscriptions: status, amount_ars, current_period_start, current_period_end, grace_until,
+//   * subscriptions: plan_id, billing_source, status, amount_ars, current_period_start, current_period_end, grace_until,
 //     cancel_at_period_end, cancelled_at, mp_preapproval_id, version, renewal_reminder_sent, seats,
 //     billing_cycle, next_billing_date, updated_at
-//   * subscription_payments: status, invoice_id
+//   * subscription_payments: status, invoice_id, paid_at, period_start, period_end
+//   * subscription_checkouts: estado, cancelar, cancelado_en
 //   * invoices: status, cae, cae_vencimiento, cbte_numero, pdf_url, pdf_base64, attempts, last_error,
 //     arca_request_json, arca_response_json, issued_at
 //   * plans: price_ars, price_usd_ref, price_ars_anual, name, description, is_active, effective_from, effective_to
 //   * invoice_sequences: last_number SOLO si el del servicio es mayor (nunca para abajo), y updated_at
 // - NUNCA pisa campos inmutables:
-//   * professional_id o plan_id de una suscripción
+//   * professional_id de una suscripción
 //   * amount_ars o mp_payment_id de un pago
 //   * cbte_numero o cae de una factura ya emitida/autorizada
 //   Si difieren, informa el conflicto (tabla, id, campo; sin datos fiscales) y aborta con código 1.
@@ -128,9 +129,6 @@ for (const s of subsS) {
   if (m) {
     if (normal(s.professional_id) !== normal(m.professional_id)) {
       conflictos.push({ tabla: 'subscriptions', id: s.id, campo: 'professional_id' });
-    }
-    if (normal(s.plan_id) !== normal(m.plan_id)) {
-      conflictos.push({ tabla: 'subscriptions', id: s.id, campo: 'plan_id' });
     }
   }
 }
@@ -246,6 +244,9 @@ const TIPO_INVOICES = { id: 'BIGINT', payment_id: 'BIGINT', cbte_tipo: 'INT', pu
 const COL_SEQS = ['id', 'punto_venta', 'cbte_tipo', 'last_number', 'updated_at'];
 const TIPO_SEQS = { id: 'BIGINT', punto_venta: 'INT', cbte_tipo: 'INT', last_number: 'BIGINT', updated_at: 'TIMESTAMP' };
 
+const COL_CHECKOUTS = ['preapproval_id', 'subscription_id', 'plan_id', 'billing_cycle', 'amount_ars', 'estado', 'cancelar', 'cancelado_en', 'created_at'];
+const TIPO_CHECKOUTS = { preapproval_id: 'VARCHAR(100)', subscription_id: 'BIGINT', plan_id: 'BIGINT', billing_cycle: 'VARCHAR(20)', amount_ars: 'NUMERIC(12,2)', estado: 'VARCHAR(20)', cancelar: 'BOOLEAN', cancelado_en: 'TIMESTAMP', created_at: 'TIMESTAMP' };
+
 const csvPlans = psql('pagos', ['-c', `\\copy (SELECT ${COL_PLANS.join(', ')} FROM plans ORDER BY id) TO STDOUT WITH CSV`]);
 const csvFeat = psql('pagos', ['-c', `\\copy (SELECT ${COL_FEAT.join(', ')} FROM features ORDER BY feature_key) TO STDOUT WITH CSV`]);
 const csvPlanFeat = psql('pagos', ['-c', `\\copy (SELECT ${COL_PLAN_FEAT.join(', ')} FROM plan_features ORDER BY id) TO STDOUT WITH CSV`]);
@@ -254,6 +255,7 @@ const csvEvents = psql('pagos', ['-c', `\\copy (SELECT ${COL_EVENTS.join(', ')} 
 const csvPayments = psql('pagos', ['-c', `\\copy (SELECT ${COL_PAYMENTS.join(', ')} FROM subscription_payments ORDER BY id) TO STDOUT WITH CSV`]);
 const csvInvoices = psql('pagos', ['-c', `\\copy (SELECT ${COL_INVOICES.join(', ')} FROM invoices ORDER BY id) TO STDOUT WITH CSV`]);
 const csvSeqs = psql('pagos', ['-c', `\\copy (SELECT ${COL_SEQS.join(', ')} FROM invoice_sequences ORDER BY id) TO STDOUT WITH CSV`]);
+const csvCheckouts = psql('pagos', ['-c', `\\copy (SELECT ${COL_CHECKOUTS.join(', ')} FROM subscription_checkouts ORDER BY preapproval_id) TO STDOUT WITH CSV`]);
 
 const def = (cols, tipos) => cols.map((c) => `${c} ${tipos[c]}`).join(', ');
 
@@ -292,6 +294,10 @@ const carga = [
   '\\copy dev_invoice_sequences FROM STDIN WITH CSV',
   csvSeqs.trimEnd(),
   '\\.',
+  `CREATE TEMP TABLE dev_subscription_checkouts (${def(COL_CHECKOUTS, TIPO_CHECKOUTS)}) ON COMMIT DROP;`,
+  '\\copy dev_subscription_checkouts FROM STDIN WITH CSV',
+  csvCheckouts.trimEnd(),
+  '\\.',
 
   // 1. Features
   `INSERT INTO features (${COL_FEAT.join(', ')}) SELECT ${COL_FEAT.map((c) => `d.${c}`).join(', ')} FROM dev_features d WHERE NOT EXISTS (SELECT 1 FROM features m WHERE m.feature_key = d.feature_key);`,
@@ -307,14 +313,14 @@ const carga = [
 
   // 4. Subscriptions
   `INSERT INTO subscriptions (${COL_SUBS.join(', ')}) SELECT ${COL_SUBS.map((c) => `d.${c}`).join(', ')} FROM dev_subscriptions d WHERE NOT EXISTS (SELECT 1 FROM subscriptions m WHERE m.id = d.id);`,
-  'UPDATE subscriptions m SET status = d.status, amount_ars = d.amount_ars, current_period_start = d.current_period_start, current_period_end = d.current_period_end, grace_until = d.grace_until, cancel_at_period_end = d.cancel_at_period_end, cancelled_at = d.cancelled_at, mp_preapproval_id = d.mp_preapproval_id, version = GREATEST(COALESCE(m.version, 0), d.version), renewal_reminder_sent = d.renewal_reminder_sent, seats = d.seats, billing_cycle = d.billing_cycle, next_billing_date = d.next_billing_date, updated_at = d.updated_at FROM dev_subscriptions d WHERE m.id = d.id AND (m.status, m.amount_ars, m.current_period_start, m.current_period_end, m.grace_until, m.cancel_at_period_end, m.cancelled_at, m.mp_preapproval_id, m.renewal_reminder_sent, m.seats, m.billing_cycle, m.next_billing_date) IS DISTINCT FROM (d.status, d.amount_ars, d.current_period_start, d.current_period_end, d.grace_until, d.cancel_at_period_end, d.cancelled_at, d.mp_preapproval_id, d.renewal_reminder_sent, d.seats, d.billing_cycle, d.next_billing_date);',
+  'UPDATE subscriptions m SET plan_id = d.plan_id, billing_source = d.billing_source, status = d.status, amount_ars = d.amount_ars, current_period_start = d.current_period_start, current_period_end = d.current_period_end, grace_until = d.grace_until, cancel_at_period_end = d.cancel_at_period_end, cancelled_at = d.cancelled_at, mp_preapproval_id = d.mp_preapproval_id, version = GREATEST(COALESCE(m.version, 0), d.version), renewal_reminder_sent = d.renewal_reminder_sent, seats = d.seats, billing_cycle = d.billing_cycle, next_billing_date = d.next_billing_date, updated_at = d.updated_at FROM dev_subscriptions d WHERE m.id = d.id AND (m.plan_id, m.billing_source, m.status, m.amount_ars, m.current_period_start, m.current_period_end, m.grace_until, m.cancel_at_period_end, m.cancelled_at, m.mp_preapproval_id, m.renewal_reminder_sent, m.seats, m.billing_cycle, m.next_billing_date) IS DISTINCT FROM (d.plan_id, d.billing_source, d.status, d.amount_ars, d.current_period_start, d.current_period_end, d.grace_until, d.cancel_at_period_end, d.cancelled_at, d.mp_preapproval_id, d.renewal_reminder_sent, d.seats, d.billing_cycle, d.next_billing_date);',
 
   // 5. Subscription events
   `INSERT INTO subscription_events (${COL_EVENTS.join(', ')}) SELECT ${COL_EVENTS.map((c) => `d.${c}`).join(', ')} FROM dev_subscription_events d WHERE NOT EXISTS (SELECT 1 FROM subscription_events m WHERE m.id = d.id);`,
 
   // 6. Subscription payments
   `INSERT INTO subscription_payments (${COL_PAYMENTS.join(', ')}) SELECT ${COL_PAYMENTS.map((c) => `d.${c}`).join(', ')} FROM dev_subscription_payments d WHERE NOT EXISTS (SELECT 1 FROM subscription_payments m WHERE m.id = d.id);`,
-  'UPDATE subscription_payments m SET status = d.status, invoice_id = d.invoice_id FROM dev_subscription_payments d WHERE m.id = d.id AND (m.status, m.invoice_id) IS DISTINCT FROM (d.status, d.invoice_id);',
+  'UPDATE subscription_payments m SET status = d.status, invoice_id = d.invoice_id, paid_at = d.paid_at, period_start = d.period_start, period_end = d.period_end FROM dev_subscription_payments d WHERE m.id = d.id AND (m.status, m.invoice_id, m.paid_at, m.period_start, m.period_end) IS DISTINCT FROM (d.status, d.invoice_id, d.paid_at, d.period_start, d.period_end);',
 
   // 7. Invoices
   `INSERT INTO invoices (${COL_INVOICES.join(', ')}) SELECT ${COL_INVOICES.map((c) => `d.${c}`).join(', ')} FROM dev_invoices d WHERE NOT EXISTS (SELECT 1 FROM invoices m WHERE m.id = d.id);`,
@@ -323,6 +329,9 @@ const carga = [
   // 8. Invoice sequences: last_number SOLO si el del servicio es mayor
   `INSERT INTO invoice_sequences (${COL_SEQS.join(', ')}) SELECT ${COL_SEQS.map((c) => `d.${c}`).join(', ')} FROM dev_invoice_sequences d WHERE NOT EXISTS (SELECT 1 FROM invoice_sequences m WHERE m.punto_venta = d.punto_venta AND m.cbte_tipo = d.cbte_tipo);`,
   'UPDATE invoice_sequences m SET last_number = d.last_number, updated_at = d.updated_at FROM dev_invoice_sequences d WHERE m.punto_venta = d.punto_venta AND m.cbte_tipo = d.cbte_tipo AND d.last_number > m.last_number;',
+
+  // 9. Checkouts de Mercado Pago
+  `INSERT INTO subscription_checkouts (${COL_CHECKOUTS.join(', ')}) SELECT ${COL_CHECKOUTS.map((c) => `d.${c}`).join(', ')} FROM dev_subscription_checkouts d ON CONFLICT (preapproval_id) DO UPDATE SET estado = EXCLUDED.estado, cancelar = EXCLUDED.cancelar, cancelado_en = EXCLUDED.cancelado_en;`,
 
   // Ajuste de secuencias
   "SELECT setval(COALESCE(pg_get_serial_sequence('plans', 'id'), 'plans_id_seq'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM plans), 1));",
@@ -334,8 +343,7 @@ const carga = [
   "SELECT setval(COALESCE(pg_get_serial_sequence('invoice_sequences', 'id'), 'invoice_sequences_id_seq'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM invoice_sequences), 1));",
 
   'COMMIT;',
-  '',
-].join('\n');
+].filter((linea) => linea !== '').join('\n') + '\n'; // una tabla vacía no puede dejar una línea en blanco en el COPY
 
 psql(base, ['-q', '-f', '-'], carga);
 

@@ -84,8 +84,7 @@ const carga = [
   'UPDATE turno t SET google_event_id = COALESCE(d.google_event_id, t.google_event_id), '
     + 'telemedicina_url = COALESCE(d.meet_url, t.telemedicina_url) FROM turno_devuelto d WHERE t.id = d.turno_id;',
   'COMMIT;',
-  '',
-].join('\n');
+].filter((linea) => linea !== '').join('\n') + '\n'; // una tabla vacía no puede dejar una línea en blanco en el COPY
 psql(base, ['-q', '-f', '-'], carga);
 
 const despues = numero(base, 'SELECT count(*) FROM usuario WHERE google_calendar_connected');

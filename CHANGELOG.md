@@ -6,6 +6,18 @@ Todos los cambios relevantes de Tranqui App. Formato basado en
 
 ## [Sin publicar]
 
+## [v2.4.1] - 2026-12-31
+
+### Cambiado
+
+- **Cuentas, suscripciones e historia clínica** pasan a atenderlas los servicios nuevos (fases 7, 8 y 9). Hay que volver a
+  ingresar una vez.
+
+### Corregido
+
+- **Vuelta atrás de las fases:** ya no falla con tablas vacías ni si alguien cambió de plan, y devuelve los checkouts.
+- **Guía de los cortes 7 a 9:** fija la versión de las imágenes y suma la copia previa.
+
 ## [v2.4.0] - 2026-12-31
 
 ### Agregado

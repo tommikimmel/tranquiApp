@@ -185,8 +185,7 @@ const carga = [
   "SELECT setval(COALESCE(pg_get_serial_sequence('ticket_mensaje', 'id'), 'ticket_mensaje_id_seq'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM ticket_mensaje), 1));",
 
   'COMMIT;',
-  '',
-].join('\n');
+].filter((linea) => linea !== '').join('\n') + '\n'; // una tabla vacía no puede dejar una línea en blanco en el COPY
 
 psql(base, ['-q', '-f', '-'], carga);
 

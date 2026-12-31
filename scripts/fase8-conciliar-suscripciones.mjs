@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Fase 8 (suscripciones, planes y facturación): conciliación entre el servicio de pagos y el monolito.
-// Compara las ocho tablas de suscripciones y facturación:
+// Compara las ocho tablas de suscripciones y facturación, y los checkouts de Mercado Pago:
 // - Cantidades y desglose por estado en cada lado;
 // - Ids faltantes en cada lado;
 // - Fila por fila, los campos principales:
@@ -39,7 +39,7 @@ function json(baseDatos, sql) {
 
 const normal = (v) => (v === null || v === undefined || v === '' ? null : String(v));
 const normalFecha = (v) => (v === null || v === undefined || v === '' ? null : String(v).replace('T', ' ').replace(/\.\d+/, '').trim());
-const mismoNumero = (a, b) => a !== null && b !== null && !Number.isNaN(Number(a)) && Number(a) === Number(b);
+const mismoNumero = (a, b) => (a === null && b === null) || (a !== null && b !== null && !Number.isNaN(Number(a)) && Number(a) === Number(b));
 
 const porEstado = (items) => {
   const c = {};
@@ -241,6 +241,32 @@ for (const key of mapSeqMono.keys()) {
   if (!mapSeqServ.has(key)) diferencias.push(`[invoice_sequences] ${key}: está en el monolito y no en el servicio`);
 }
 
+// 9. Checkouts de Mercado Pago
+const SQL_CHECKOUTS = 'SELECT preapproval_id, subscription_id, plan_id, estado, cancelar, amount_ars::text FROM subscription_checkouts';
+const checksServ = json('pagos', SQL_CHECKOUTS);
+const checksMono = json(base, SQL_CHECKOUTS);
+const mapChecksServ = new Map(checksServ.map((c) => [c.preapproval_id, c]));
+const mapChecksMono = new Map(checksMono.map((c) => [c.preapproval_id, c]));
+
+for (const [id, s] of mapChecksServ) {
+  const m = mapChecksMono.get(id);
+  if (!m) {
+    diferencias.push(`[subscription_checkouts] ${id}: falta en el monolito`);
+    continue;
+  }
+  for (const c of ['subscription_id', 'plan_id', 'estado', 'cancelar']) {
+    if (normal(s[c]) !== normal(m[c])) {
+      diferencias.push(`[subscription_checkouts] ${id}: ${c} servicio=${s[c]} monolito=${m[c]}`);
+    }
+  }
+  if (!mismoNumero(s.amount_ars, m.amount_ars)) {
+    diferencias.push(`[subscription_checkouts] ${id}: amount_ars servicio=${s.amount_ars} monolito=${m.amount_ars}`);
+  }
+}
+for (const id of mapChecksMono.keys()) {
+  if (!mapChecksServ.has(id)) diferencias.push(`[subscription_checkouts] ${id}: está en el monolito y no en el servicio`);
+}
+
 // Resumen legible
 console.log(`Planes:         servicio ${plansServ.length}, monolito ${plansMono.length}`);
 console.log(`Features:       servicio ${featServ.length}, monolito ${featMono.length}`);
@@ -250,9 +276,10 @@ console.log(`Eventos:        servicio ${eventsServ.length}, monolito ${eventsMon
 console.log(`Pagos:          servicio ${pagosServ.length} ${JSON.stringify(porEstado(pagosServ))}, monolito ${pagosMono.length} ${JSON.stringify(porEstado(pagosMono))}`);
 console.log(`Facturas:       servicio ${invsServ.length} ${JSON.stringify(porEstado(invsServ))}, monolito ${invsMono.length} ${JSON.stringify(porEstado(invsMono))}`);
 console.log(`Secuencias:     servicio ${seqServ.length}, monolito ${seqMono.length}`);
+console.log(`Checkouts:      servicio ${checksServ.length}, monolito ${checksMono.length}`);
 
 if (diferencias.length === 0) {
-  console.log('Sin diferencias en las ocho tablas de suscripciones y facturación.');
+  console.log('Sin diferencias en suscripciones, facturación y checkouts.');
   process.exit(0);
 }
 
