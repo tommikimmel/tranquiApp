@@ -53,7 +53,4 @@ public class Mensaje {
     public String getContenido() { return contenido; }
     public boolean isLeido() { return leido; }
     public LocalDateTime getFechaEnvio() { return fechaEnvio; }
-
-    /** Versión del agregado para el evento (1 al crearse), como en el monolito. */
-    public int getAggregateVersion() { return version + 1; }
 }
