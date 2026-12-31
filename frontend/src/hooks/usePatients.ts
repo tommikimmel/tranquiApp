@@ -106,7 +106,7 @@ export function usePatients() {
   const filteredPatients = patients.filter(p =>
     p.nombre.toLowerCase().includes(searchQuery.toLowerCase()) ||
     p.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (p.dni && p.dni.includes(searchQuery))
+    documentoPaciente(p).includes(searchQuery)
   )
 
   return {
@@ -119,6 +119,9 @@ export function usePatients() {
     fetchPatients,
   }
 }
+
+// Según por dónde se cargó, el documento viene en `dni` o en `numeroDocumento`.
+export const documentoPaciente = (p: Pick<Partial<Patient>, 'dni' | 'numeroDocumento'>) => String(p.dni || p.numeroDocumento || '')
 
 // The patient fields QBI2/Innovamed requires to emit an electronic prescription (see
 // RecetaService.emitirReceta's datosFaltantes check on the backend) plus the ones a

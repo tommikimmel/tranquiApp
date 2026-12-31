@@ -13,10 +13,18 @@ export interface Message {
   fechaEnvio?: string
 }
 
+// El mismo límite que aplica el servicio de chat.
+export const MAX_MENSAJE = 2000
+
 export function useChat(activeContactId: number | null, onMessageReceived?: (msg: Message) => void) {
   const [messages, setMessages] = useState<Message[]>([])
   // En la demo no hay WebSocket: el chat está "conectado" desde el principio (ver sendMessage).
   const [connected, setConnected] = useState(() => estaEnDemo())
+  // Por contacto: lo que se rechaza vuelve a la conversación donde se escribió, aunque ya se esté mirando otra.
+  const [borradores, setBorradores] = useState<Record<number, string>>({})
+  const [errores, setErrores] = useState<Record<number, string>>({})
+  // Enviados que el servidor todavía no confirmó: el aviso de error no trae el texto.
+  const sinConfirmarRef = useRef<{ destinatarioId: number; contenido: string }[]>([])
   const stompClientRef = useRef<Client | null>(null)
   const activeContactIdRef = useRef<number | null>(null)
   const onMessageReceivedRef = useRef(onMessageReceived)
@@ -96,6 +104,7 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
 
     client.onConnect = () => {
       setConnected(true)
+      sinConfirmarRef.current = []
       console.log('Conectado a WebSocket de Tranqui')
 
       // Subscribe to private user queue
@@ -112,6 +121,9 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
             contenido: payload.contenido,
             fechaEnvio: payload.fechaEnvio
           }
+
+          const confirmado = sinConfirmarRef.current.findIndex((m) => m.destinatarioId === newMsg.destinatarioId && m.contenido === newMsg.contenido)
+          if (confirmado >= 0) sinConfirmarRef.current.splice(confirmado, 1)
 
           if (onMessageReceivedRef.current) {
             onMessageReceivedRef.current(newMsg)
@@ -134,6 +146,21 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
           }
         } catch (e) {
           console.error('Error al procesar mensaje de WebSocket:', e)
+        }
+      })
+
+      client.subscribe('/user/queue/errores', (stompMessage) => {
+        try {
+          const { destinatarioId, mensaje }: { destinatarioId: number | null; mensaje: string } = JSON.parse(stompMessage.body)
+          const i = sinConfirmarRef.current.findIndex((m) => destinatarioId == null || m.destinatarioId === destinatarioId)
+          const rechazado = i >= 0 ? sinConfirmarRef.current.splice(i, 1)[0] : undefined
+          const contacto = destinatarioId ?? rechazado?.destinatarioId ?? activeContactIdRef.current
+          if (contacto == null) return
+          setErrores((prev) => ({ ...prev, [contacto]: mensaje }))
+          // Si mientras tanto escribió otra cosa, se conservan las dos.
+          if (rechazado) setBorradores((prev) => ({ ...prev, [contacto]: [rechazado.contenido, prev[contacto]].filter(Boolean).join(' ') }))
+        } catch (e) {
+          console.error('Error al procesar el aviso de error del chat:', e)
         }
       })
     }
@@ -174,6 +201,7 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
         destination: '/app/chat.enviar',
         body: JSON.stringify(messageBody)
       })
+      sinConfirmarRef.current.push(messageBody)
       return true
     } else {
       console.warn('No se pudo enviar mensaje: WebSocket no conectado.')
@@ -181,9 +209,25 @@ export function useChat(activeContactId: number | null, onMessageReceived?: (msg
     }
   }, [])
 
+  const borrador = (activeContactId && borradores[activeContactId]) || ''
+  const setBorrador = (texto: string) => {
+    if (activeContactId) setBorradores((prev) => ({ ...prev, [activeContactId]: texto }))
+  }
+  const enviarBorrador = () => {
+    const contenido = borrador.trim()
+    if (!activeContactId || !contenido) return
+    const enviado = sendMessage(activeContactId, contenido)
+    if (enviado) setBorrador('')
+    setErrores((prev) => ({ ...prev, [activeContactId]: enviado ? '' : 'No pudimos enviar el mensaje. Revisá tu conexión y probá de nuevo.' }))
+  }
+
   return {
     messages,
     connected,
-    sendMessage
+    sendMessage,
+    borrador,
+    setBorrador,
+    enviarBorrador,
+    error: (activeContactId && errores[activeContactId]) || ''
   }
 }

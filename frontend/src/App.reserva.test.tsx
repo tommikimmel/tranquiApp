@@ -22,7 +22,7 @@ it('sin sesión se ve la disponibilidad pero no se reserva; al entrar vuelve al 
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   localStorage.clear()
   mock.getMe.mockRejectedValue(new Error('Unauthorized'))
-  mock.getMedicos.mockResolvedValue([{ id: 2, name: 'Dra. Ana Pérez', degree: 'Médica', specialty: 'Psiquiatría', matricula: 'MP1', price: 20000, ofreceOnline: true, tariffs: [{ id: 'particular', label: 'Consulta', price: 20000, enabled: true }] }])
+  mock.getMedicos.mockResolvedValue([{ id: 2, name: 'Dra. Ana Pérez', degree: 'Médica', specialty: 'Psiquiatría', matricula: 'MP1', price: 20000, duracionTurnoMinutos: 30, ofreceOnline: true, tariffs: [{ id: 'particular', label: 'Consulta', price: 20000, enabled: true }] }])
   mock.getHorariosPorDia.mockImplementation(async (_id, desde) => ({ [desde]: ['23:59:00'] }))
   mock.getMiCuenta.mockResolvedValue({ email: 'pac@test.com', apellido: 'Gómez', sexo: 'F', fechaNacimiento: '1990-01-01', tipoDocumento: 'DNI', numeroDocumento: '30111222' })
 
@@ -34,6 +34,7 @@ it('sin sesión se ve la disponibilidad pero no se reserva; al entrar vuelve al 
   }, lento))
 
   await elegirDia()
+  expect(screen.getByText('Consulta estándar de 30 minutos')).toBeInTheDocument()
   expect(screen.getByText('23:59')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '23:59' })).not.toBeInTheDocument()
   expect(screen.queryByText('Tus datos personales')).not.toBeInTheDocument()

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { type Patient, getInitials } from '../hooks/usePatients'
+import { type Patient, documentoPaciente, getInitials } from '../hooks/usePatients'
 
 // Search-first patient finder used only by ClinicalHistoryView: a single input
 // (name or DNI) with a live autocomplete dropdown of matches. Nothing is shown
@@ -111,7 +111,7 @@ export default function PatientSearchBar({
                       )}
                     </div>
                     <div className="u-d-flex u-gap-space-2 u-fs-12px u-c-color-text-secondary">
-                      <span>DNI: {patient.dni || 'No cargado'}</span>
+                      <span>DNI: {documentoPaciente(patient) || 'No cargado'}</span>
                       <span>·</span>
                       <span>Última visita: {patient.ultimaVisita || 'Ninguna'}</span>
                     </div>

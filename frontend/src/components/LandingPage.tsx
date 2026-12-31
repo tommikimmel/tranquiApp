@@ -6,7 +6,7 @@ import { DEMO_ACTIVA } from '../constants/features'
 import '../styles/tarjeta-profesional.css'
 import '../styles/landing.css'
 import { api, getBackendOrigin, ENDPOINTS_AVISOS_EN_VIVO } from '../api/api'
-import { useChat } from '../hooks/useChat'
+import { MAX_MENSAJE, useChat } from '../hooks/useChat'
 import { useAlert } from '../context/AlertContext'
 import { Client } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
@@ -197,6 +197,7 @@ interface Professional {
   pacientesAtiende?: string[]
   institucionFormacion?: string
   aniosExperiencia?: number | null
+  duracionTurnoMinutos?: number | null
   experiencia?: string
   redesSociales?: RedesSociales
   telefono?: string
@@ -363,7 +364,7 @@ function ProCard({ pro, onBook, onChat, currentUser, availabilityDateLabel, avai
           <div className="price">
             <div className="label">Consulta</div>
             <div className="val">Desde ${pro.price.toLocaleString('es-AR')}</div>
-            <div className="per">50 min · {pro.ofreceOnline ? 'Online' : 'Presencial'}</div>
+            <div className="per">{pro.duracionTurnoMinutos ?? 45} min · {pro.ofreceOnline ? 'Online' : 'Presencial'}</div>
           </div>
           <div className="doc-acciones">
             <button
@@ -653,6 +654,7 @@ interface BookTarget {
   pacientesAtiende?: string[]
   institucionFormacion?: string
   aniosExperiencia?: number | null
+  duracionTurnoMinutos?: number | null
   tags?: string[]
   experiencia?: string
   redesSociales?: RedesSociales
@@ -796,7 +798,7 @@ export default function LandingPage({
   // Also refresh on every message this patient receives over the WebSocket — regardless of
   // which chat (if any) is currently open — so a new conversation or a new last message
   // shows up in the list without having to close and reopen the widget.
-  const { messages: chatMessages, sendMessage: sendChatMessage } = useChat(chatALaVista, (msg) => {
+  const { messages: chatMessages, borrador, setBorrador, enviarBorrador, error: errorChat } = useChat(chatALaVista, (msg) => {
     if (chatALaVista !== null && msg.remitenteId === chatALaVista) {
       // Ya lo está leyendo: pedir el historial lo marca como leído en el servidor.
       api.getChatHistorial(chatALaVista)
@@ -806,7 +808,6 @@ export default function LandingPage({
       refreshChatChannels()
     }
   })
-  const [chatInput, setChatInput] = useState('')
   const chatMessagesEndRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -1072,6 +1073,7 @@ export default function LandingPage({
         pacientesAtiende: pro.pacientesAtiende,
         institucionFormacion: pro.institucionFormacion,
         aniosExperiencia: pro.aniosExperiencia,
+        duracionTurnoMinutos: pro.duracionTurnoMinutos,
         tags: pro.tags,
         experiencia: pro.experiencia,
         redesSociales: pro.redesSociales,
@@ -1096,11 +1098,7 @@ export default function LandingPage({
 
   const handleSendPatientChat = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!chatInput.trim() || !activeDoctorId) return
-    const sent = sendChatMessage(activeDoctorId, chatInput.trim())
-    if (sent) {
-      setChatInput('')
-    }
+    enviarBorrador()
   }
 
 
@@ -1792,11 +1790,13 @@ export default function LandingPage({
                   </div>
 
                   {/* Input form */}
+                  {errorChat && <p className="form-error chat-error" role="alert">{errorChat}</p>}
                   <form onSubmit={handleSendPatientChat} className="chat-window__form">
                     <input
                       type="text"
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
+                      value={borrador}
+                      onChange={(e) => setBorrador(e.target.value)}
+                      maxLength={MAX_MENSAJE}
                       placeholder="Escribí un mensaje..."
                       aria-label="Mensaje"
                       className="chat-window__input"

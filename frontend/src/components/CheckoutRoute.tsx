@@ -61,6 +61,7 @@ export default function CheckoutRoute({ currentUser, loadingSession }: { current
           pacientesAtiende: m.pacientesAtiende,
           institucionFormacion: m.institucionFormacion,
           aniosExperiencia: m.aniosExperiencia,
+          duracionTurnoMinutos: m.duracionTurnoMinutos,
           tags: m.tags,
           experiencia: m.experiencia,
           redesSociales: m.redesSociales,
