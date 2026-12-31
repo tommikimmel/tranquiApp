@@ -29,6 +29,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.RabbitMQContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -50,6 +51,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -119,6 +122,7 @@ class IdentidadI2cIntegracionTest {
     @Autowired TestRestTemplate rest;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired EmisorJwtUsuario emisor;
+    @Autowired TransactionTemplate transaccion;
 
     private final ObjectMapper mapper = EventObjectMapperFactory.create();
     private final String tokenServicio = "Bearer " + new ServiceJwt(CLAVE_SERVICIO).emitirToken("profesionales");
@@ -337,6 +341,82 @@ class IdentidadI2cIntegracionTest {
 
         assertThat(pedir(HttpMethod.POST, "/api/admin/users/" + psi.id() + "/verify", psi, null).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void admin_verificarYRechazar_soloCuentasDeProfesionales_409() {
+        Usuario admin = crear("admin.solo@tranqui.com", "ADMIN");
+        for (String rol : List.of("PACIENTE", "VISITADOR", "ADMIN")) {
+            Usuario u = crear("no.profesional." + rol.toLowerCase() + "@tranqui.com", rol);
+            for (String accion : List.of("/verify", "/reject")) {
+                assertThat(pedir(HttpMethod.POST, "/api/admin/users/" + u.id() + accion, admin, null).getStatusCode())
+                        .as(rol + accion).isEqualTo(HttpStatus.CONFLICT);
+            }
+            assertThat(usuarios.buscarPorId(u.id()).orElseThrow()).isEqualTo(u);
+        }
+        assertThat(eventos(Topicos.IDENTIDAD_PROFESIONAL_VERIFICACION_RESUELTA_V1)).isEmpty();
+    }
+
+    @Test
+    void admin_cuentasEliminadas_noSeListanNiSeCuentanNiSeResuelven() throws Exception {
+        Usuario admin = crear("admin.eliminadas@tranqui.com", "ADMIN");
+        Usuario eliminada = usuarios.actualizar(crear("deleted-1@tranquiapp.local", "PSIQUIATRA").toBuilder()
+                .cuentaEliminada(true).taxId("20999999993").legalName("Razón Social").fiscalAddress("Calle 1").build());
+        perfilesRegistro.guardar(eliminada.id(), perfil("MN-1"));
+
+        for (String ruta : List.of("/api/admin/users", "/api/admin/users/pagina", "/api/admin/users/pagina?estado=PENDIENTE",
+                "/api/admin/users/pagina?rol=PSIQUIATRA")) {
+            ResponseEntity<String> r = pedir(HttpMethod.GET, ruta, admin, null);
+            assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+            assertThat(r.getBody()).as(ruta).doesNotContain("deleted-1", "20999999993", "Razón Social");
+        }
+        assertThat(pagina(admin, "").get("total").asLong()).isEqualTo(1);
+        assertThat(pedir(HttpMethod.GET, "/api/admin/users/resumen", admin, null).getBody())
+                .isEqualTo("{\"total\":1,\"pendientes\":0,\"profesionalesVerificados\":0,\"pacientes\":0}");
+
+        String cuenta = "/api/admin/users/" + eliminada.id();
+        for (ResponseEntity<String> r : List.of(pedir(HttpMethod.POST, cuenta + "/verify", admin, null),
+                pedir(HttpMethod.POST, cuenta + "/reject", admin, null),
+                pedir(HttpMethod.PUT, cuenta + "/rol", admin, Map.of("rol", "PSIQUIATRA")))) {
+            assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(r.getBody()).contains("eliminada");
+        }
+        assertThat(usuarios.buscarPorId(eliminada.id()).orElseThrow()).isEqualTo(eliminada);
+    }
+
+    @Test
+    void admin_cambiarRol_noElPropioYSiempreQuedaUnAdministrador() throws Exception {
+        Usuario ana = crear("ana.admin@tranqui.com", "ADMIN");
+        Usuario eva = crear("eva.admin@tranqui.com", "ADMIN");
+
+        ResponseEntity<String> propio = pedir(HttpMethod.PUT, "/api/admin/users/" + ana.id() + "/rol", ana, Map.of("rol", "PACIENTE"));
+        assertThat(propio.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(propio.getBody()).contains("tu propio rol");
+
+        // Mientras otro pedido, todavía sin confirmar, le quita el rol a Ana, ella se lo quita a Eva: espera y se rechaza.
+        CompletableFuture<ResponseEntity<String>> pedido = transaccion.execute(estado -> {
+            jdbc.update("UPDATE usuario SET rol = 'PACIENTE', version = version + 1 WHERE id = ?", ana.id());
+            CompletableFuture<ResponseEntity<String>> enCurso = CompletableFuture.supplyAsync(() ->
+                    pedir(HttpMethod.PUT, "/api/admin/users/" + eva.id() + "/rol", ana, Map.of("rol", "PACIENTE")));
+            for (int i = 0; i < 100 && !enCurso.isDone() && jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_locks WHERE NOT granted", Long.class) == 0; i++) {
+                try {
+                    Thread.sleep(50);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+            return enCurso;
+        });
+        ResponseEntity<String> ultimo = pedido.get(10, TimeUnit.SECONDS);
+        assertThat(ultimo.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(ultimo.getBody()).contains("único administrador");
+        assertThat(usuarios.buscarPorId(eva.id()).orElseThrow().rol()).isEqualTo("ADMIN");
+
+        // Con dos administradores, uno sí puede quitarle el rol al otro.
+        Usuario leo = crear("leo.admin@tranqui.com", "ADMIN");
+        assertThat(pedir(HttpMethod.PUT, "/api/admin/users/" + leo.id() + "/rol", eva, Map.of("rol", "PACIENTE")).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
     }
 
     @Test

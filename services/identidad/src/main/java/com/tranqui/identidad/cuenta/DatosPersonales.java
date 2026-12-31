@@ -34,6 +34,12 @@ public final class DatosPersonales {
         if (vacio(nuevo.apellido()) && (actual == null || !vacio(antes.apellido()))) {
             errores.add("el apellido es obligatorio");
         }
+        if (cambia(nuevo.nombre(), antes.nombre()) && nuevo.nombre().matches("(?s).*[<>].*")) {
+            errores.add("el nombre no puede tener los signos < ni >");
+        }
+        if (cambia(nuevo.apellido(), antes.apellido()) && nuevo.apellido().matches("(?s).*[<>].*")) {
+            errores.add("el apellido no puede tener los signos < ni >");
+        }
         LocalDate nacimiento = nuevo.fechaNacimiento();
         if (nacimiento != null && !nacimiento.equals(antes.fechaNacimiento())
                 && (!nacimiento.isBefore(LocalDate.now()) || nacimiento.getYear() < 1900)) {
