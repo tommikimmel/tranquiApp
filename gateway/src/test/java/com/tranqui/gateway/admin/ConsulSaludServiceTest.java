@@ -53,6 +53,11 @@ class ConsulSaludServiceTest {
                 .filter(s -> nombre.equals(s.get("nombre"))).findFirst().orElseThrow();
     }
 
+    @SuppressWarnings("unchecked")
+    private static List<Object> nombres(Map<String, Object> respuesta) {
+        return ((List<Map<String, Object>>) respuesta.get("servicios")).stream().map(s -> s.get("nombre")).toList();
+    }
+
     @Test
     void conConsul_calculaEstadoYVersionPorServicio() {
         when(consul.getCatalogServices(QueryParams.DEFAULT)).thenReturn(new Response<>(Map.of(
@@ -90,6 +95,15 @@ class ConsulSaludServiceTest {
         Map<String, Object> r = service(consul).obtenerEstadoServicios();
         assertThat(r.get("consulConectado")).isEqualTo(true);
         assertThat(servicio(r, "gateway").get("estado")).isEqualTo("NO_REGISTRADO");
+        assertThat(nombres(r)).doesNotContain("backend");
+    }
+
+    @Test
+    void monolito_soloApareceSiSeRegistra() {
+        when(consul.getCatalogServices(QueryParams.DEFAULT)).thenReturn(new Response<>(Map.of("backend", List.of()), 1L, true, 1L));
+        when(consul.getHealthServices(eq("backend"), anyBoolean(), any(QueryParams.class))).thenReturn(new Response<>(List.of(
+                instancia("backend-1", null, null, Check.CheckStatus.PASSING)), 1L, true, 1L));
+        assertThat(servicio(service(consul).obtenerEstadoServicios(), "backend").get("estado")).isEqualTo("UP");
     }
 
     @Test
@@ -100,6 +114,7 @@ class ConsulSaludServiceTest {
             assertThat(r.get("consulConectado")).isEqualTo(false);
             assertThat(servicio(r, "gateway").get("estado")).isEqualTo("UP");
             assertThat(servicio(r, "pagos").get("estado")).isEqualTo("DESCONOCIDO");
+            assertThat(nombres(r)).doesNotContain("backend");
             assertThat(r).containsKey("timestamp");
         }
     }
