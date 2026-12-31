@@ -288,4 +288,13 @@ describe('apiFetch (via api.* methods)', () => {
       expect(options.credentials).toBe('include')
     })
   })
+
+  it('lee y guarda las horas administrativas', async () => {
+    fetchSpy.mockImplementation(() => Promise.resolve(jsonResponse({ horasSemana: 6.5 })))
+    await expect(api.getHorasAdmin()).resolves.toEqual({ horasSemana: 6.5 })
+    await api.guardarHorasAdmin(6.5)
+    const [url, opciones] = fetchSpy.mock.calls[1] as [string, RequestInit]
+    expect(url).toMatch(/\/medicos\/horas-admin$/)
+    expect(opciones).toMatchObject({ method: 'PUT', body: '{"horasSemana":6.5}' })
+  })
 })

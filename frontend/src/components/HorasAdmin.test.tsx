@@ -41,6 +41,13 @@ describe('HorasAdmin', () => {
     expect(screen.queryAllByRole('alert')).toHaveLength(valor ? 1 : 0)
   })
 
+  it('si falla al guardar, deja reintentar', async () => {
+    guardar.mockRejectedValueOnce(new Error('sin conexión'))
+    await escribir(await abrir(), '9')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reintentar' })) })
+    expect(guardar.mock.calls).toEqual([[9], [9]])
+  })
+
   it('si no carga, lo dice y no deja escribir', async () => {
     leer.mockRejectedValue(new Error('caído'))
     render(<HorasAdmin />)
